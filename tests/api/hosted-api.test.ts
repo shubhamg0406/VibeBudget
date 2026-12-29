@@ -191,6 +191,14 @@ describe("keep-alive", () => {
   });
 });
 
+describe("deployments", () => {
+  it("are off for every branch but main, including names with a slash", () => {
+    // Vercel matches these like file paths, so "*" alone lets "claude/anything" deploy.
+    const { git } = JSON.parse(fs.readFileSync("vercel.json", "utf8"));
+    expect(git.deploymentEnabled).toEqual({ "*": false, "**": false, main: true });
+  });
+});
+
 describe("account deletion", () => {
   it("removes the login and every row of that user, and nobody else's", async () => {
     await callRoute(chat, { user: alice, body: question });
