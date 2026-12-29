@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:unit
+      # Dates must not shift for people east or west of UTC.
+      - run: TZ=Asia/Tokyo npm run test:unit && TZ=America/Los_Angeles npm run test:unit
       - run: npm run test:component
       - run: npm run test:api
       - run: npm run build

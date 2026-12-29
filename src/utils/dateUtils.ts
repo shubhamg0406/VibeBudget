@@ -90,10 +90,10 @@ export const normalizeDateString = (dateStr: string): string => {
   }
 
   const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return "";
-  }
-
+  if (Number.isNaN(parsed.getTime())) return "";
+  // Text without a time zone ("April 1, 2024") is read as local time, so read the day back the
+  // same way. Using UTC here moved it to the previous day for everyone east of UTC.
+  if (!/\d(Z|[+-]\d{2}:?\d{2})$|\b(GMT|UTC)\b/i.test(trimmed)) return formatDate(parsed);
   return formatYmd(parsed.getUTCFullYear(), parsed.getUTCMonth() + 1, parsed.getUTCDate());
 };
 
