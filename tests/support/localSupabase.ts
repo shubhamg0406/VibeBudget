@@ -107,6 +107,11 @@ export const startLocalSupabase = async (options: { port?: number; migrations?: 
     await db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8"));
   }
 
+  // Projects from before that date, such as production, did get them.
+  if (options.migrations && !options.migrations("005_api_usage_and_grants.sql")) {
+    await db.exec("grant all on all tables in schema public to anon, authenticated, service_role");
+  }
+
   const requests: string[] = [];
   const failures: Array<{ match: RegExp; times: number }> = [];
 

@@ -147,17 +147,26 @@ describe("AI routes", () => {
   });
 });
 
-describe("AI limits before migration 005 is applied", () => {
-  it("fall back to counting in memory", async () => {
+describe("a deployment that goes live before migration 005 is applied", () => {
+  it("still limits AI, saves, keeps alive and deletes accounts", async () => {
     const old = await startLocalSupabase({ migrations: (file) => !file.startsWith("005") });
     try {
       vi.stubEnv("VITE_SUPABASE_URL", old.url);
       vi.stubEnv("AI_CHAT_DAILY_LIMIT_PER_USER", "1");
-      const { enforceAiQuota } = await import("../../src/server/rateLimit");
-      vi.stubGlobal("fetch", realFetch);
+      const ai = vi.fn(async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Hi" }] } }], choices: [{ message: { content: "Hi" } }] })));
+      vi.stubGlobal("fetch", (input: any, init?: RequestInit) => String(input?.url || input).startsWith(old.url) ? realFetch(input, init) : ai());
       vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      await enforceAiQuota("chat", alice.id, false);
-      await expect(enforceAiQuota("chat", alice.id, false)).rejects.toMatchObject({ status: 429 });
+      await old.addUser(alice);
+      await old.db.query("insert into public.users (id, budget_id, email) values ($1::uuid, $1::text, $2)", [alice.id, alice.email]);
+
+      expect((await callRoute(chat, { user: alice, body: question })).status).toBe(200);
+      expect((await callRoute(chat, { user: alice, body: question })).status).toBe(429);
+      expect(ai).toHaveBeenCalledTimes(1);
+      expect((await callRoute(commitOcr, { user: alice, body: { mode: "individual", rows: [{ date: "2026-12-03", merchant: "Market", category: "Food", amount: 20 }] } })).body).toMatchObject({ imported: 1 });
+      expect((await callRoute(deleteBatch, { user: alice, body: { ids: ["none"] } })).status).toBe(200);
+      expect((await callRoute(keepAlive, { method: "GET", token: "cron-secret" })).status).toBe(200);
+      expect((await callRoute(deleteAccount, { method: "DELETE", user: alice })).status).toBe(200);
+      expect((await old.db.query("select * from public.transactions")).rows).toEqual([]);
     } finally { await old.close(); }
   });
 });
