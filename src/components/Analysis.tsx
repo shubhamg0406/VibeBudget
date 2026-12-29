@@ -671,7 +671,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
             <div className="rounded-xl border bg-[var(--app-panel)] p-4" style={{ borderColor: "var(--app-border)" }}>
               <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Income Categories</div>
               <div className="text-lg font-bold text-white">
-                {incomeCategoryTotals.length} active category{incomeCategoryTotals.length === 1 ? "" : "ies"}
+                {incomeCategoryTotals.length} active categor{incomeCategoryTotals.length === 1 ? "y" : "ies"}
               </div>
               <div className="mt-3 space-y-2">
                 {incomeCategoryTotals.slice(0, 4).map((category) => (

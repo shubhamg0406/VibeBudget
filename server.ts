@@ -9,6 +9,7 @@ import { registerAiChatRoute, type AiChatDependencies } from "./src/server/aiCha
 import { registerPlaidRoutes } from "./src/server/plaid.js";
 import { registerTellerRoutes } from "./src/server/teller.js";
 import commitOcrHandler from "./api/import/commit-ocr.js";
+import keepAliveHandler from "./api/cron/keep-alive.js";
 import deleteAccountHandler from "./api/account/delete.js";
 import { createOcrHandler } from "./src/server/ocr.js";
 import { getExchangeRate } from "./src/server/fx.js";
@@ -892,6 +893,10 @@ export const createApp = async ({
       return res.status(500).json({ error: "Failed to import expenses" });
     }
   });
+
+  app.get("/api/cron/keep-alive", (req, res) => keepAliveHandler(req as any, res as any));
+  // Without this, an unknown API address would answer with the website's HTML.
+  app.use("/api", (_req, res) => { res.status(404).json({ error: "Not found" }); });
 
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Global error:", err);

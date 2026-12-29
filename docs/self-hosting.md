@@ -61,4 +61,4 @@ npm run build && npm run build:api
 NODE_ENV=production node .server-dist/server.cjs
 ```
 
-The server listens on `127.0.0.1` only. Put a reverse proxy with HTTPS in front before exposing it. It does not run the keep-alive job; schedule a daily `GET /api/cron/keep-alive` on a Vercel deployment or query Supabase in another way.
+The server listens on `127.0.0.1` only. Put a reverse proxy with HTTPS in front before exposing it. Nothing schedules the keep-alive job here, so call it once a day yourself, for example from cron: `curl -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/keep-alive`.

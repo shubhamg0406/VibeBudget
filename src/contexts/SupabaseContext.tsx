@@ -653,6 +653,8 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clearTransactionsCache(uid);
       clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories'); clearSessionCache(uid, 'recurringRules');
     }
+    // The AI conversation and other per-tab state.
+    Object.keys(sessionStorage).filter((key) => /^vibebudget/i.test(key)).forEach((key) => sessionStorage.removeItem(key));
     storeAccessToken(null);
   };
 
@@ -667,7 +669,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     await apiJson("/api/account/delete", { method: "DELETE" });
     clearBrowserData(uid);
     // Saved sheet mappings and import history belong to the deleted account too.
-    Object.keys(localStorage).filter((key) => /^(googleSheetImport|vibebudget|vb_)/i.test(key)).forEach((key) => localStorage.removeItem(key));
+    Object.keys(localStorage).filter((key) => /^(googleSheetImport|vibebudget|vb_|settings_|impex_)/i.test(key)).forEach((key) => localStorage.removeItem(key));
     await supabase.auth.signOut({ scope: "local" });
   };
 

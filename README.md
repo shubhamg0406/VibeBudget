@@ -179,6 +179,7 @@ Connect Google Drive and Google Sheets.
 - **Pull**: preview, then import new rows from the sheet into VibeBudget.
 - The sheet is never changed. Pulling again adds only new rows, even after sorting the sheet.
 - **Sync mode**: incremental (new rows only) or full reconcile, which can also remove entries whose sheet row is gone.
+- **Low-quota mode**: loads column previews only when you ask, for accounts near Google's request limits.
 - **Auto-sync**: optional periodic background sync on a configurable interval.
 
 ### Bank Feeds

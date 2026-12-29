@@ -182,10 +182,24 @@ describe("accounts and entries", () => {
   it("leaves nothing behind for the next person after sign-out", async () => {
     await open();
     await run(() => budget.addTransaction({ date: "2026-12-01", vendor: "Private shop", amount: 1, category_id: "c", category_name: "Misc.", notes: "" }));
+    sessionStorage.setItem(`vibebudget-ai-chat:${user.id}`, "Private shop question");
     await run(() => budget.logout());
     await waitFor(() => expect(budget.user).toBeNull());
     expect(budget.transactions).toEqual([]);
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("Private shop");
+  });
+});
+
+describe("deleting the account", () => {
+  it("clears saved sheets, history and chat from the browser", async () => {
+    api["/api/account/delete"] = () => ({ success: true });
+    await open();
+    localStorage.setItem("settings_google_sheets_draft_url_v1", "x");
+    localStorage.setItem("googleSheetImport_shared", "{}");
+    sessionStorage.setItem(`vibebudget-ai-chat:${user.id}`, "x");
+    await run(() => budget.deleteAccount());
+    await waitFor(() => expect(budget.user).toBeNull());
+    expect(Object.keys({ ...localStorage, ...sessionStorage }).filter((key) => /sheet|chat|vb_tr/i.test(key))).toEqual([]);
   });
 });
 

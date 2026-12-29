@@ -1230,6 +1230,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     if (!allowed) return;
     try {
       const summary = await syncGoogleSheets(direction, { mode });
+      setPullPreview(null);
       if (direction === "pull" && summary && typeof summary === "object" && "netNew" in summary) {
         const s = summary as GooglePullSummary;
         setSectionStatus("google_workspace", "success",
