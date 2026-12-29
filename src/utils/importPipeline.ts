@@ -36,8 +36,12 @@ interface ParsedRecordCandidate {
   category?: string;
   notes?: string;
   raw_description?: string;
+  currency?: string;
   raw_payload?: unknown;
 }
+
+/** Sources whose rows carry the bank's own transaction id, so equal rows are still distinct. */
+const SOURCES_WITH_UNIQUE_IDS = new Set<ImportSource>(["plaid", "bank_feed"]);
 
 const DEFAULT_EXPENSE_CATEGORY = "Misc.";
 const DEFAULT_INCOME_CATEGORY = "Uncategorized";
@@ -66,7 +70,33 @@ const makeBatchId = (source: ImportSource, payload: unknown) => {
   return `import-${source}-${hashString(`${Date.now()}|${payloadKey}`)}`;
 };
 
-const splitDelimitedRow = (row: string, delimiter: string) => {
+/** Splits CSV text into rows, keeping line breaks that sit inside quoted cells. */
+export const splitCsvLines = (text: string): string[] => {
+  const lines: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (const char of text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")) {
+    if (char === "\"") inQuotes = !inQuotes;
+    if (char === "\n" && !inQuotes) {
+      lines.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  lines.push(current);
+  return lines;
+};
+
+/** Quotes every cell that needs it, so that an export can be imported again unchanged. */
+export const toCsv = (headers: string[], rows: unknown[][]) => [headers, ...rows]
+  .map((row) => row.map((cell) => {
+    const text = String(cell ?? "");
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }).join(","))
+  .join("\n");
+
+export const splitDelimitedRow = (row: string, delimiter: string) => {
   const result: string[] = [];
   let current = "";
   let inQuotes = false;
@@ -108,17 +138,15 @@ const detectDelimiter = (text: string) => {
 const parseCsvCandidates = (payload: string, options?: ImportPreviewOptions): ParsedRecordCandidate[] => {
   const type = options?.type || "expenses";
   const delimiter = detectDelimiter(payload);
-  const lines = payload.split(/\r?\n/).filter((line) => line.trim() !== "");
+  const lines = splitCsvLines(payload).filter((line) => line.trim() !== "");
   const dataLines = options?.hasHeader === false ? lines : lines.slice(1);
 
-  return dataLines.map((line, index) => {
+  return dataLines.map((line) => {
     const [first, second, third, fourth, fifth] = splitDelimitedRow(line, delimiter);
-    const rowNumber = (options?.hasHeader === false ? index : index + 1) + 1;
 
     if (type === "expenseCategories" || type === "incomeCategories") {
       return {
         kind: type === "expenseCategories" ? "expenseCategory" : "incomeCategory",
-        source_id: `csv-row-${rowNumber}`,
         merchant: first,
         amount: normalizeAmount(second),
         raw_payload: line,
@@ -127,7 +155,6 @@ const parseCsvCandidates = (payload: string, options?: ImportPreviewOptions): Pa
 
     return {
       kind: type === "income" ? "income" : "expense",
-      source_id: `csv-row-${rowNumber}`,
       date: normalizeDate(first),
       merchant: second,
       amount: normalizeAmount(third),
@@ -141,17 +168,16 @@ const parseCsvCandidates = (payload: string, options?: ImportPreviewOptions): Pa
 
 const parseRowsCandidates = (
   payload: unknown[],
-  source: ImportSource,
   options?: ImportPreviewOptions
 ): ParsedRecordCandidate[] => {
   const type = options?.type || "expenses";
-  return payload.map((row, index) => {
+  return payload.map((row) => {
     const wrapped = (!Array.isArray(row) && row && typeof row === "object")
-      ? row as { __row?: unknown[]; __sourceId?: string; __rawDescription?: string }
+      ? row as { __row?: unknown[]; __sourceId?: string; __rawDescription?: string; __currency?: string }
       : null;
     const values = Array.isArray(row) ? row : (Array.isArray(wrapped?.__row) ? wrapped.__row : []);
     const [first, second, third, fourth, fifth] = values;
-    const sourceId = wrapped?.__sourceId || `${source}-row-${index + 1}`;
+    const sourceId = wrapped?.__sourceId;
 
     if (type === "expenseCategories" || type === "incomeCategories") {
       return {
@@ -172,6 +198,7 @@ const parseRowsCandidates = (
       category: normalizeText(String(fourth || "")),
       notes: normalizeText(String(fifth || "")),
       raw_description: wrapped?.__rawDescription || (Array.isArray(row) ? row.join(", ") : undefined),
+      currency: wrapped?.__currency,
       raw_payload: row,
     };
   });
@@ -208,6 +235,7 @@ const parseManualBackupCandidates = (payload: string | Record<string, unknown>):
       category: item.category_name,
       notes: item.notes,
       raw_description: item.raw_description || item.notes,
+      currency: item.currency,
       raw_payload: item,
     })),
     ...income.map((item) => ({
@@ -219,6 +247,7 @@ const parseManualBackupCandidates = (payload: string | Record<string, unknown>):
       category: item.category,
       notes: item.notes,
       raw_description: item.raw_description || item.notes,
+      currency: item.currency,
       raw_payload: item,
     })),
   ];
@@ -243,24 +272,6 @@ const parseAndroidCandidates = (payload: string, options?: ImportPreviewOptions)
   });
 };
 
-const makeExistingKeys = (existing: PreviewImportArgs["existing"]) => {
-  const sourceKeys = new Set<string>();
-  const fallbackKeys = new Set<string>();
-
-  existing.transactions.forEach((item) => {
-    if (item.import_source && item.source_id) sourceKeys.add(`${item.import_source}|${item.source_id}`);
-    // Use notes (not raw_description) — raw_description format varies by import source/date
-    // format, causing false-new on re-pulls when format changed between versions.
-    fallbackKeys.add(makeFallbackKey("expense", item.date, item.vendor, item.amount, item.notes));
-  });
-  existing.income.forEach((item) => {
-    if (item.import_source && item.source_id) sourceKeys.add(`${item.import_source}|${item.source_id}`);
-    fallbackKeys.add(makeFallbackKey("income", item.date, item.source, item.amount, item.notes));
-  });
-
-  return { sourceKeys, fallbackKeys };
-};
-
 const makeFallbackKey = (
   kind: ImportRecordKind,
   date: string | undefined,
@@ -275,14 +286,93 @@ const makeFallbackKey = (
   normalizeKeyText(notes),
 ].join("|");
 
-const classifyCandidate = (
-  candidate: ParsedRecordCandidate,
+type ExistingRow = { item: Transaction | Income; kind: "expense" | "income"; used: boolean };
+
+/**
+ * Pairs every incoming row with at most one row already in the app, so that two
+ * identical coffees in a sheet stay two coffees, and importing again adds nothing.
+ *
+ * 1. By source id. This still matches after the user edits the row in the app.
+ * 2. By content (date, merchant, amount, notes) for rows from another source or an
+ *    older version. Notes, not raw_description, because its format changed over time.
+ *
+ * Rows without an id get one from their content. Ids based on row position used to make
+ * the second file imported look like a copy of the first.
+ */
+const matchExistingRows = (
+  candidates: ParsedRecordCandidate[],
   source: ImportSource,
   existing: PreviewImportArgs["existing"],
+) => {
+  const rows: ExistingRow[] = [
+    ...existing.transactions.map((item) => ({ item, kind: "expense" as const, used: false })),
+    ...existing.income.map((item) => ({ item, kind: "income" as const, used: false })),
+  // Prefer a live row over one the user deleted when both could match.
+  ].sort((a, b) => Number(Boolean(a.item.deleted)) - Number(Boolean(b.item.deleted)));
+  const bySourceId = new Map<string, ExistingRow>();
+  const byContent = new Map<string, ExistingRow[]>();
+  for (const row of rows) {
+    const { item, kind } = row;
+    if (item.import_source === source && item.source_id && !bySourceId.has(`${kind}|${item.source_id}`)) {
+      bySourceId.set(`${kind}|${item.source_id}`, row);
+    }
+    if (SOURCES_WITH_UNIQUE_IDS.has(source) && item.import_source === source) continue;
+    const merchant = kind === "expense" ? (item as Transaction).vendor : (item as Income).source;
+    const key = makeFallbackKey(kind, item.date, merchant, item.amount, item.notes);
+    byContent.set(key, [...(byContent.get(key) || []), row]);
+  }
+
+  const contentKeys = candidates.map((candidate) =>
+    makeFallbackKey(candidate.kind, candidate.date, candidate.merchant, candidate.amount, candidate.notes));
+  // Repeats inside one file are kept, because the same coffee can be bought twice, but flagged.
+  const seen = new Set<string>();
+  const repeats = contentKeys.map((key) => {
+    const repeated = seen.has(key) && !SOURCES_WITH_UNIQUE_IDS.has(source);
+    seen.add(key);
+    return repeated;
+  });
+  const usedIds = new Set<string>();
+  const sourceIds = candidates.map((candidate, index) => {
+    if (candidate.kind !== "expense" && candidate.kind !== "income") return candidate.source_id;
+    const base = candidate.source_id || `${source}-${candidate.kind}-${hashString(contentKeys[index])}`;
+    let id = base;
+    for (let copy = 2; usedIds.has(`${candidate.kind}|${id}`); copy += 1) id = `${base}-${copy}`;
+    usedIds.add(`${candidate.kind}|${id}`);
+    return id;
+  });
+
+  const matches: Array<ExistingRow | undefined> = candidates.map((candidate, index) => {
+    const row = bySourceId.get(`${candidate.kind}|${sourceIds[index]}`);
+    if (row) row.used = true;
+    return row;
+  });
+  candidates.forEach((_, index) => {
+    if (matches[index]) return;
+    const row = byContent.get(contentKeys[index])?.find((entry) => !entry.used);
+    if (!row) return;
+    row.used = true;
+    matches[index] = row;
+  });
+
+  return {
+    sourceIds,
+    matches,
+    repeats,
+    unmatched: rows.filter((row) => !row.used && !row.item.deleted && row.item.import_source === source).map((row) => row.item.id),
+  };
+};
+
+const classifyCandidate = (
+  rawCandidate: ParsedRecordCandidate,
+  sourceId: string | undefined,
+  match: ExistingRow | undefined,
+  isRepeat: boolean,
+  source: ImportSource,
+  knownExpenseCategories: Set<string>,
   merchantCategoryMap?: MerchantCategoryMap,
 ): ImportRecord => {
   const warnings: string[] = [];
-  const { sourceKeys, fallbackKeys } = makeExistingKeys(existing);
+  const candidate = { ...rawCandidate, source_id: sourceId };
 
   let category = normalizeText(candidate.category);
   const merchant = normalizeText(candidate.merchant);
@@ -290,7 +380,6 @@ const classifyCandidate = (
   const date = normalizeText(candidate.date);
 
   if (candidate.kind === "expense") {
-    const knownExpenseCategories = new Set(existing.expenseCategories.map((item) => normalizeKeyText(item.name)));
     if (!category || !knownExpenseCategories.has(normalizeKeyText(category))) {
       const mapped = merchant && merchantCategoryMap
         ? mapMerchantToCategory(merchant, merchantCategoryMap)
@@ -312,20 +401,19 @@ const classifyCandidate = (
   }
 
   if ((candidate.kind === "expense" || candidate.kind === "income") && !date) warnings.push("Missing date.");
+  if ((candidate.kind === "expense" || candidate.kind === "income") && date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    warnings.push(`Missing a readable date (found "${date}").`);
+  }
   if ((candidate.kind === "expense" || candidate.kind === "income") && !merchant) warnings.push("Missing merchant/source.");
   if ((candidate.kind === "expense" || candidate.kind === "income") && amount <= 0) warnings.push("Missing or invalid amount.");
   if ((candidate.kind === "expenseCategory" || candidate.kind === "incomeCategory") && !merchant) warnings.push("Missing category name.");
 
   const invalid = warnings.some((warning) => warning.startsWith("Missing"));
-  const sourceDuplicate = candidate.source_id ? sourceKeys.has(`${source}|${candidate.source_id}`) : false;
-  const fallbackDuplicate = fallbackKeys.has(makeFallbackKey(
-    candidate.kind,
-    date,
-    merchant,
-    amount,
-    candidate.notes,
-  ));
-  const duplicate = candidate.source_id ? sourceDuplicate || fallbackDuplicate : fallbackDuplicate;
+  const duplicate = Boolean(match);
+  if (isRepeat && !duplicate && (candidate.kind === "expense" || candidate.kind === "income")) {
+    warnings.push("Repeats another row in this import. Leave it out if it is not a separate purchase.");
+  }
+  if (match?.item.deleted) warnings.push("You deleted this in VibeBudget, so it is skipped.");
   const status: ImportRecordStatus = invalid ? "invalid" : duplicate ? "duplicate" : warnings.length > 0 ? "warning" : "new";
 
   return {
@@ -340,6 +428,7 @@ const classifyCandidate = (
     category,
     notes: normalizeText(candidate.notes),
     raw_description: candidate.raw_description,
+    currency: candidate.currency,
     confidence: status === "new" ? 0.95 : status === "warning" ? 0.7 : status === "duplicate" ? 0.9 : 0.2,
     warnings,
     raw_payload: candidate.raw_payload,
@@ -364,14 +453,14 @@ export const previewImportBatch = ({
   const warnings: string[] = [];
 
   try {
-    if (source === "csv") {
+    if (source === "csv" && !Array.isArray(payload)) {
       candidates = parseCsvCandidates(String(payload || ""), options);
     } else if (source === "android_notifications") {
       candidates = parseAndroidCandidates(String(payload || ""), options);
     } else if (source === "manual_backup") {
       candidates = parseManualBackupCandidates(payload as string | Record<string, unknown>);
     } else if (Array.isArray(payload)) {
-      candidates = parseRowsCandidates(payload, source, options);
+      candidates = parseRowsCandidates(payload, options);
     } else {
       warnings.push(`${source} imports are not implemented yet.`);
     }
@@ -380,7 +469,10 @@ export const previewImportBatch = ({
   }
 
   const merchantCatMap = buildMerchantCategoryMap(existing.transactions, existing.income);
-  const records = candidates.map((candidate) => classifyCandidate(candidate, source, existing, merchantCatMap));
+  const knownExpenseCategories = new Set(existing.expenseCategories.map((item) => normalizeKeyText(item.name)));
+  const { sourceIds, matches, repeats, unmatched } = matchExistingRows(candidates, source, existing);
+  const records = candidates.map((candidate, index) =>
+    classifyCandidate(candidate, sourceIds[index], matches[index], repeats[index], source, knownExpenseCategories, merchantCatMap));
 
   return {
     id: makeBatchId(source, payload),
@@ -389,6 +481,7 @@ export const previewImportBatch = ({
     records,
     ignoredRows: Math.max(0, Array.isArray(payload) ? payload.length - candidates.length : 0),
     warnings,
+    unmatchedExistingIds: unmatched,
     summary: summarize(records),
   };
 };

@@ -263,6 +263,19 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canRefreshFromSheets && (
+            <button
+              type="button"
+              onClick={() => void handleSheetRefresh()}
+              disabled={isSheetRefreshing}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-accent transition-colors hover:bg-fintech-accent/10 disabled:opacity-50"
+              style={{ borderColor: "var(--app-border)" }}
+              aria-label="Refresh transactions from Google Sheets"
+            >
+              <RefreshCw size={15} className={isSheetRefreshing ? "animate-spin" : undefined} />
+              <span>{isSheetRefreshing ? "Refreshing" : "Refresh"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowDuplicatePanel((prev) => !prev)}
@@ -300,7 +313,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           onDeleteTransaction={deleteTransaction}
           onClose={() => setShowDuplicatePanel(false)}
           onRefresh={onRefresh}
-          getAuthToken={() => user?.getIdToken() ?? Promise.resolve(null)}
         />
       )}
 

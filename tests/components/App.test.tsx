@@ -55,7 +55,6 @@ const makeGoogleSheetsConfig = (): GoogleSheetsSyncConfig => ({
 describe("App", () => {
   beforeEach(() => {
     localStorage.clear();
-    window.history.pushState({}, "", "/");
   });
 
   it("shows the signed-out home when there is no user", () => {
@@ -70,7 +69,7 @@ describe("App", () => {
       },
     });
 
-    expect(screen.getByText(/Your money. Your data. Your rules./i)).toBeInTheDocument();
+    expect(screen.getByText(/Your budget. Your data. Your terms./i)).toBeInTheDocument();
     expect(screen.getAllByText(/Sign in with Google/i)[0]).toBeInTheDocument();
   });
 
@@ -86,12 +85,12 @@ describe("App", () => {
       },
     });
 
-    expect(screen.getByText("Docs")).toBeInTheDocument();
+    expect(screen.getAllByText("Docs")[0]).toBeInTheDocument();
   });
 
   it("renders Docs publicly without login when view is docs", () => {
-    window.history.pushState({ view: "docs" }, "", "/docs");
     renderWithProviders(<App />, {
+      route: "/docs",
       seed: {
         user: null,
       },
@@ -132,7 +131,7 @@ describe("App", () => {
   });
 
   it("refreshes Google Sheet transactions from the Transactions tab", async () => {
-    const syncGoogleSheets = vi.fn(async () => {});
+    const syncGoogleSheets = vi.fn(async () => ({ fetched: 1, imported: 1, duplicateSkipped: 0, invalidSkipped: 0, netNew: 1, mode: "incremental" as const }));
 
     renderWithProviders(<App />, {
       seed: {

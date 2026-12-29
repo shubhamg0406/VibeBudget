@@ -34,19 +34,18 @@ import {
   IncomeCategory,
   IncomeSheetMapping,
   PublicSheetImportConfig,
-  PublicSheetImportRangeSelection,
   SheetRangeDraft,
   Transaction,
 } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { getTodayStr } from "../utils/dateUtils";
 import {
-  getFullSheetGridRows,
   getGoogleSheetsAccessErrorMessage,
   parseSpreadsheetId,
-  trimValuesAtEmptyRun,
 } from "../utils/googleSheetsSync";
-import { getSavedTransactionSheetRowsForType } from "../utils/publicSheetImport";
+import { splitCsvLines, toCsv } from "../utils/importPipeline";
+import { openTellerConnect } from "../utils/tellerConnect";
+import { apiJson } from "../lib/api";
 import { openGoogleSheetPicker } from "../utils/googlePicker";
 import { GoogleSheetImporter } from "./GoogleSheetImporter";
 import { ImpExCenter } from "./ImpExCenter";
@@ -107,13 +106,6 @@ interface SavedSheetMappingSummary {
 }
 
 
-interface SheetMappingRefreshCursor {
-  lastImportedOffset: number;
-  lastImportedAbsoluteRow: number;
-  previousSegmentHash: string;
-  updatedAt: string;
-}
-
 interface PersistedRangeDrafts {
   expenseRangeDrafts: Record<string, RangeDraft>;
   incomeRangeDrafts: Record<string, RangeDraft>;
@@ -126,7 +118,6 @@ const IMPORT_FINISH_TIMEOUT_MS = 30000;
 const IMPORT_HISTORY_KEY = "settings_import_history_v1";
 const SHEET_MAPPING_META_KEY = "settings_sheet_mapping_meta_v1";
 const SHEET_VALIDATION_KEY = "settings_sheet_validation_v1";
-const SHEET_MAPPING_CURSOR_KEY = "settings_sheet_mapping_refresh_cursor_v1";
 const GOOGLE_SHEETS_LOW_QUOTA_MODE_KEY = "settings_google_sheets_low_quota_mode_v1";
 const GOOGLE_SHEETS_DRAFT_URL_KEY = "settings_google_sheets_draft_url_v1";
 const GOOGLE_SHEETS_RANGE_DRAFTS_KEY = "settings_google_sheets_range_drafts_v1";
@@ -248,7 +239,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     syncGoogleSheets,
     previewGoogleSheetsPull,
     commitGoogleSheetsPullPreview,
-    validateGoogleSheetsMapping,
     googlePullSummary,
     driveConnection,
     driveConnected,
@@ -334,8 +324,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
   const [importHistory, setImportHistory] = useState<ImportHistoryEntry[]>(() => readJson<ImportHistoryEntry[]>(IMPORT_HISTORY_KEY, []));
   const [sheetMappingMeta, setSheetMappingMeta] = useState<Record<string, string>>(() => readJson<Record<string, string>>(SHEET_MAPPING_META_KEY, {}));
   const [lastSheetValidatedAt, setLastSheetValidatedAt] = useState<string | null>(() => getSettingsStorage().getItem(SHEET_VALIDATION_KEY));
-  const [sheetMappingCursors, setSheetMappingCursors] = useState<Record<string, SheetMappingRefreshCursor>>(() => readJson<Record<string, SheetMappingRefreshCursor>>(SHEET_MAPPING_CURSOR_KEY, {}));
-  const [refreshingMappingType, setRefreshingMappingType] = useState<string | null>(null);
 
   const [folderInput, setFolderInput] = useState("");
   const [sheetUrl, setSheetUrl] = useState("");
@@ -354,6 +342,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
   const [pullPreview, setPullPreview] = useState<GooglePullPreviewResult | null>(null);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [committingPullPreview, setCommittingPullPreview] = useState(false);
+  const [removeMissingRows, setRemoveMissingRows] = useState(false);
   const [selectedPullRecordIds, setSelectedPullRecordIds] = useState<string[]>([]);
   const [mappingSavedAt, setMappingSavedAt] = useState<string | null>(null);
   const [expenseHeaders, setExpenseHeaders] = useState<string[]>([]);
@@ -440,9 +429,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     writeJson(SHEET_MAPPING_META_KEY, sheetMappingMeta);
   }, [sheetMappingMeta]);
 
-  useEffect(() => {
-    writeJson(SHEET_MAPPING_CURSOR_KEY, sheetMappingCursors);
-  }, [sheetMappingCursors]);
 
   useEffect(() => {
     if (lastSheetValidatedAt) {
@@ -554,9 +540,10 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     if (!googleSheetsConfig) return false;
     if (!mappingSavedAt) return false;
     if (googleSheetsSyncing) return false;
-    const mappingCheck = validateGoogleSheetsMapping();
-    return mappingCheck.valid;
-  }, [googleSheetsConnected, googleSheetsConfig, googleSheetsSyncing, mappingSavedAt, validateGoogleSheetsMapping]);
+    const { expenseMapping, incomeMapping } = googleSheetsConfig;
+    return Boolean(expenseMapping?.date && expenseMapping.vendor && expenseMapping.amount && expenseMapping.category)
+      || Boolean(incomeMapping?.date && incomeMapping.source && incomeMapping.amount && incomeMapping.category);
+  }, [googleSheetsConnected, googleSheetsConfig, googleSheetsSyncing, mappingSavedAt]);
 
   const renderStatusStrip = (section: SettingsTab) => {
     const isWorkspace = section === "google_workspace";
@@ -635,25 +622,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   };
 
-  const hashString = (value: string) => {
-    let hash = 0;
-    for (let index = 0; index < value.length; index += 1) {
-      hash = ((hash << 5) - hash) + value.charCodeAt(index);
-      hash |= 0;
-    }
-    return String(hash);
-  };
-
-  const buildSegmentHash = (valuesByField: Record<string, string[]>, upToOffset: number) => {
-    const fields = Object.keys(valuesByField).sort();
-    const rows: string[] = [];
-    for (let rowIndex = 0; rowIndex <= upToOffset; rowIndex += 1) {
-      const row = fields.map((field) => valuesByField[field]?.[rowIndex] || "").join("||");
-      rows.push(row);
-    }
-    return hashString(rows.join("\n"));
-  };
-
   const downloadCSV = (filename: string, content: string) => {
     const blob = new Blob([content], { type: "text/csv" });
     const url = window.URL.createObjectURL(blob);
@@ -700,13 +668,13 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     try {
       let csv = "";
       if (type === "expenseCategories") {
-        csv = `Name,Monthly Target\n${expenseCategories.map((c: ExpenseCategory) => `${c.name},${c.target_amount}`).join("\n")}`;
+        csv = toCsv(["Name", "Monthly Target"], expenseCategories.map((c: ExpenseCategory) => [c.name, c.target_amount]));
       } else if (type === "incomeCategories") {
-        csv = `Name,Monthly Target\n${incomeCategories.map((c: IncomeCategory) => `${c.name},${c.target_amount}`).join("\n")}`;
+        csv = toCsv(["Name", "Monthly Target"], incomeCategories.map((c: IncomeCategory) => [c.name, c.target_amount]));
       } else if (type === "transactions") {
-        csv = `Date,Vendor,Amount,Category,Notes\n${transactions.map((t: Transaction) => `${t.date},${t.vendor},${t.amount},${t.category_name},${t.notes || ""}`).join("\n")}`;
+        csv = toCsv(["Date", "Vendor", "Amount", "Category", "Notes"], transactions.map((t: Transaction) => [t.date, t.vendor, t.amount, t.category_name, t.notes]));
       } else if (type === "income") {
-        csv = `Date,Source,Amount,Category,Notes\n${incomeRecords.map((i: Income) => `${i.date},${i.source},${i.amount},${i.category},${i.notes || ""}`).join("\n")}`;
+        csv = toCsv(["Date", "Source", "Amount", "Category", "Notes"], incomeRecords.map((i: Income) => [i.date, i.source, i.amount, i.category, i.notes]));
       }
       downloadCSV(`${type}_export_${getTodayStr()}.csv`, csv);
       const now = new Date().toISOString();
@@ -732,7 +700,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
         const commaCount = sampleLines.join("").split(",").length - 1;
         const tabCount = sampleLines.join("").split("\t").length - 1;
         const delimiter = tabCount > commaCount ? "\t" : ",";
-        const rows = text.split(/\r?\n/).slice(1).filter((row) => row.trim() !== "");
+        const rows = splitCsvLines(text).slice(1).filter((row) => row.trim() !== "");
         if (rows.length === 0) throw new Error("No valid data found in CSV.");
 
         let data: any[] = [];
@@ -764,7 +732,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
         setImportProgress({ current: 0, total: data.length });
         let didTimeout = false;
         let importTimer: number | null = null;
-        await Promise.race([
+        const summary = await Promise.race([
           importData(type, data, isUpsertByType[type], (current, total) => {
             if (!didTimeout) setImportProgress({ current, total });
           }),
@@ -781,19 +749,19 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
         appendImportHistory({
           source: "csv",
           domain: type,
-          imported: data.length,
-          invalid: 0,
-          skipped: 0,
+          imported: summary.imported,
+          invalid: summary.invalid,
+          skipped: summary.skipped - summary.invalid,
           status: "success",
-          message: `${type} CSV import completed (${data.length}).`,
+          message: `${type} CSV import completed (${summary.imported}).`,
         });
-        setSectionStatus("data", "success", `${type} import completed: ${data.length} parsed rows.`);
+        setSectionStatus("data", "success", `${type}: ${summary.imported} imported, ${summary.skipped - summary.invalid} already in app, ${summary.invalid} unreadable.`);
         onRefresh();
         setActiveDomain(null);
       } catch (error: any) {
         if (error instanceof Error && error.message === "import-timeout") {
           appendImportHistory({ source: "csv", domain: type, status: "info", message: `${type} import queued in background.` });
-          setSectionStatus("data", "info", `${type} import queued. Firestore is syncing in the background.`);
+          setSectionStatus("data", "info", `${type} import is taking a while and continues in the background.`);
           return;
         }
         const msg = error instanceof Error ? error.message : `Failed to import ${type}.`;
@@ -879,7 +847,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     } catch (error: any) {
       if (error instanceof Error && error.message === "import-timeout") {
         appendImportHistory({ source: "google_sheet", domain: type, status: "info", message: `${type} sheet import queued.` });
-        setSectionStatus("data", "info", `${type} import queued. Firebase is syncing in the background.`);
+        setSectionStatus("data", "info", `${type} import is taking a while and continues in the background.`);
       } else {
         const message = error instanceof Error ? error.message : `Failed to import ${type} from sheet.`;
         appendImportHistory({ source: "google_sheet", domain: type, status: "error", message });
@@ -902,7 +870,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     let didTimeout = false;
     const timeoutId = window.setTimeout(() => {
       didTimeout = true;
-      setSectionStatus("maintenance", "info", `${type} wipe queued. Firebase is still syncing.`);
+      setSectionStatus("maintenance", "info", `${type} wipe is taking a while and continues in the background.`);
       setConfirmWipe(null);
       setConfirmWipeText("");
       setWiping(null);
@@ -1150,7 +1118,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
         setSheetTitle(inspection.spreadsheetTitle);
       }
       const readHeader = async (sheetName: string, startCell: string) => {
-        const preview = await previewGoogleSheetColumn(sheetUrl, sheetName, startCell, startCell, false);
+        const preview = await previewGoogleSheetColumn(sheetUrl, sheetName, startCell, null);
         return preview.headerValue || "";
       };
       const safeReadHeader = async (sheetName: string, startCell: string) => {
@@ -1293,6 +1261,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     try {
       const preview = await previewGoogleSheetsPull(pullMode);
       setPullPreview(preview);
+      setRemoveMissingRows(false);
       const defaults = preview.batch.records
         .filter((record) => record.status === "new" || record.status === "warning")
         .map((record) => record.id);
@@ -1310,7 +1279,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     if (!pullPreview) return;
     setCommittingPullPreview(true);
     try {
-      const summary = await commitGoogleSheetsPullPreview(pullPreview, selectedPullRecordIds);
+      const summary = await commitGoogleSheetsPullPreview(pullPreview, selectedPullRecordIds, removeMissingRows);
       setSectionStatus(
         "google_workspace",
         "success",
@@ -1326,6 +1295,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     }
   };
 
+  const missingRowCount = (pullPreview?.missingFromSheet?.transactions.length || 0) + (pullPreview?.missingFromSheet?.income.length || 0);
   const pullPreviewRecords = pullPreview?.batch.records || [];
   const selectedPreviewCount = selectedPullRecordIds.length;
 
@@ -1353,237 +1323,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
       .filter((v): v is SavedSheetMappingSummary => Boolean(v));
   }, [showGoogleSheetImporter, activeDomain, sheetMappingMeta]);
 
-  const validateSavedMapping = async () => {
-    const allowed = await ensureSheetAuthorization();
-    if (!allowed) return;
-    const shared = readJson<{ sheetUrl?: string }>("googleSheetImport_shared", {});
-    const resolvedUrl = googleSheetsConfig?.spreadsheetUrl || shared.sheetUrl || "";
-    if (!resolvedUrl) {
-      setSectionStatus("data", "warning", "No saved shared spreadsheet URL found. Save a mapping first.");
-      return;
-    }
-    try {
-      await inspectGoogleSheetsSpreadsheet(resolvedUrl, expensesSheetName, incomeSheetName);
-      setLastSheetValidatedAt(new Date().toISOString());
-      setSectionStatus("data", "success", "Saved mapping test passed. Spreadsheet is reachable and tabs are readable.");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Mapping validation failed.";
-      setSectionStatus("data", "error", getCloudActionableError(message, connectedGoogleEmail));
-    }
-  };
-
-  const parseMappedRowsForType = (type: string, valuesByField: Record<string, string[]>, startOffset: number, endOffset: number) => {
-    const parsedRows: Array<{ offset: number; row: any[] }> = [];
-    let skippedRows = 0;
-    for (let offset = startOffset; offset <= endOffset; offset += 1) {
-      const getValue = (field: string) => (valuesByField[field]?.[offset] || "").trim();
-
-      if (type === "expenses") {
-        const date = parseDate(getValue("date"));
-        const vendor = getValue("vendor");
-        const amount = parseAmount(getValue("amount"));
-        const category = getValue("category");
-        const notes = getValue("notes");
-        if (!date || !vendor || !category) {
-          skippedRows += 1;
-          continue;
-        }
-        parsedRows.push({ offset, row: [date, vendor, amount, category, notes] });
-        continue;
-      }
-
-      if (type === "income") {
-        const date = parseDate(getValue("date"));
-        const source = getValue("source");
-        const amount = parseAmount(getValue("amount"));
-        const category = getValue("category");
-        const notes = getValue("notes");
-        if (!date || !source || !category) {
-          skippedRows += 1;
-          continue;
-        }
-        parsedRows.push({ offset, row: [date, source, amount, category, notes] });
-        continue;
-      }
-
-      if (type === "expenseCategories" || type === "incomeCategories") {
-        const rawName = getValue("name") || getValue("category") || getValue("title");
-        const target = parseAmount(getValue("target") || getValue("amount"));
-        if (!rawName) {
-          skippedRows += 1;
-          continue;
-        }
-        parsedRows.push({ offset, row: [rawName, target] });
-      }
-    }
-    return { parsedRows, skippedRows };
-  };
-
-  const refreshSavedMapping = async (item: SavedSheetMappingSummary) => {
-    const allowed = await ensureSheetAuthorization();
-    if (!allowed) return;
-    const shared = readJson<{ sheetUrl?: string }>("googleSheetImport_shared", {});
-    const sourceUrl = googleSheetsConfig?.spreadsheetUrl || shared.sheetUrl || "";
-    const spreadsheetId = parseSpreadsheetId(sourceUrl || "");
-
-    if (!spreadsheetId) {
-      setSectionStatus("data", "error", "No valid Google Sheet source configured for mapping refresh.");
-      return;
-    }
-
-    const token = googleSheetsAccessToken || getSettingsStorage().getItem("vibebudgetGoogleAccessToken");
-    if (!token) {
-      setSectionStatus("data", "warning", "Google session token is missing. Reconnect Google in CloudSync.");
-      return;
-    }
-
-    setRefreshingMappingType(item.type);
-    try {
-      if (item.type === "expenses" || item.type === "income") {
-        const parsedRows = await getSavedTransactionSheetRowsForType(item.type, token);
-        if (parsedRows.length === 0) {
-          setSectionStatus("data", "info", `${item.type}: no rows found for this mapping.`);
-          return;
-        }
-
-        const commitSummary = await upsertGoogleSheetRows(item.type, parsedRows);
-        const statusLevel = commitSummary.imported > 0 ? "success" : "info";
-        const message = commitSummary.imported > 0
-          ? `Sheet refresh added ${commitSummary.imported} new row(s).`
-          : "Sheet refresh found the mapped rows, but no new transactions were added.";
-
-        appendImportHistory({
-          source: "google_sheet",
-          domain: item.type,
-          imported: commitSummary.imported,
-          skipped: commitSummary.skipped,
-          invalid: 0,
-          status: statusLevel,
-          message,
-        });
-        setSheetMappingMeta((current) => ({ ...current, [item.type]: new Date().toISOString() }));
-        setSectionStatus("data", statusLevel, `${item.type}: fetched ${parsedRows.length}, added ${commitSummary.imported}, already in app ${commitSummary.updated}, skipped ${commitSummary.skipped}.`);
-        onRefresh();
-        return;
-      }
-
-      const rows = await getFullSheetGridRows(token, spreadsheetId, item.sheetTabName);
-      const mappingEntries = Object.entries(item.config.mapping || {});
-      if (mappingEntries.length === 0) {
-        throw new Error("No mapping ranges saved for this type.");
-      }
-
-      const valuesByField: Record<string, string[]> = {};
-      mappingEntries.forEach(([field, selection]) => {
-        const range = selection as PublicSheetImportRangeSelection;
-        const sourceRows = rows.slice(range.start.rowIndex);
-        const columnValues = sourceRows.map((row) => (row[range.start.columnIndex] || "").trim());
-        // For incremental refresh we always scan downward from the mapped start row:
-        // - No End Column: expected streaming behavior.
-        // - Fixed End Column (Option B): allow newly appended rows below prior fixed end.
-        valuesByField[field] = trimValuesAtEmptyRun(columnValues);
-      });
-
-      const requiredFieldsByType: Record<string, string[]> = {
-        expenses: ["date", "vendor", "amount", "category"],
-        income: ["date", "source", "amount", "category"],
-        expenseCategories: ["name"],
-        incomeCategories: ["name"],
-      };
-      const required = requiredFieldsByType[item.type] || Object.keys(valuesByField);
-      const rowCount = Math.max(...required.map((field) => valuesByField[field]?.length || 0), 0);
-      if (rowCount <= 0) {
-        setSectionStatus("data", "info", `No rows found for ${item.type} mapping.`);
-        return;
-      }
-
-      const cursor = sheetMappingCursors[item.type];
-      const getFallbackImportedOffset = () => {
-        if (item.type === "expenses") {
-          const maxRow = transactions.reduce((max, record) => {
-            if (record.import_source !== "google_sheet" || !record.source_id) return max;
-            const match = record.source_id.match(/row-(\d+)$/);
-            if (!match) return max;
-            const n = Number.parseInt(match[1], 10);
-            return Number.isFinite(n) ? Math.max(max, n - 1) : max;
-          }, -1);
-          return maxRow;
-        }
-        if (item.type === "income") {
-          const maxRow = incomeRecords.reduce((max, record) => {
-            if (record.import_source !== "google_sheet" || !record.source_id) return max;
-            const match = record.source_id.match(/row-(\d+)$/);
-            if (!match) return max;
-            const n = Number.parseInt(match[1], 10);
-            return Number.isFinite(n) ? Math.max(max, n - 1) : max;
-          }, -1);
-          return maxRow;
-        }
-        return -1;
-      };
-      const isFixedRange = !mappingEntries.some(([, selection]) => Boolean((selection as PublicSheetImportRangeSelection).extendToSheetEnd));
-      const previousOffset = cursor?.lastImportedOffset ?? getFallbackImportedOffset();
-      const previousSegmentHash = previousOffset >= 0 ? buildSegmentHash(valuesByField, Math.min(previousOffset, rowCount - 1)) : "";
-
-      if (isFixedRange && cursor && cursor.previousSegmentHash && cursor.previousSegmentHash !== previousSegmentHash) {
-        setSectionStatus("data", "warning", `${item.type}: earlier rows changed in the previously imported range. Use Edit/Re-import for full reconciliation.`);
-      }
-
-      const newStartOffset = Math.max(previousOffset + 1, 0);
-      const newEndOffset = rowCount - 1;
-      if (newStartOffset > newEndOffset) {
-        setSectionStatus("data", "info", `${item.type}: no new rows to import.`);
-        return;
-      }
-
-      const { parsedRows, skippedRows } = parseMappedRowsForType(item.type, valuesByField, newStartOffset, newEndOffset);
-      if (parsedRows.length === 0) {
-        setSectionStatus("data", "info", `${item.type}: no valid appended rows found.`);
-        return;
-      }
-
-      const payloadRows = parsedRows.map(({ offset, row }) => ({
-        __row: row,
-        __sourceId: `google_sheet-row-${offset + 1}`,
-      }));
-      const batch = previewImport("google_sheet", payloadRows, { type: item.type as any, hasHeader: false });
-      const commitSummary = await commitImport(batch, { includeDuplicates: false });
-
-      const baseStartRow = Math.max(...mappingEntries.map(([, selection]) => (selection as PublicSheetImportRangeSelection).start.rowIndex + 1));
-      const nextCursor: SheetMappingRefreshCursor = {
-        lastImportedOffset: newEndOffset,
-        lastImportedAbsoluteRow: baseStartRow + newEndOffset,
-        previousSegmentHash: buildSegmentHash(valuesByField, newEndOffset),
-        updatedAt: new Date().toISOString(),
-      };
-      setSheetMappingCursors((current) => ({ ...current, [item.type]: nextCursor }));
-      setSheetMappingMeta((current) => ({ ...current, [item.type]: new Date().toISOString() }));
-
-      appendImportHistory({
-        source: "google_sheet",
-        domain: item.type,
-        imported: commitSummary.imported,
-        skipped: commitSummary.skipped + skippedRows,
-        invalid: commitSummary.invalid,
-        status: commitSummary.imported > 0 ? "success" : "info",
-        message: commitSummary.imported > 0
-          ? `Incremental refresh imported ${commitSummary.imported} row(s).`
-          : "Incremental refresh found rows, but none were imported (duplicates/invalid).",
-      });
-      if (commitSummary.imported > 0) {
-        setSectionStatus("data", "success", `${item.type}: imported ${commitSummary.imported} row(s). Skipped ${commitSummary.skipped + skippedRows}, invalid ${commitSummary.invalid}.`);
-      } else {
-        setSectionStatus("data", "info", `${item.type}: no new records committed. Skipped ${commitSummary.skipped + skippedRows}, invalid ${commitSummary.invalid}.`);
-      }
-      onRefresh();
-    } catch (error) {
-      const message = error instanceof Error ? getGoogleSheetsAccessErrorMessage(error) : `Failed to refresh ${item.type}.`;
-      setSectionStatus("data", "error", message);
-    } finally {
-      setRefreshingMappingType(null);
-    }
-  };
-
   const getActiveSheetSource = () => {
     const shared = readJson<{ sheetUrl?: string }>("googleSheetImport_shared", {});
     if (googleSheetsConfig?.spreadsheetUrl) {
@@ -1595,11 +1334,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
   const clearSavedMapping = (type: string) => {
     getSettingsStorage().removeItem(`googleSheetImport_${type}`);
     setSheetMappingMeta((current) => {
-      const next = { ...current };
-      delete next[type];
-      return next;
-    });
-    setSheetMappingCursors((current) => {
       const next = { ...current };
       delete next[type];
       return next;
@@ -1623,21 +1357,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     }
     setGeneratingLinkToken(true);
     try {
-      const response = await fetch("/api/plaid/create_link_token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientId: plaidCredentials.clientId,
-          secret: plaidCredentials.secret,
-          environment: plaidCredentials.environment,
-          userId: user.uid,
-        }),
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to create link token");
-      }
-      const data = await response.json();
+      const data = await apiJson<{ link_token: string }>("/api/plaid/create_link_token", { body: plaidCredentials });
       setLinkToken(data.link_token);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to generate link token.";
@@ -1645,7 +1365,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     } finally {
       setGeneratingLinkToken(false);
     }
-  }, [plaidCredentials]);
+  }, [plaidCredentials, user?.uid]);
 
   const { open: openPlaidLink, ready: plaidLinkReady } = usePlaidLink({
     token: linkToken,
@@ -1674,50 +1394,26 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
     }
   }, [linkToken, plaidLinkReady, openPlaidLink]);
 
-  // Teller Connect - uses Teller Connect JS SDK
-  const openTellerConnect = useCallback(() => {
-    if (!tellerCredentials?.applicationId) return;
-    // Teller Connect is loaded via script tag; we call the global TellerConnect.setup()
-    const TellerConnect = (window as any).TellerConnect;
-    if (!TellerConnect) {
-      setSectionStatus("finance_feeds", "error", "Teller Connect SDK not loaded. Please refresh the page.");
+  const handleTellerConnect = async () => {
+    if (!tellerCredentials?.applicationId) {
+      setSectionStatus("finance_feeds", "error", "Enter your Teller Application ID first.");
       return;
     }
-    const connect = TellerConnect.setup({
-      applicationId: tellerCredentials.applicationId,
-      environment: tellerCredentials.environment,
-      onSuccess: async (enrollment: any) => {
-        try {
-          await connectTeller({
-            accessToken: enrollment.accessToken,
-            user: {
-              id: enrollment.user?.id || "unknown",
-              name: enrollment.user?.name,
-              email: enrollment.user?.email,
-            },
-            enrollment: {
-              id: enrollment.enrollment?.id || enrollment.id || "unknown",
-              institution: {
-                id: enrollment.enrollment?.institution?.id || enrollment.institution?.id || "unknown",
-                name: enrollment.enrollment?.institution?.name || enrollment.institution?.name || "Unknown",
-              },
-            },
-          });
-          setSectionStatus("finance_feeds", "success", `Connected to ${enrollment.enrollment?.institution?.name || enrollment.institution?.name || "bank"}.`);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "Failed to complete Teller connection.";
-          setSectionStatus("finance_feeds", "error", message);
-        }
-      },
-
-
-      onExit: () => {
-        setSectionStatus("finance_feeds", "info", "Teller Connect closed.");
-      },
-    });
-    connect.open();
-  }, [tellerCredentials, connectTeller]);
-
+    const fail = (message: string) => setSectionStatus("finance_feeds", "error", message);
+    try {
+      await openTellerConnect(tellerCredentials, {
+        onSuccess: (enrollment) => {
+          connectTeller(enrollment)
+            .then(() => setSectionStatus("finance_feeds", "success", `Connected to ${enrollment.enrollment.institution.name}.`))
+            .catch((error) => fail(error instanceof Error ? error.message : "Failed to complete the Teller connection."));
+        },
+        onExit: () => setSectionStatus("finance_feeds", "info", "Teller Connect closed."),
+        onFailure: fail,
+      });
+    } catch (error) {
+      fail(error instanceof Error ? error.message : "Teller Connect did not open.");
+    }
+  };
 
   const canConfirmWipe = confirmWipeText.trim().toUpperCase() === "DELETE" && (maintenanceExportConfirmed || Boolean(lastLocalExportAt));
 
@@ -1793,8 +1489,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
         sheetUrl,
         sheetName,
         draft.startCell,
-        previewEndCell,
-        false
+        previewEndCell
       );
       const head = result.headerValue ? `${draft.startCell}: ${result.headerValue}` : `${draft.startCell}: (empty)`;
       const samples = result.samples.length > 0
@@ -2130,7 +1825,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
               <div className="mb-6 flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-bold">{activeDomain.title}</h3>
-                  <p className="text-xs text-fintech-muted">Import preview required before commit. Firestore remains canonical.</p>
+                  <p className="text-xs text-fintech-muted">Import preview required before commit.</p>
                 </div>
                 <button onClick={() => setActiveDomain(null)} className="rounded-full p-2 hover:bg-[var(--app-ghost)]"><X size={18} /></button>
               </div>
@@ -2548,7 +2243,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
               <p className="mb-4 text-[11px] text-fintech-muted">
                 {pullMode === "incremental"
                   ? "Scan the whole sheet and import any new or missing rows. Duplicates and backdated rows are handled automatically."
-                  : "Re-scan every mapped row in the sheet. Duplicates are still skipped automatically."}
+                  : "Re-scan every mapped row in the sheet. Preview the rows first to also remove ones that are no longer in the sheet."}
               </p>
 
               {/* Pull Now Button */}
@@ -2673,6 +2368,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusClass}`}>
                                   {record.status}
                                 </span>
+                                {record.warnings.length > 0 && <div className="mt-1 text-[10px] text-fintech-muted">{record.warnings.join(" ")}</div>}
                               </td>
                             </tr>
                           );
@@ -2681,11 +2377,17 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                     </table>
                   </div>
 
+                  {missingRowCount > 0 && (
+                    <label className="mt-3 flex items-start gap-2 rounded-lg bg-fintech-danger/10 px-3 py-2 text-[11px]">
+                      <input type="checkbox" checked={removeMissingRows} onChange={(e) => setRemoveMissingRows(e.target.checked)} className="mt-0.5" />
+                      <span>Also remove {missingRowCount} row(s) pulled earlier that were since changed or deleted in the sheet.</span>
+                    </label>
+                  )}
                   <button
                     onClick={() => void handleCommitPullPreview()}
-                    disabled={committingPullPreview || selectedPreviewCount === 0}
+                    disabled={committingPullPreview || (selectedPreviewCount === 0 && !removeMissingRows)}
                     className={`mt-3 w-full rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
-                      !committingPullPreview && selectedPreviewCount > 0
+                      !committingPullPreview && (selectedPreviewCount > 0 || removeMissingRows)
                         ? "bg-fintech-accent text-[#002919] hover:bg-fintech-accent/90"
                         : "bg-[var(--app-ghost)] text-fintech-muted cursor-not-allowed"
                     }`}
@@ -2797,7 +2499,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
           <section className="space-y-5">
             <div className="space-y-1">
               <h2 className="flex items-center gap-2 text-lg font-bold"><Banknote size={18} className="text-fintech-accent" /> Bank Feeds</h2>
-              <p className="text-sm text-fintech-muted">Log transactions from bank feeds. Credentials are session-only and never saved to Firestore or Drive backups.</p>
+              <p className="text-sm text-fintech-muted">Log transactions from bank feeds. Credentials stay in this session. They are never saved to your account or to Drive backups.</p>
             </div>
             {renderStatusStrip("finance_feeds")}
 
@@ -2823,7 +2525,6 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                   <input type="password" value={plaidCredentials?.secret || ""} onChange={(e) => setPlaidCredentials({ ...plaidCredentials || { clientId: "", secret: "", environment: "sandbox" }, secret: e.target.value })} placeholder="Secret" className="w-full rounded-lg border bg-[var(--app-panel-strong)] px-3 py-1.5 text-xs" style={{ borderColor: "var(--app-border)" }} />
                   <select value={plaidCredentials?.environment || "sandbox"} onChange={(e) => setPlaidCredentials({ ...plaidCredentials || { clientId: "", secret: "", environment: "sandbox" }, environment: e.target.value as PlaidEnv })} className="w-full rounded-lg border bg-[var(--app-panel-strong)] px-3 py-1.5 text-xs" style={{ borderColor: "var(--app-border)" }}>
                     <option value="sandbox">Sandbox</option>
-                    <option value="development">Development</option>
                     <option value="production">Production</option>
                   </select>
                   <div className="flex gap-2">
@@ -2856,7 +2557,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
               <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                 <button onClick={() => void generateLinkToken()} disabled={!plaidCredentials || generatingLinkToken} className="rounded-lg bg-fintech-accent/10 py-2 text-xs font-bold text-fintech-accent disabled:opacity-50">{generatingLinkToken ? "Opening Link..." : "Connect a Bank"}</button>
                 <button onClick={async () => { try { const s = await syncPlaidTransactions(); setSectionStatus("finance_feeds", "success", `Synced ${s.imported} transactions.`); } catch (e) { setSectionStatus("finance_feeds", "error", e instanceof Error ? e.message : "Sync failed."); } }} disabled={!plaidConnected || plaidSyncing} className="rounded-lg bg-[var(--app-ghost)] py-2 text-xs font-bold disabled:opacity-50">{plaidSyncing ? "Syncing..." : "Sync Now"}</button>
-                <button onClick={async () => { await disconnectPlaid(); setSectionStatus("finance_feeds", "info", "Plaid disconnected."); }} disabled={!plaidConnected} className="rounded-lg bg-fintech-danger/10 py-2 text-xs font-bold text-fintech-danger disabled:opacity-50">Disconnect</button>
+                <button onClick={() => { disconnectPlaid().then(() => setSectionStatus("finance_feeds", "info", "Plaid disconnected.")).catch((e) => setSectionStatus("finance_feeds", "error", e instanceof Error ? e.message : "Disconnect failed.")); }} disabled={!plaidConnected} className="rounded-lg bg-fintech-danger/10 py-2 text-xs font-bold text-fintech-danger disabled:opacity-50">Disconnect</button>
               </div>
 
               {/* Plaid Category Mapping */}
@@ -2936,9 +2637,9 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
 
               {/* Teller Actions */}
               <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                <button onClick={() => { if (!tellerCredentials?.applicationId) { setSectionStatus("finance_feeds", "error", "Enter your Teller Application ID first."); return; } openTellerConnect(); }} disabled={!tellerCredentials || tellerSyncing} className="rounded-lg bg-fintech-accent/10 py-2 text-xs font-bold text-fintech-accent disabled:opacity-50">{tellerSyncing ? "Connecting..." : "Connect a Bank"}</button>
+                <button onClick={() => void handleTellerConnect()} disabled={!tellerCredentials || tellerSyncing} className="rounded-lg bg-fintech-accent/10 py-2 text-xs font-bold text-fintech-accent disabled:opacity-50">{tellerSyncing ? "Connecting..." : "Connect a Bank"}</button>
                 <button onClick={async () => { try { const s = await syncTellerTransactions(); setSectionStatus("finance_feeds", "success", `Synced ${s.imported} transactions.`); } catch (e) { setSectionStatus("finance_feeds", "error", e instanceof Error ? e.message : "Sync failed."); } }} disabled={!tellerConnected || tellerSyncing} className="rounded-lg bg-[var(--app-ghost)] py-2 text-xs font-bold disabled:opacity-50">{tellerSyncing ? "Syncing..." : "Sync Now"}</button>
-                <button onClick={async () => { await disconnectTeller(); setSectionStatus("finance_feeds", "info", "Teller disconnected."); }} disabled={!tellerConnected} className="rounded-lg bg-fintech-danger/10 py-2 text-xs font-bold text-fintech-danger disabled:opacity-50">Disconnect</button>
+                <button onClick={() => { disconnectTeller().then(() => setSectionStatus("finance_feeds", "info", "Teller disconnected.")).catch((e) => setSectionStatus("finance_feeds", "error", e instanceof Error ? e.message : "Disconnect failed.")); }} disabled={!tellerConnected} className="rounded-lg bg-fintech-danger/10 py-2 text-xs font-bold text-fintech-danger disabled:opacity-50">Disconnect</button>
               </div>
 
               {/* Teller Category Mapping */}

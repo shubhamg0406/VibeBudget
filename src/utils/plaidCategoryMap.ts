@@ -6,6 +6,31 @@ import type { PlaidCategoryMapping } from "../types";
  * We match against the most specific (last) element first, then fall back to broader ones.
  */
 const DEFAULT_PLAID_TO_VIBEBUDGET: Record<string, string> = {
+  // Plaid's current personal finance categories: [primary, detailed]
+  "FOOD_AND_DRINK": "Going out food",
+  "FOOD_AND_DRINK_GROCERIES": "Groceries",
+  "FOOD_AND_DRINK_BEER_WINE_AND_LIQUOR": "Alcohol",
+  "TRANSPORTATION": "Public transportation",
+  "TRANSPORTATION_GAS": "Car fuel",
+  "TRANSPORTATION_PARKING": "Car Parking",
+  "GENERAL_SERVICES_AUTOMOTIVE": "Car maintenance",
+  "GENERAL_SERVICES_INSURANCE": "Insurance",
+  "RENT_AND_UTILITIES": "Utilities",
+  "RENT_AND_UTILITIES_RENT": "Rent",
+  "RENT_AND_UTILITIES_TELEPHONE": "Telecom",
+  "RENT_AND_UTILITIES_INTERNET_AND_CABLE": "Telecom",
+  "LOAN_PAYMENTS_MORTGAGE_PAYMENT": "Rent",
+  "GENERAL_MERCHANDISE": "Shopping",
+  "GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES": "Clothing",
+  "GENERAL_MERCHANDISE_ELECTRONICS": "Electronics",
+  "GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES": "Gifts",
+  "HOME_IMPROVEMENT": "Household Items",
+  "ENTERTAINMENT": "Entertainment",
+  "TRAVEL": "Travel",
+  "MEDICAL": "Medical",
+  "GOVERNMENT_AND_NON_PROFIT_DONATIONS": "Donation",
+  "TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS": "Canada Investments",
+
   // Food & Drink
   "Restaurants": "Going out food",
   "Fast Food": "Going out food",
@@ -144,21 +169,26 @@ export const mapPlaidCategory = (
     userMap.set(mapping.plaidCategory.toLowerCase(), mapping.vibeBudgetCategory);
   }
 
-  // Walk from most specific (last) to broadest (first)
-  for (let i = plaidCategories.length - 1; i >= 0; i--) {
-    const plaidCat = plaidCategories[i];
-    const lower = plaidCat.toLowerCase();
-
-    // Check user override first
-    const userMatch = userMap.get(lower);
-    if (userMatch) return userMatch;
-
-    // Check default mapping
-    const defaultMatch = DEFAULT_PLAID_TO_VIBEBUDGET[plaidCat];
-    if (defaultMatch) return defaultMatch;
+  // From most specific to broadest, with the user's own overrides ahead of every default.
+  const specificFirst = [...plaidCategories].reverse();
+  for (const category of specificFirst) {
+    const match = userMap.get(category.toLowerCase());
+    if (match) return match;
+  }
+  for (const category of specificFirst) {
+    if (DEFAULT_PLAID_TO_VIBEBUDGET[category]) return DEFAULT_PLAID_TO_VIBEBUDGET[category];
   }
 
   return "Misc.";
+};
+
+/** Income category for money arriving in the account. */
+export const mapPlaidIncomeCategory = (plaidCategories: string[] | undefined): string => {
+  const [primary = "", detailed = ""] = plaidCategories || [];
+  if (detailed === "INCOME_WAGES") return "Job";
+  if (detailed === "INCOME_TAX_REFUND") return "Tax Refund";
+  if (!primary || primary === "INCOME" || primary.startsWith("TRANSFER")) return "Other";
+  return "Card Refunds"; // Money back in a spending category.
 };
 
 /**

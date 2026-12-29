@@ -51,6 +51,7 @@ export interface Income {
   recurring_rule_id?: string;
   is_recurring_instance?: boolean;
   updated_at?: string;
+  deleted?: boolean;
 }
 
 export type ImportSource = "csv" | "google_sheet" | "android_notifications" | "manual_backup" | "bank_feed" | "plaid" | "document_ocr";
@@ -70,6 +71,7 @@ export interface ImportRecord {
   category?: string;
   notes?: string;
   raw_description?: string;
+  currency?: string;
   confidence: number;
   warnings: string[];
   raw_payload?: unknown;
@@ -82,6 +84,8 @@ export interface ImportBatch {
   records: ImportRecord[];
   ignoredRows: number;
   warnings: string[];
+  /** Ids of app rows from the same source that no longer match anything in this import. */
+  unmatchedExistingIds?: string[];
   summary: {
     total: number;
     new: number;
@@ -258,6 +262,8 @@ export interface GooglePullPreviewResult {
     income: number;
   };
   batch: ImportBatch;
+  /** Full reconcile only: rows imported earlier whose sheet row was since edited or removed. */
+  missingFromSheet?: { transactions: Transaction[]; income: Income[] };
 }
 
 export interface ExpenseSheetMapping {
@@ -376,7 +382,7 @@ export interface PublicSheetImportSharedConfig {
   spreadsheetId?: string;
 }
 
-export type PlaidEnv = "sandbox" | "development" | "production";
+export type PlaidEnv = "sandbox" | "production";
 
 export interface PlaidCredentials {
   clientId: string;
@@ -417,8 +423,10 @@ export interface PlaidTransaction {
   date: string;
   name: string;
   merchantName?: string;
+  /** Always positive; `direction` says whether money left or arrived. */
   amount: number;
-  currency: string;
+  direction: "in" | "out";
+  currency?: string;
   category?: string[];
   pending: boolean;
 }
@@ -467,7 +475,7 @@ export interface TellerEnrollment {
   enrollment: {
     id: string;
     institution: {
-      id: string;
+      id?: string;
       name: string;
     };
   };
@@ -475,9 +483,9 @@ export interface TellerEnrollment {
 
 export interface TellerConnection {
   enrollmentId: string;
-  accessToken: string;
+  encryptedAccessToken: string;
   institutionName: string;
-  institutionId: string;
+  institutionId?: string;
   userId: string;
   accounts: TellerAccount[];
   connectedAt: string;
@@ -493,12 +501,12 @@ export interface TellerTransaction {
   description: string;
   amount: number;
   currency: string;
-  type: "deposit" | "withdrawal";
+  direction: "in" | "out";
+  type: string;
   status: "posted" | "pending";
   details?: {
     category?: string;
-    merchant?: string;
-    counterparty_name?: string;
+    counterparty?: string;
   };
 }
 
@@ -565,3 +573,26 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   gemini: "gemini-2.5-flash",
   deepseek: "deepseek-chat",
 };
+
+// ─── Setup checklist ─────────────────────────────────────────────────
+
+export type SetupChecklistItemId =
+  | "currency"
+  | "expense_categories"
+  | "income_categories"
+  | "google_sheets"
+  | "ai_provider"
+  | "bank_feed"
+  | "first_entry";
+export type SetupItemStatus = "unchecked" | "completed" | "skipped";
+export interface SetupProgress {
+  items: Record<SetupChecklistItemId, SetupItemStatus>;
+}
+
+export const ALL_SETUP_ITEMS: SetupChecklistItemId[] = [
+  "currency", "expense_categories", "income_categories", "google_sheets", "ai_provider", "bank_feed", "first_entry",
+];
+
+export const createDefaultSetupProgress = (): SetupProgress => ({
+  items: Object.fromEntries(ALL_SETUP_ITEMS.map((id) => [id, "unchecked"])) as SetupProgress["items"],
+});

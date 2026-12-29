@@ -8,14 +8,25 @@ import type { TellerCategoryMapping } from "../types";
  * match against the transaction description and details.category fields.
  */
 const DEFAULT_TELLER_TO_VIBEBUDGET: Record<string, string> = {
+  // Teller's own category names
+  "accommodation": "Travel",
+  "dining": "Going out food",
+  "groceries": "Groceries",
+  "home": "Household Items",
+  "software": "Entertainment",
+  "tax": "Misc.",
+  "transport": "Public transportation",
+  "transportation": "Public transportation",
+  "utilities": "Utilities",
+
   // Food & Drink
   "restaurant": "Going out food",
   "fast food": "Going out food",
   "coffee": "Going out food",
   "cafe": "Going out food",
-  "bar": "Alcohol + Weed",
-  "brewery": "Alcohol + Weed",
-  "liquor": "Alcohol + Weed",
+  "bar": "Alcohol",
+  "brewery": "Alcohol",
+  "liquor": "Alcohol",
   "grocery": "Groceries",
   "supermarket": "Groceries",
   "food": "Groceries",
@@ -139,10 +150,10 @@ const DEFAULT_TELLER_TO_VIBEBUDGET: Record<string, string> = {
 
 /**
  * Map a Teller transaction to a VibeBudget category name.
- * Matches against description, details.category, and details.merchant.
+ * Matches against description, details.category, and details.counterparty.
  */
 export const mapTellerCategory = (
-  transaction: { description: string; details?: { category?: string; merchant?: string } },
+  transaction: { description: string; details?: { category?: string; counterparty?: string } },
   userMappings: TellerCategoryMapping[],
 ): string => {
   // Build a lookup from user overrides (takes precedence)
@@ -154,7 +165,7 @@ export const mapTellerCategory = (
   // Collect all text sources to match against
   const texts: string[] = [];
   if (transaction.details?.category) texts.push(transaction.details.category);
-  if (transaction.details?.merchant) texts.push(transaction.details.merchant);
+  if (transaction.details?.counterparty) texts.push(transaction.details.counterparty);
   texts.push(transaction.description);
 
   // Try each text source
@@ -169,13 +180,21 @@ export const mapTellerCategory = (
     const defaultMatch = DEFAULT_TELLER_TO_VIBEBUDGET[lower];
     if (defaultMatch) return defaultMatch;
 
-    // Check partial matches (e.g., "Shell Gas" matches "gas")
+    // Whole words only ("Shell Gas" matches "gas", "Barber" does not match "bar")
+    const words = ` ${lower.replace(/[^a-z0-9]+/g, " ").trim()} `;
     for (const [key, value] of Object.entries(DEFAULT_TELLER_TO_VIBEBUDGET)) {
-      if (lower.includes(key)) return value;
+      if (words.includes(` ${key} `) || words.includes(` ${key}s `)) return value;
     }
   }
 
   return "Misc.";
+};
+
+/** Income category for money arriving in the account. */
+export const mapTellerIncomeCategory = (transaction: { description: string; details?: { category?: string } }): string => {
+  if (transaction.details?.category === "income" || /payroll|salary|direct dep/i.test(transaction.description)) return "Job";
+  if (/refund|return|reversal/i.test(transaction.description)) return "Card Refunds";
+  return "Other";
 };
 
 /**

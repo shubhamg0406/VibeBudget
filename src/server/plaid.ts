@@ -1,569 +1,244 @@
-import crypto from "crypto";
 import type express from "express";
-import type { PlaidAccount, PlaidTransaction, PlaidEnv } from "../types";
+import type { PlaidAccount, PlaidEnv, PlaidTransaction } from "../types";
+import { HttpError, requireUser, sendError, type ApiRequest, type AuthenticatedUser } from "./http.js";
+import { decryptAccessToken, encryptAccessToken } from "./tokenCrypto.js";
 
-// ─── Types ───────────────────────────────────────────────────────────
+// ─── Plaid API client ────────────────────────────────────────────────
 
-interface PlaidExchangeResponse {
-  access_token: string;
-  item_id: string;
-  request_id: string;
-}
-
-interface PlaidTransactionsSyncResponse {
-  added: Array<{
-    transaction_id: string;
-    account_id: string;
-    account_name?: string;
-    date: string;
-    name: string;
-    merchant_name?: string | null;
-    amount: number;
-    iso_currency_code?: string;
-    category?: string[];
-    pending: boolean;
-  }>;
-  modified: Array<unknown>;
-  removed: Array<unknown>;
-  next_cursor: string;
-  has_more: boolean;
-  request_id: string;
-}
-
-interface PlaidAccountsGetResponse {
-  accounts: Array<{
-    account_id: string;
-    name: string;
-    mask?: string;
-    type: string;
-    subtype?: string;
-    balances: {
-      current?: number;
-      available?: number;
-      limit?: number;
-      iso_currency_code?: string;
-    };
-  }>;
-  item: { item_id: string; institution_id?: string };
-  request_id: string;
-}
-
-interface PlaidInstitutionResponse {
-  institution: {
-    institution_id: string;
-    name: string;
-  };
-}
-
-interface PlaidErrorResponse {
-  error_type?: string;
-  error_code?: string;
-  error_message?: string;
-  display_message?: string | null;
-}
-
-// ─── Encryption ──────────────────────────────────────────────────────
-
-const ALGORITHM = "aes-256-gcm";
-const IV_LENGTH = 16;
-const AUTH_TAG_LENGTH = 16;
-
-/**
- * Derive an encryption key from the user's UID and a server-side pepper.
- * This ensures each user has a unique encryption key, and the pepper
- * never leaves the server environment.
- */
-const deriveKey = (uid: string): Buffer => {
-  const pepper = process.env.PLAID_ENCRYPTION_PEPPER || "";
-  if (!pepper) {
-    throw new Error("PLAID_ENCRYPTION_PEPPER is not configured on the server.");
-  }
-  // Use PBKDF2 to derive a 256-bit key
-  return crypto.pbkdf2Sync(pepper, uid, 100_000, 32, "sha256");
-};
-
-/**
- * Encrypt a plaintext string using AES-256-GCM.
- * Returns a hex-encoded string: iv + authTag + ciphertext.
- */
-export const encryptAccessToken = (plaintext: string, uid: string): string => {
-  const key = deriveKey(uid);
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-
-  let encrypted = cipher.update(plaintext, "utf8", "hex");
-  encrypted += cipher.final("hex");
-  const authTag = cipher.getAuthTag().toString("hex");
-
-  // Store as iv:authTag:ciphertext
-  return `${iv.toString("hex")}:${authTag}:${encrypted}`;
-};
-
-/**
- * Decrypt a string that was encrypted with encryptAccessToken.
- */
-export const decryptAccessToken = (encrypted: string, uid: string): string => {
-  const parts = encrypted.split(":");
-  if (parts.length !== 3) {
-    throw new Error("Invalid encrypted token format.");
-  }
-
-  const iv = Buffer.from(parts[0], "hex");
-  const authTag = Buffer.from(parts[1], "hex");
-  const ciphertext = parts[2];
-  const key = deriveKey(uid);
-
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-  decipher.setAuthTag(authTag);
-
-  let decrypted = decipher.update(ciphertext, "hex", "utf8");
-  decrypted += decipher.final("utf8");
-  return decrypted;
-};
-
-// ─── Plaid API Client ────────────────────────────────────────────────
-
+// Plaid shut down its separate "development" environment on 20 June 2024.
 const PLAID_BASE_URLS: Record<PlaidEnv, string> = {
   sandbox: "https://sandbox.plaid.com",
-  development: "https://development.plaid.com",
   production: "https://production.plaid.com",
 };
 
-const plaidFetch = async <T>(
-  env: PlaidEnv,
-  path: string,
-  body: Record<string, unknown>,
-): Promise<T> => {
-  const baseUrl = PLAID_BASE_URLS[env];
-  const response = await fetch(`${baseUrl}${path}`, {
+const PAGE_SIZE = 500;
+const MAX_PAGES = 40;
+const MAX_RESTARTS = 3;
+const DAYS_REQUESTED = 30;
+
+class PlaidError extends HttpError {
+  code: string;
+  constructor(message: string, code: string) {
+    super(502, `${message}${code ? ` [${code}]` : ""}`);
+    this.code = code;
+  }
+}
+
+export interface PlaidAuth {
+  clientId: string;
+  secret: string;
+  environment: PlaidEnv;
+}
+
+const plaidFetch = async <T>(auth: PlaidAuth, path: string, body: Record<string, unknown>): Promise<T> => {
+  const response = await fetch(`${PLAID_BASE_URLS[auth.environment]}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ client_id: auth.clientId, secret: auth.secret, ...body }),
   });
-
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({})) as PlaidErrorResponse;
-    const message = errorBody.error_message || `Plaid request failed (${response.status})`;
-    const code = errorBody.error_code || "";
-    throw new Error(`${message}${code ? ` [${code}]` : ""}`);
+    const error = await response.json().catch(() => ({})) as { error_code?: string; error_message?: string };
+    throw new PlaidError(error.error_message || `Plaid request failed (${response.status})`, error.error_code || "");
   }
-
   return response.json() as Promise<T>;
 };
 
-// ─── Link Token ───────────────────────────────────────────────────────
+const getCountryCodes = () =>
+  (process.env.PLAID_COUNTRY_CODES || "US,CA").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean);
 
-interface PlaidLinkTokenCreateResponse {
-  link_token: string;
-  expiration: string;
-  request_id: string;
-}
-
-export interface CreateLinkTokenParams {
-  clientId: string;
-  secret: string;
-  environment: PlaidEnv;
-  userId: string;
-}
-
-export interface CreateLinkTokenResult {
-  linkToken: string;
-  expiration: string;
-}
-
-/**
- * Create a Plaid Link token to initialize Plaid Link.
- */
-export const createLinkToken = async (
-  params: CreateLinkTokenParams,
-): Promise<CreateLinkTokenResult> => {
-  const { clientId, secret, environment, userId } = params;
-
-  const result = await plaidFetch<PlaidLinkTokenCreateResponse>(
-    environment,
-    "/link/token/create",
-    {
-      client_id: clientId,
-      secret,
-      client_name: "VibeBudget",
-      user: { client_user_id: userId },
-      products: ["transactions"],
-      country_codes: ["US"],
-      language: "en",
-    },
-  );
-
-  return {
-    linkToken: result.link_token,
-    expiration: result.expiration,
-  };
+export const createLinkToken = async (params: PlaidAuth & { userId: string }) => {
+  const result = await plaidFetch<{ link_token: string; expiration: string }>(params, "/link/token/create", {
+    client_name: "VibeBudget",
+    user: { client_user_id: params.userId },
+    products: ["transactions"],
+    transactions: { days_requested: DAYS_REQUESTED },
+    country_codes: getCountryCodes(),
+    language: "en",
+  });
+  return { linkToken: result.link_token, expiration: result.expiration };
 };
 
-// ─── Public API Functions ────────────────────────────────────────────
-
-export interface ExchangeTokenParams {
-  publicToken: string;
-  clientId: string;
-  secret: string;
-  environment: PlaidEnv;
+interface RawAccount {
+  account_id: string; name: string; mask?: string | null; type: string; subtype?: string | null;
+  balances: { current?: number | null; available?: number | null; limit?: number | null; iso_currency_code?: string | null };
 }
 
-export interface ExchangeTokenResult {
-  accessToken: string;
-  itemId: string;
-  institutionName?: string;
-  institutionId?: string;
-}
-
-/**
- * Exchange a Plaid Link public_token for an access_token.
- */
-export const exchangePublicToken = async (
-  params: ExchangeTokenParams,
-): Promise<ExchangeTokenResult> => {
-  const { publicToken, clientId, secret, environment } = params;
-
-  const result = await plaidFetch<PlaidExchangeResponse>(
-    environment,
-    "/item/public_token/exchange",
-    {
-      client_id: clientId,
-      secret,
-      public_token: publicToken,
+export const getAccounts = async (params: PlaidAuth & { accessToken: string }) => {
+  const result = await plaidFetch<{ accounts: RawAccount[]; item: { item_id: string; institution_id?: string | null } }>(
+    params, "/accounts/get", { access_token: params.accessToken });
+  const accounts: PlaidAccount[] = result.accounts.map((account) => ({
+    id: account.account_id,
+    name: account.name,
+    mask: account.mask ?? undefined,
+    type: account.type,
+    subtype: account.subtype ?? undefined,
+    balances: {
+      current: account.balances.current ?? undefined,
+      available: account.balances.available ?? undefined,
+      limit: account.balances.limit ?? undefined,
+      currency: account.balances.iso_currency_code || "USD",
     },
-  );
+  }));
+  return { accounts, itemId: result.item.item_id, institutionId: result.item.institution_id ?? undefined };
+};
 
-  // Try to get institution info
-  let institutionName: string | undefined;
+/** Exchanges the short-lived token from Plaid Link for a lasting access token. */
+export const exchangePublicToken = async (params: PlaidAuth & { publicToken: string }) => {
+  const { access_token: accessToken, item_id: itemId } = await plaidFetch<{ access_token: string; item_id: string }>(
+    params, "/item/public_token/exchange", { public_token: params.publicToken });
+
+  let accounts: PlaidAccount[] = [];
   let institutionId: string | undefined;
-
+  let institutionName: string | undefined;
   try {
-    const itemResult = await plaidFetch<PlaidAccountsGetResponse>(
-      environment,
-      "/accounts/get",
-      {
-        client_id: clientId,
-        secret,
-        access_token: result.access_token,
-      },
-    );
-    institutionId = itemResult.item.institution_id;
-
+    ({ accounts, institutionId } = await getAccounts({ ...params, accessToken }));
     if (institutionId) {
-      const instResult = await plaidFetch<PlaidInstitutionResponse>(
-        environment,
-        "/institutions/get_by_id",
-        {
-          client_id: clientId,
-          secret,
-          institution_id: institutionId,
-          country_codes: ["US"],
-        },
-      );
-      institutionName = instResult.institution.name;
+      const { institution } = await plaidFetch<{ institution: { name: string } }>(
+        params, "/institutions/get_by_id", { institution_id: institutionId, country_codes: getCountryCodes() });
+      institutionName = institution.name;
     }
   } catch {
-    // Institution info is non-critical; proceed without it
+    // The connection works without the bank's display name.
   }
-
-  return {
-    accessToken: result.access_token,
-    itemId: result.item_id,
-    institutionName,
-    institutionId,
-  };
+  return { accessToken, itemId, accounts, institutionId, institutionName };
 };
 
-export interface SyncTransactionsParams {
-  accessToken: string;
-  clientId: string;
-  secret: string;
-  environment: PlaidEnv;
-  cursor?: string;
+interface RawTransaction {
+  transaction_id: string; account_id: string; date: string; name: string; merchant_name?: string | null;
+  amount: number; iso_currency_code?: string | null; pending: boolean;
+  personal_finance_category?: { primary: string; detailed: string } | null;
+}
+interface SyncPage {
+  added: RawTransaction[]; modified: RawTransaction[]; removed: Array<{ transaction_id: string }>;
+  accounts?: RawAccount[]; next_cursor: string; has_more: boolean;
 }
 
 export interface SyncTransactionsResult {
   added: PlaidTransaction[];
+  modified: PlaidTransaction[];
+  removed: string[];
   nextCursor: string;
-  hasMore: boolean;
 }
 
+// Paying a credit card moves money between the user's own accounts. The purchases on
+// the card are already counted, so counting the payment too would double the spending.
+const isCardPayment = (transaction: RawTransaction) =>
+  transaction.personal_finance_category?.detailed === "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT";
+
 /**
- * Fetch new/modified/removed transactions via Plaid Transactions Sync.
- * Only returns transactions from today forward (no historical backfill).
+ * Reads every change since `cursor`. Pending transactions are left out: the bank
+ * replaces them with a new posted transaction, so importing both would count twice.
+ * `startDate` keeps history from before the connection out of the budget.
  */
 export const syncTransactions = async (
-  params: SyncTransactionsParams,
+  params: PlaidAuth & { accessToken: string; cursor?: string; startDate?: string },
 ): Promise<SyncTransactionsResult> => {
-  const { accessToken, clientId, secret, environment, cursor } = params;
+  const accountNames = new Map<string, string>();
+  const toTransaction = (raw: RawTransaction): PlaidTransaction => ({
+    transactionId: raw.transaction_id,
+    accountId: raw.account_id,
+    accountName: accountNames.get(raw.account_id) || "Unknown",
+    date: raw.date,
+    name: raw.name,
+    merchantName: raw.merchant_name || undefined,
+    // Plaid reports money leaving the account as positive and money arriving as negative.
+    direction: raw.amount < 0 ? "in" : "out",
+    amount: Math.abs(raw.amount),
+    currency: raw.iso_currency_code || undefined,
+    category: raw.personal_finance_category
+      ? [raw.personal_finance_category.primary, raw.personal_finance_category.detailed] : undefined,
+    pending: raw.pending,
+  });
+  const isWanted = (raw: RawTransaction) =>
+    !raw.pending && raw.amount !== 0 && !isCardPayment(raw) && (!params.startDate || raw.date >= params.startDate);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayStr = today.toISOString().split("T")[0];
-
-  const result = await plaidFetch<PlaidTransactionsSyncResponse>(
-    environment,
-    "/transactions/sync",
-    {
-      client_id: clientId,
-      secret,
-      access_token: accessToken,
-      cursor: cursor || undefined,
-      options: {
-        include_original_description: false,
-        include_personal_finance_category: true,
-      },
-    },
-  );
-
-  // Filter to only future transactions (today onwards)
-  const added: PlaidTransaction[] = result.added
-    .filter((t) => t.date >= todayStr)
-    .map((t) => ({
-      transactionId: t.transaction_id,
-      accountId: t.account_id,
-      accountName: t.account_name || "Unknown",
-      date: t.date,
-      name: t.name,
-      merchantName: t.merchant_name || undefined,
-      amount: Math.abs(t.amount),
-      currency: t.iso_currency_code || "USD",
-      category: t.category || undefined,
-      pending: t.pending,
-    }));
-
-  return {
-    added,
-    nextCursor: result.next_cursor,
-    hasMore: result.has_more,
-  };
+  for (let attempt = 0; ; attempt += 1) {
+    const result: SyncTransactionsResult = { added: [], modified: [], removed: [], nextCursor: params.cursor || "" };
+    try {
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const data = await plaidFetch<SyncPage>(params, "/transactions/sync", {
+          access_token: params.accessToken,
+          cursor: result.nextCursor || undefined,
+          count: PAGE_SIZE,
+        });
+        data.accounts?.forEach((account) => accountNames.set(account.account_id, account.name));
+        result.added.push(...data.added.filter(isWanted).map(toTransaction));
+        result.modified.push(...data.modified.filter(isWanted).map(toTransaction));
+        result.removed.push(...data.removed.map((item) => item.transaction_id));
+        result.nextCursor = data.next_cursor;
+        if (!data.has_more) break;
+      }
+      return result;
+    } catch (error) {
+      // Data changed while paging: Plaid requires starting again from the first cursor.
+      const canRestart = error instanceof PlaidError && error.code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION";
+      if (!canRestart || attempt >= MAX_RESTARTS) throw error;
+    }
+  }
 };
 
-export interface GetAccountsParams {
-  accessToken: string;
-  clientId: string;
-  secret: string;
-  environment: PlaidEnv;
-}
+export const removeItem = (params: PlaidAuth & { accessToken: string }) =>
+  plaidFetch(params, "/item/remove", { access_token: params.accessToken });
 
-export interface GetAccountsResult {
-  accounts: PlaidAccount[];
-  itemId: string;
-  institutionId?: string;
-}
+// ─── Request handling ────────────────────────────────────────────────
 
-/**
- * Fetch linked accounts and their balances.
- */
-export const getAccounts = async (
-  params: GetAccountsParams,
-): Promise<GetAccountsResult> => {
-  const { accessToken, clientId, secret, environment } = params;
-
-  const result = await plaidFetch<PlaidAccountsGetResponse>(
-    environment,
-    "/accounts/get",
-    {
-      client_id: clientId,
-      secret,
-      access_token: accessToken,
-    },
-  );
-
-  const accounts: PlaidAccount[] = result.accounts.map((a) => ({
-    id: a.account_id,
-    name: a.name,
-    mask: a.mask,
-    type: a.type,
-    subtype: a.subtype,
-    balances: {
-      current: a.balances.current,
-      available: a.balances.available,
-      limit: a.balances.limit,
-      currency: a.balances.iso_currency_code || "USD",
-    },
-  }));
-
-  return {
-    accounts,
-    itemId: result.item.item_id,
-    institutionId: result.item.institution_id,
-  };
+const requireString = (body: any, field: string): string => {
+  const value = body?.[field];
+  if (typeof value !== "string" || !value) throw new HttpError(400, `${field} is required.`);
+  return value;
 };
 
-// ─── Express Route Registration ──────────────────────────────────────
+const readAuth = (body: any): PlaidAuth => {
+  const clientId = requireString(body, "clientId");
+  const secret = requireString(body, "secret");
+  const environment = body?.environment;
+  if (environment !== "sandbox" && environment !== "production") {
+    throw new HttpError(400, "environment must be sandbox or production.");
+  }
+  return { clientId, secret, environment };
+};
 
-export const registerPlaidRoutes = (app: express.Express) => {
-  /**
-   * POST /api/plaid/create_link_token
-   * Create a Plaid Link token.
-   * Body: { clientId, secret, environment, userId }
-   */
-  app.post("/api/plaid/create_link_token", async (req, res) => {
+const optionalDate = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
+
+/** POST /api/plaid/create_link_token */
+export const handleCreateLinkToken = async (req: ApiRequest, res: any, user: AuthenticatedUser) => {
+  const { linkToken } = await createLinkToken({ ...readAuth(req.body), userId: user.id });
+  return res.json({ link_token: linkToken });
+};
+
+/** POST /api/plaid with { action: exchange | transactions | accounts | disconnect } */
+export const handlePlaidAction = async (req: ApiRequest, res: any, user: AuthenticatedUser) => {
+  const { action } = req.body || {};
+  if (action === "exchange") {
+    const publicToken = requireString(req.body, "publicToken");
+    const auth = readAuth(req.body);
+    encryptAccessToken("check", user.id); // Fail before linking if the server cannot store the token safely.
+    const { accessToken, ...connection } = await exchangePublicToken({ ...auth, publicToken });
+    return res.json({ ...connection, encryptedAccessToken: encryptAccessToken(accessToken, user.id) });
+  }
+  if (action !== "transactions" && action !== "accounts" && action !== "disconnect") {
+    throw new HttpError(400, "`action` must be exchange, transactions, accounts, or disconnect.");
+  }
+  // The key is derived from the verified user, so one user's token is useless to another.
+  const encrypted = requireString(req.body, "encryptedAccessToken");
+  const params = { ...readAuth(req.body), accessToken: decryptAccessToken(encrypted, user.id) };
+  if (action === "accounts") return res.json(await getAccounts(params));
+  if (action === "disconnect") {
+    await removeItem(params);
+    return res.json({ success: true });
+  }
+  const cursor = typeof req.body.cursor === "string" && req.body.cursor ? req.body.cursor : undefined;
+  return res.json(await syncTransactions({ ...params, cursor, startDate: optionalDate(req.body.startDate) }));
+};
+
+export const registerPlaidRoutes = (app: express.Express, authenticate: typeof requireUser = requireUser) => {
+  const route = (path: string, failure: string, run: typeof handlePlaidAction) => app.post(path, async (req, res) => {
     try {
-      const { clientId, secret, environment, userId } = req.body || {};
-
-      if (!clientId || typeof clientId !== "string") {
-        return res.status(400).json({ error: "clientId is required." });
-      }
-      if (!secret || typeof secret !== "string") {
-        return res.status(400).json({ error: "secret is required." });
-      }
-      if (!environment || !["sandbox", "development", "production"].includes(environment)) {
-        return res.status(400).json({ error: "environment must be sandbox, development, or production." });
-      }
-      if (!userId || typeof userId !== "string") {
-        return res.status(400).json({ error: "userId is required." });
-      }
-
-      const result = await createLinkToken({
-        clientId,
-        secret,
-        environment: environment as PlaidEnv,
-        userId,
-      });
-
-      return res.json({ link_token: result.linkToken });
+      return await run(req, res, await authenticate(req));
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to create link token.";
-      console.error("Plaid create_link_token error:", message);
-      return res.status(500).json({ error: message });
+      return sendError(res, error, failure);
     }
   });
-
-  /**
-   * POST /api/plaid/exchange
-   * Exchange a public_token for an access_token.
-   * Body: { publicToken, clientId, secret, environment }
-   * The access_token is encrypted and returned; the server does NOT store it.
-   * The client is responsible for storing the encrypted token in Firestore.
-   */
-  app.post("/api/plaid/exchange", async (req, res) => {
-    try {
-      const { publicToken, clientId, secret, environment, uid } = req.body || {};
-
-      if (!publicToken || typeof publicToken !== "string") {
-        return res.status(400).json({ error: "publicToken is required." });
-      }
-      if (!clientId || typeof clientId !== "string") {
-        return res.status(400).json({ error: "clientId is required." });
-      }
-      if (!secret || typeof secret !== "string") {
-        return res.status(400).json({ error: "secret is required." });
-      }
-      if (!environment || !["sandbox", "development", "production"].includes(environment)) {
-        return res.status(400).json({ error: "environment must be sandbox, development, or production." });
-      }
-      if (!uid || typeof uid !== "string") {
-        return res.status(400).json({ error: "uid is required." });
-      }
-
-      const result = await exchangePublicToken({
-        publicToken,
-        clientId,
-        secret,
-        environment: environment as PlaidEnv,
-      });
-
-      // Encrypt the access_token before returning it
-      const encryptedAccessToken = encryptAccessToken(result.accessToken, uid);
-
-      return res.json({
-        encryptedAccessToken,
-        itemId: result.itemId,
-        institutionName: result.institutionName,
-        institutionId: result.institutionId,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to exchange public token.";
-      console.error("Plaid exchange error:", message);
-      return res.status(500).json({ error: message });
-    }
-  });
-
-  /**
-   * POST /api/plaid/transactions
-   * Fetch transactions via Plaid Transactions Sync.
-   * Body: { encryptedAccessToken, clientId, secret, environment, uid, cursor }
-   */
-  app.post("/api/plaid/transactions", async (req, res) => {
-    try {
-      const { encryptedAccessToken, clientId, secret, environment, uid, cursor } = req.body || {};
-
-      if (!encryptedAccessToken || typeof encryptedAccessToken !== "string") {
-        return res.status(400).json({ error: "encryptedAccessToken is required." });
-      }
-      if (!clientId || typeof clientId !== "string") {
-        return res.status(400).json({ error: "clientId is required." });
-      }
-      if (!secret || typeof secret !== "string") {
-        return res.status(400).json({ error: "secret is required." });
-      }
-      if (!environment || !["sandbox", "development", "production"].includes(environment)) {
-        return res.status(400).json({ error: "environment must be sandbox, development, or production." });
-      }
-      if (!uid || typeof uid !== "string") {
-        return res.status(400).json({ error: "uid is required." });
-      }
-
-      // Decrypt the access_token
-      const accessToken = decryptAccessToken(encryptedAccessToken, uid);
-
-      const result = await syncTransactions({
-        accessToken,
-        clientId,
-        secret,
-        environment: environment as PlaidEnv,
-        cursor: cursor || undefined,
-      });
-
-      return res.json(result);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to sync transactions.";
-      console.error("Plaid transactions sync error:", message);
-      return res.status(500).json({ error: message });
-    }
-  });
-
-  /**
-   * POST /api/plaid/accounts
-   * Fetch linked accounts and balances.
-   * Body: { encryptedAccessToken, clientId, secret, environment, uid }
-   */
-  app.post("/api/plaid/accounts", async (req, res) => {
-    try {
-      const { encryptedAccessToken, clientId, secret, environment, uid } = req.body || {};
-
-      if (!encryptedAccessToken || typeof encryptedAccessToken !== "string") {
-        return res.status(400).json({ error: "encryptedAccessToken is required." });
-      }
-      if (!clientId || typeof clientId !== "string") {
-        return res.status(400).json({ error: "clientId is required." });
-      }
-      if (!secret || typeof secret !== "string") {
-        return res.status(400).json({ error: "secret is required." });
-      }
-      if (!environment || !["sandbox", "development", "production"].includes(environment)) {
-        return res.status(400).json({ error: "environment must be sandbox, development, or production." });
-      }
-      if (!uid || typeof uid !== "string") {
-        return res.status(400).json({ error: "uid is required." });
-      }
-
-      const accessToken = decryptAccessToken(encryptedAccessToken, uid);
-
-      const result = await getAccounts({
-        accessToken,
-        clientId,
-        secret,
-        environment: environment as PlaidEnv,
-      });
-
-      return res.json(result);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to fetch accounts.";
-      console.error("Plaid accounts error:", message);
-      return res.status(500).json({ error: message });
-    }
-  });
+  route("/api/plaid/create_link_token", "Failed to create link token.", handleCreateLinkToken);
+  route("/api/plaid", "Plaid request failed.", handlePlaidAction);
 };

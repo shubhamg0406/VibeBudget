@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { apiJson } from "../lib/api";
 import { Globe, RefreshCw, X } from "lucide-react";
 import type { ExchangeRate, FxRateMode } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
@@ -60,9 +61,8 @@ export const CurrencySettings: React.FC = () => {
   const fetchLiveRate = async (currency: string) => {
     setFetchingRates((p) => ({ ...p, [currency]: true }));
     try {
-      const res = await fetch(`/api/fx?from=${currency}&to=${baseCurrency}`);
-      const data = await res.json() as { rate?: number; error?: string };
-      if (!res.ok || !data.rate) throw new Error(data.error || "Rate unavailable");
+      const data = await apiJson<{ rate?: number }>(`/api/fx?from=${currency}&to=${baseCurrency}`);
+      if (!data.rate) throw new Error("Rate unavailable");
       await updateSingleExchangeRate(currency, { rateToBase: data.rate, liveRateUpdatedAt: new Date().toISOString() });
     } catch (err) {
       flash("error", `Live rate failed for ${currency}: ${err instanceof Error ? err.message : "unknown"}`);

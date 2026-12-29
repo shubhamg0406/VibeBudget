@@ -1,3 +1,5 @@
+// @ts-nocheck: this one-time migration is finished. Its firebase-admin dependency was
+// removed with Firebase; run `npm install --no-save firebase-admin` if it is ever needed.
 /**
  * One-time migration: Firestore → Supabase
  *

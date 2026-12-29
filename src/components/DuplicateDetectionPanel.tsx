@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Transaction } from "../types";
+import { apiJson } from "../lib/api";
 import { SearchX, Trash2, AlertTriangle, Loader2, Copy, Check, X } from "lucide-react";
 import { TransactionIcon } from "./TransactionIcon";
 
@@ -8,7 +9,6 @@ interface DuplicateDetectionPanelProps {
   onDeleteTransaction: (id: string) => Promise<void>;
   onClose: () => void;
   onRefresh: () => void;
-  getAuthToken?: () => Promise<string | null>;
 }
 
 type PanelState =
@@ -25,32 +25,11 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
   onDeleteTransaction,
   onClose,
   onRefresh,
-  getAuthToken,
 }) => {
   const [state, setState] = useState<PanelState>({ status: "idle" });
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
-  const getAuthHeaders = async () => {
-    const token = await getAuthToken?.();
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  };
-
-  const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
-    const headers = await getAuthHeaders();
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-      },
-      body: JSON.stringify(body),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error(payload?.error || `Request failed (${response.status})`);
-    }
-    return payload as T;
-  };
+  const postJson = <T,>(url: string, body: unknown) => apiJson<T>(url, { body });
 
   const handleDetect = async () => {
     setState({ status: "detecting" });
