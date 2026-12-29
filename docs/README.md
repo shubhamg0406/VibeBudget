@@ -8,19 +8,19 @@
 
 ## Setup & Deployment
 
-- [Setup Modes](setup-modes.md) — hosted, self-hosted, local dev, browser config, and mode comparison
-- [Self-Hosting Guide](self-hosting.md) — full deployment: Firebase, Vercel, namespaces, security, dynamic browser setup
-- [Setup Diagnostics](self-hosting.md#dynamic-browser-setup-flow) — browser-based Firebase config flow and diagnostics
+- [Setup Modes](setup-modes.md) — hosted, self-hosted and local
+- [Self-Hosting Guide](self-hosting.md) — Supabase, Google sign-in, Vercel, keep-alive, backups, Android
+- [Backups](../ops/backup/README.md) — weekly encrypted backup in a private repository, and how to restore
 
 ## Provider Configuration
 
-- [BYOK Provider Setup](byok-provider-setup.md) — AI providers, Google Workspace, Plaid, Teller, Firebase
-- [Staging Environment Safety](staging-env-safety.md) — namespace isolation, preview deployment safety
+- [BYOK Provider Setup](byok-provider-setup.md) — AI providers, Google Workspace, Plaid, Teller
+- [Staging Environment Safety](staging-env-safety.md) — how tests stay away from production data
 
 ## Operations
 
 - [Troubleshooting](troubleshooting.md) — common issues and resolutions
-- [Security & Privacy](security-privacy.md) — data handling, credential storage, self-owned Firebase model
+- [Security & Privacy](security-privacy.md) — access rules, limits, where secrets live
 
 ## Development
 

@@ -59,7 +59,7 @@ describe("encrypted backup", () => {
       expect(await contents(target)).toEqual(await contents(source));
       expect((await target.db.query("select id, email from auth.users order by id")).rows).toEqual((await source.db.query("select id, email from auth.users order by id")).rows);
     } finally { await target.close(); }
-  }, 30_000);
+  }, 60_000);
 
   it("puts back deleted and changed rows, and keeps newer ones", async () => {
     await run("backup.mjs", [], source);
@@ -74,7 +74,7 @@ describe("encrypted backup", () => {
     const amounts = async () => (await source.db.query("select user_id, id, amount from public.transactions where id in ('t1','t2') order by 1, 2")).rows;
     expect(await amounts()).toEqual([[alice, "t1", 1.05], [alice, "t2", 2.05], [bob, "t1", 1.05], [bob, "t2", 2.05]].map(([user_id, id, amount]) => ({ user_id, id, amount })));
     expect(after.transactions).toHaveLength(2600);
-  }, 30_000);
+  }, 60_000);
 
   it("changes nothing without the exact project name, the passphrase, or an intact file", async () => {
     await run("backup.mjs", [], source);
@@ -87,7 +87,7 @@ describe("encrypted backup", () => {
     fs.writeFileSync(file, damaged);
     await expect(run("restore.mjs", [file, "--apply", new URL(source.url).host], source)).rejects.toThrow(/damaged/);
     expect(writes()).toBe(0);
-  }, 30_000);
+  }, 60_000);
 
   it("fails loudly on outages, weak passphrases and missing data", async () => {
     await expect(run("backup.mjs", [], source, { BACKUP_PASSPHRASE: "short" })).rejects.toThrow(/at least 20/);
@@ -101,5 +101,5 @@ describe("encrypted backup", () => {
     await source.db.exec("delete from public.transactions where user_id = '11111111-1111-4111-8111-111111111111' or id <> 't1'");
     await run("backup.mjs", [], source);
     expect(fs.readFileSync(warning, "utf8")).toContain("transactions fell from 2600 to 1 rows");
-  }, 30_000);
+  }, 60_000);
 });

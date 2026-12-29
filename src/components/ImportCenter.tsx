@@ -201,7 +201,7 @@ export const ImportCenter: React.FC<{ onImported?: () => void; allowedSources?: 
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h3 className="text-base font-bold">Import Center</h3>
-          <p className="mt-1 text-xs text-fintech-muted">Preview, clean up, and commit imported records into Firestore.</p>
+          <p className="mt-1 text-xs text-fintech-muted">Preview, clean up, and save imported records.</p>
         </div>
         {message && (
           <div className="rounded-lg bg-[var(--app-ghost)] px-3 py-2 text-xs text-fintech-muted">

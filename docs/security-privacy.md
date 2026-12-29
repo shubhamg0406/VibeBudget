@@ -1,84 +1,38 @@
-# Security and Privacy
+# Security and privacy
 
-VibeBudget handles financial data and provider credentials. This document explains how data, secrets, and Firebase configuration are handled.
+The public privacy page is at [/privacy](https://vibebudget-chi.vercel.app/privacy) (`src/components/Privacy.tsx`). Update it whenever data starts going somewhere new.
 
-## Secret Handling
+## Access control
 
-- **Server-only secrets** must stay out of browser-visible env vars. These include `FIREBASE_ADMIN_CREDENTIALS_JSON`, `GEMINI_API_KEY`, `PLAID_ENCRYPTION_PEPPER`.
-- **`VITE_*` values** are bundled into the frontend and visible in the browser. They are public by design — they identify your Firebase project but do not authorize write access. Firestore security rules gate reads/writes based on authenticated user identity.
-- **Never commit real credentials to the repo.** The `.env*` pattern and `vibebudget.db` are gitignored.
+- **Database:** row level security is on for every table, and people can reach only rows with their own user id. Signed-out visitors have no table access. `tests/api/database-security.test.ts` checks this against the real migrations.
+- **API:** every route in `api/` verifies the Supabase access token and takes the user id from it, never from the request body. There are two exceptions: `/api/setup/status` returns only yes/no flags and the model name, and `/api/cron/keep-alive` requires `CRON_SECRET`. A new route must be added to the list in `tests/api/hosted-api.test.ts`.
+- **`service_role` key:** used only on the server. It bypasses row level security, so each query filters by the verified user id.
 
-## Firebase Configuration
+## Limits on the shared AI key
 
-### Client Config (Browser)
+| | Per person per day | Everyone per day |
+|---|---|---|
+| Chat | 30 | 150 |
+| Document scan | 20 | 150 |
 
-The Firebase web config (apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId) is:
+Limits are counted in the database (`consume_api_quota`), so they hold across server instances. If counting fails, requests are refused. Before migration 005 is applied, each server instance counts in memory, which is weaker. People who use their own key have a separate, higher limit.
 
-- **Public by design** — these values identify your Firebase project but do not authorize access
-- **Stored in localStorage** when using the browser setup flow (key: `vibebudgetSelfHostConfig`)
-- **Not sent to any server** — the config is only used client-side to initialize Firebase SDK
+## Where secrets live
 
-### Admin Credentials (Server)
+| Secret | Location |
+|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `CRON_SECRET`, `PLAID_ENCRYPTION_PEPPER` | Vercel environment variables |
+| Personal AI key | The user's profile row. **Not encrypted**; protected by row level security |
+| Plaid client ID and secret, Teller certificate and key | Browser tab only (`sessionStorage`), sent with each sync |
+| Plaid and Teller access tokens | The user's profile row, encrypted with AES-256-GCM and tied to the user id |
+| Google access token | Browser only, valid for about an hour |
 
-The Firebase Admin service account JSON (`FIREBASE_ADMIN_CREDENTIALS_JSON`) is:
+`VITE_*` values are public. Never put a secret in one.
 
-- **Never exposed to the browser** — only used server-side by the Express API
-- **Stored in SQLite** when configured through the self-host owner claim flow (server-only table)
-- **Read from env vars** on Vercel (env var takes priority over SQLite)
+## Deleting an account
 
-## Self-Owned Firebase Security Model
+Settings → Maintenance → Delete My Account removes all rows first and the login last, so a failure can be retried. Encrypted backups may still contain the data.
 
-When using the browser-based "Bring Your Own Firebase" setup:
+## Reporting a problem
 
-- Firebase web config is stored in your browser's `localStorage`. This is the same pattern as Firebase SDK persistence.
-- Google sign-in happens against **your** Firebase project. The ID token is issued by your project's Firebase Auth.
-- All data reads/writes go to **your** Firestore database. Firestore security rules use the auth token to authorize requests.
-- Server-side Admin credentials are configured separately through the owner claim flow or env vars.
-
-### What Self-Owned Mode Does Not Protect Against
-
-- The hosted deployment of VibeBudget still serves the JavaScript that reads/writes your Firestore. If you do not trust the hosted deployment, self-host the full stack.
-- The Firebase config stored in `localStorage` is browser-specific. Clearing `localStorage` or using a different device requires re-entering the config.
-
-## Credential Storage for Provider Integrations
-
-| Provider | Config Location | Stored Server? | Stored in Firestore? |
-|----------|----------------|----------------|---------------------|
-| Firebase client config | Env vars or localStorage | No | No |
-| Firebase Admin (server) | Env var or SQLite | Yes | No |
-| Gemini (server default) | `.env.local` / Vercel env | Yes | No |
-| Gemini/DeepSeek (per-user) | Settings → AI Chat | No | Yes (user profile) |
-| Google Auth | Firebase Console | No | No |
-| Google Drive/Sheets | Settings → Cloud Sync | No (OAuth token) | Sheet URLs only |
-| Plaid | Settings → Finance Feeds | No (sent with request) | Encrypted access token only |
-| Teller | Settings → Finance Feeds | No (sent with request) | Access token only |
-
-## Authenticated Server Routes
-
-Server routes that read or mutate user-specific data require Firebase ID token verification through Firebase Admin SDK.
-
-Affected routes:
-- `/api/chat` — AI chat
-- `/api/self-host/*` — Self-host owner and secrets management
-- `/api/import/extract-transactions` — OCR document import
-- Plaid and Teller sync routes
-
-## Diagnostics Safety
-
-The `GET /api/setup/status` endpoint is public-safe:
-
-- Returns presence booleans only — no secrets, tokens, or encrypted data
-- No API keys, OAuth tokens, or service account JSON
-- Mode detection infers from `NODE_ENV`, `VITE_FIREBASE_*` values, and namespace
-
-## Firestore Security Rules
-
-Always deploy `firestore.rules` to enforce per-user access:
-
-- Rules protect documents at `/users/{userId}/...` and `/environments/{namespace}/users/{userId}/...`
-- Only the authenticated owner can read/write their own documents
-- Deploy with: `firebase deploy --only firestore:rules`
-
-## API Key Restrictions
-
-In GCP Credentials, restrict your Firebase API key to your app's domains and enable only the APIs you need (Identity Toolkit, Firestore). This limits what the key can do even though it is browser-visible.
+Use GitHub's private vulnerability reporting on this repository if it is enabled. Otherwise open an issue without details and ask for a private contact.

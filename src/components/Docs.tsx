@@ -37,10 +37,8 @@ const SECTIONS: DocSection[] = [
     icon: FileText,
     children: [
       { id: "local-setup", label: "Local Setup" },
-      { id: "firebase-setup", label: "Firebase Setup" },
-      { id: "firebase-auth", label: "Firebase Auth (Google)" },
-      { id: "firestore", label: "Firestore Database" },
-      { id: "service-account", label: "Firebase Admin / Service Account" },
+      { id: "supabase-setup", label: "Supabase Setup" },
+      { id: "google-sign-in", label: "Google Sign-In" },
       { id: "vercel-hosting", label: "Vercel Hosting" },
       { id: "env-vars", label: "Environment Variables" },
     ],
@@ -71,6 +69,53 @@ const SECTIONS: DocSection[] = [
   { id: "troubleshooting", label: "Troubleshooting", icon: FileText },
 ];
 
+const Code = ({ children }: { children: React.ReactNode }) => <code className="rounded bg-[var(--app-ghost)] px-1">{children}</code>;
+
+const Pre = ({ children }: { children: string }) => (
+  <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>{children}</code></pre>
+);
+
+const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+    <h3 className="text-sm font-bold">{title}</h3>
+    <div className="mt-2 text-xs leading-relaxed text-fintech-muted">{children}</div>
+  </div>
+);
+
+const List = ({ items, ordered }: { items: React.ReactNode[]; ordered?: boolean }) => {
+  const Tag = ordered ? "ol" : "ul";
+  return (
+    <Tag className={`ml-4 space-y-1.5 ${ordered ? "list-decimal" : "list-disc"}`}>
+      {items.map((item, index) => <li key={index}>{item}</li>)}
+    </Tag>
+  );
+};
+
+const Rows = ({ rows }: { rows: [string, string][] }) => (
+  <dl className="divide-y divide-[var(--app-border)]">
+    {rows.map(([name, text]) => (
+      <div key={name} className="py-2 sm:flex sm:gap-4">
+        <dt className="break-words font-medium text-[var(--app-text)] sm:w-2/5 sm:shrink-0">{name}</dt>
+        <dd>{text}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-4">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fintech-accent/15 text-xs font-bold text-fintech-accent">
+        {number}
+      </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-bold">{title}</h3>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const CONTENTS: Record<string, React.ReactNode> = {
   "overview": (
     <div className="space-y-6">
@@ -94,9 +139,9 @@ const CONTENTS: Record<string, React.ReactNode> = {
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
           <h3 className="text-sm font-bold">Integrations</h3>
           <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Google Sign-In (Firebase Auth)</li>
+            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Google Sign-In</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Google Drive backup / restore</li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Google Sheets two-way sync</li>
+            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Google Sheets import and sync</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />AI chat (Gemini / DeepSeek)</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Bank feeds (Plaid / Teller)</li>
           </ul>
@@ -118,517 +163,198 @@ const CONTENTS: Record<string, React.ReactNode> = {
   "hosted-vs-self-hosted": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Hosted vs Self-Hosted</h1>
-
-      <div className="overflow-x-auto rounded-xl border border-[var(--app-border)]">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)] bg-[var(--app-panel-strong)]">
-              <th className="p-3 font-bold">Aspect</th>
-              <th className="p-3 font-bold">Hosted (Official)</th>
-              <th className="p-3 font-bold">Self-Hosted</th>
-            </tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr className="border-b border-[var(--app-border)]"><td className="p-3 font-medium text-[var(--app-text)]">Firebase project</td><td className="p-3">Managed by VibeBudget</td><td className="p-3">Your own project</td></tr>
-            <tr className="border-b border-[var(--app-border)]"><td className="p-3 font-medium text-[var(--app-text)]">Hosting</td><td className="p-3">Managed (vercel)</td><td className="p-3">Your Vercel or Node.js host</td></tr>
-            <tr className="border-b border-[var(--app-border)]"><td className="p-3 font-medium text-[var(--app-text)]">Data namespace</td><td className="p-3">Managed</td><td className="p-3"><code className="bg-[var(--app-ghost)] px-1 rounded">prod</code> or custom</td></tr>
-            <tr className="border-b border-[var(--app-border)]"><td className="p-3 font-medium text-[var(--app-text)]">Service account</td><td className="p-3">Managed</td><td className="p-3">Required via <code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_ADMIN_CREDENTIALS_JSON</code></td></tr>
-            <tr className="border-b border-[var(--app-border)]"><td className="p-3 font-medium text-[var(--app-text)]">AI key</td><td className="p-3">Your key or default</td><td className="p-3">Your key via <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code></td></tr>
-            <tr className="border-b border-[var(--app-border)]"><td className="p-3 font-medium text-[var(--app-text)]">Bank feeds</td><td className="p-3">Your credentials</td><td className="p-3">Your credentials</td></tr>
-            <tr><td className="p-3 font-medium text-[var(--app-text)]">Cost</td><td className="p-3">Free (your infra = wallet)</td><td className="p-3">Free (your infra)</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <p className="text-sm text-fintech-muted">
-        The hosted version is managed by the VibeBudget team. Self-hosting means you own
-        the Firebase project, Vercel deployment, API keys, and data. No subscription required.
-      </p>
+      <Card title="Hosted">
+        <p>Sign in at vibebudget-chi.vercel.app. The database, hosting and a shared AI allowance are looked after for you. Bank feeds use your own provider account.</p>
+      </Card>
+      <Card title="Self-hosted">
+        <p>Run the same code on your own Supabase project and Vercel account. Both have free plans that are enough for personal use. You hold the database, the keys and the backups.</p>
+      </Card>
+      <Card title="Good to know">
+        <List items={[
+          "Free Supabase projects pause after about 7 days without activity. A daily scheduled job keeps yours awake.",
+          "Free Supabase projects have no backups. See ops/backup in the repository for a free weekly encrypted backup.",
+        ]} />
+      </Card>
     </div>
   ),
 
   "local-setup": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Local Setup</h1>
-
       <div className="space-y-4">
-        <Step number={1} title="Clone the repo">
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>git clone https://github.com/your-org/vibebudget.git
-cd vibebudget</code></pre>
+        <Step number={1} title="Get the code (Node 22)">
+          <Pre>{"git clone https://github.com/shubhamg0406/VibeBudget.git\ncd VibeBudget\nnpm install"}</Pre>
         </Step>
-
-        <Step number={2} title="Install dependencies">
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>npm install</code></pre>
+        <Step number={2} title="Look around with sample data">
+          <Pre>npm run dev:test</Pre>
+          <p className="mt-1 text-xs text-fintech-muted">Opens http://127.0.0.1:4173 with made-up data. No accounts or keys needed.</p>
         </Step>
-
-        <Step number={3} title="Copy environment template">
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>cp .env.example .env.local</code></pre>
+        <Step number={3} title="Or connect a real database">
+          <Pre>cp .env.example .env.local</Pre>
+          <p className="mt-1 text-xs text-fintech-muted">Fill in the three Supabase values from a separate test project, never your production one. See Supabase Setup.</p>
         </Step>
-
-        <Step number={4} title="Fill Firebase values">
-          <p className="mt-2 text-xs text-fintech-muted">
-            Create a Firebase project, enable Authentication (Google provider) and Firestore.
-            Copy the web app config values into <code className="bg-[var(--app-ghost)] px-1 rounded">.env.local</code>.
-          </p>
-        </Step>
-
-        <Step number={5} title="Set the data namespace">
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>VITE_FIREBASE_DATA_NAMESPACE="local-dev"
-FIREBASE_DATA_NAMESPACE="local-dev"</code></pre>
-          <p className="mt-1 text-xs text-fintech-muted">
-            This keeps local data isolated from production.
-          </p>
-        </Step>
-
-        <Step number={6} title="Add a service account (optional for local)">
-          <p className="mt-2 text-xs text-fintech-muted">
-            Download a service account JSON from Firebase Console → Project Settings → Service accounts.
-            Set <code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_ADMIN_CREDENTIALS_PATH</code> pointing to the file.
-          </p>
-        </Step>
-
-        <Step number={7} title="Start the app">
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>npm run dev</code></pre>
-          <p className="mt-1 text-xs text-fintech-muted">
-            Starts API server on port 3000 and Vite dev server on port 8888.
-          </p>
+        <Step number={4} title="Start the app">
+          <Pre>npm run dev</Pre>
+          <p className="mt-1 text-xs text-fintech-muted">The website runs on port 8888 and its API on port 3000.</p>
         </Step>
       </div>
     </div>
   ),
 
-  "firebase-setup": (
+  "supabase-setup": (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Firebase Setup</h1>
-
+      <h1 className="text-2xl font-bold tracking-tight">Supabase Setup</h1>
+      <p className="text-sm text-fintech-muted">Supabase stores the data and handles sign-in.</p>
       <div className="space-y-4">
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Checklist</h3>
-          <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Create a Firebase project at <a href="https://console.firebase.google.com" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Firebase Console</a></li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Enable Authentication → Google provider</li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Create Firestore Database (start in test mode)</li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Add authorized domains: <code className="bg-[var(--app-ghost)] px-1 rounded">localhost</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">127.0.0.1</code>, your production domain</li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Copy web app config (6 <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_*</code> values)</li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Deploy <code className="bg-[var(--app-ghost)] px-1 rounded">firestore.rules</code> via Firebase CLI</li>
-          </ul>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Required Environment Variables</h3>
-          <p className="mt-1 text-xs text-fintech-muted">If all six are set at build time, they are used automatically. If not, the app shows an in-browser setup form to collect Firebase web config — no env vars required to render.</p>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]">
-                <th className="pb-2 font-bold">Variable</th>
-                <th className="pb-2 font-bold">Source</th>
-              </tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_API_KEY</td><td>Firebase Web App Config → apiKey</td></tr>
-              <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_AUTH_DOMAIN</td><td>{`{project_id}.firebaseapp.com`}</td></tr>
-              <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_PROJECT_ID</td><td>Firebase Project ID</td></tr>
-              <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_STORAGE_BUCKET</td><td>{`{project_id}.firebasestorage.app`}</td></tr>
-              <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_MESSAGING_SENDER_ID</td><td>Firebase Web App Config → messagingSenderId</td></tr>
-              <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_APP_ID</td><td>Firebase Web App Config → appId</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <Step number={1} title="Create a project">
+          <p className="mt-1 text-xs text-fintech-muted">Create a free project at supabase.com.</p>
+        </Step>
+        <Step number={2} title="Create the tables">
+          <p className="mt-1 text-xs text-fintech-muted">Open the SQL editor and run each file in <Code>supabase/migrations</Code>, in number order. They also turn on the rules that let people see only their own rows.</p>
+        </Step>
+        <Step number={3} title="Copy three values">
+          <p className="mt-1 text-xs text-fintech-muted">From Project Settings → API, copy the project URL, the <Code>anon</Code> key and the <Code>service_role</Code> key into the variables listed under Environment Variables. The <Code>service_role</Code> key bypasses all access rules: keep it on the server only.</p>
+        </Step>
       </div>
     </div>
   ),
 
-  "firebase-auth": (
+  "google-sign-in": (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Firebase Auth — Google Provider</h1>
-      <p className="text-sm text-fintech-muted">
-        Google Sign-In is the only authentication method. Configured in Firebase Console → Authentication → Sign-in method → Google.
-      </p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Setup Steps</h3>
-        <ol className="mt-3 list-inside list-decimal space-y-2 text-xs text-fintech-muted">
-          <li>Go to Firebase Console → Authentication → Sign-in method</li>
-          <li>Enable the Google provider</li>
-          <li>Add authorized domains: <code className="bg-[var(--app-ghost)] px-1 rounded">localhost</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">127.0.0.1</code>, your production URL</li>
-          <li>Configure OAuth consent screen in GCP Console if using Google Drive/Sheets APIs</li>
-        </ol>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Common Issues</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li><strong className="text-[var(--app-text)]">Popup blocked</strong> — Allow popups for the domain; embedded browsers fall back to redirect auth</li>
-          <li><strong className="text-[var(--app-text)]">unauthorized-domain</strong> — Add your domain to Firebase Auth authorized domains list</li>
-          <li><strong className="text-[var(--app-text)]">Sign-in loops</strong> — Check that <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_AUTH_DOMAIN</code> matches the Firebase project</li>
-        </ul>
-      </div>
-    </div>
-  ),
-
-  "firestore": (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Firestore Database</h1>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Data Structure</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          All user data is namespaced under:
-        </p>
-        <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>/environments/{`{namespace}`}/users/{`{uid}`}/</code></pre>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Collections: <code className="bg-[var(--app-ghost)] px-1 rounded">expenseCategories</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">incomeCategories</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">transactions</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">income</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">preferences</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">sheetsConfig</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">driveConnection</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">plaidConnection</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">tellerConnection</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">aiConfig</code>
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Namespace Resolution</h3>
-        <p className="mt-2 text-xs text-fintech-muted">The namespace is resolved in this order (from <code className="bg-[var(--app-ghost)] px-1 rounded">src/firebase.ts</code>):</p>
-        <ol className="mt-3 list-inside list-decimal space-y-1 text-xs text-fintech-muted">
-          <li><code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_DATA_NAMESPACE</code> env var (if set)</li>
-          <li><code className="bg-[var(--app-ghost)] px-1 rounded">"test"</code> in test mode</li>
-          <li><code className="bg-[var(--app-ghost)] px-1 rounded">"local-dev"</code> in development</li>
-          <li><code className="bg-[var(--app-ghost)] px-1 rounded">"prod"</code> in production</li>
-        </ol>
-        <p className="mt-3 text-xs text-fintech-muted">
-          The server also checks <code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_DATA_NAMESPACE</code> and <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_DATA_NAMESPACE</code> with similar fallback.
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Security Rules</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Deploy the included <code className="bg-[var(--app-ghost)] px-1 rounded">firestore.rules</code> to enforce per-user access:
-        </p>
-        <pre className="mt-2 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>npm install -g firebase-tools
-firebase login
-firebase deploy --only firestore:rules</code></pre>
-        <p className="mt-2 text-xs text-fintech-muted">
-          No composite indexes are required for the current data model.
-        </p>
-      </div>
-    </div>
-  ),
-
-  "service-account": (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Firebase Admin / Service Account</h1>
-      <p className="text-sm text-fintech-muted">
-        The server-side AI chat uses Firebase Admin SDK to verify ID tokens and read Firestore data.
-      </p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Configuration Methods</h3>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]">
-              <th className="pb-2 font-bold">Method</th>
-              <th className="pb-2 font-bold">Env Var</th>
-              <th className="pb-2 font-bold">Notes</th>
-            </tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Inline JSON</td><td className="py-1.5 pr-4 font-mono">FIREBASE_ADMIN_CREDENTIALS_JSON</td><td className="py-1.5">Best for Vercel, or paste via browser setup UI</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">File path</td><td className="py-1.5 pr-4 font-mono">FIREBASE_ADMIN_CREDENTIALS_PATH</td><td className="py-1.5">Best for local dev</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Browser setup</td><td className="py-1.5 pr-4 font-mono">(via /api/self-host/secrets)</td><td className="py-1.5">Stored server-side in SQLite. Only for Express server; Vercel serverless cannot access.</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Application default</td><td className="py-1.5 pr-4 font-mono">(none)</td><td className="py-1.5">Works on GCP/GCE</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">How to Get the JSON</h3>
-        <ol className="mt-3 list-inside list-decimal space-y-2 text-xs text-fintech-muted">
-          <li>Firebase Console → Project Settings → Service accounts</li>
-          <li>Click "Generate new private key"</li>
-          <li>Save the downloaded JSON file</li>
-          <li>For Vercel: paste the full JSON as <code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_ADMIN_CREDENTIALS_JSON</code> (single line, escaped)</li>
-          <li>For local dev: set <code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_ADMIN_CREDENTIALS_PATH</code> to the file path <strong>or</strong> paste the JSON via the browser setup UI after claiming owner</li>
-        </ol>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Vercel Serverless Limitation</h3>
-        <p className="mt-1 text-xs text-fintech-muted">
-          The browser setup UI stores secrets in the Express server&apos;s SQLite database. Vercel serverless functions (<code className="bg-[var(--app-ghost)] px-1 rounded">api/chat.ts</code>) run in separate containers and cannot read the Express server&apos;s SQLite. For Vercel deployments, always set server secrets as <strong>Vercel environment variables</strong>. The in-browser setup is designed for self-hosters running the Express server on persistent infrastructure.
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight">Google Sign-In</h1>
+      <p className="text-sm text-fintech-muted">Google is the only way to sign in.</p>
+      <Card title="Steps">
+        <List ordered items={[
+          "In Google Cloud Console, create an OAuth client of type Web application.",
+          <>Add <Code>https://YOUR-PROJECT.supabase.co/auth/v1/callback</Code> as an authorized redirect URI.</>,
+          "In Supabase, open Authentication → Providers → Google and enter the client ID and secret.",
+          "In Supabase, open Authentication → URL Configuration. Set the Site URL to your website and add it to the redirect URLs.",
+          <>For the Android app, also add <Code>com.vibebudget.app://login-callback</Code> to the redirect URLs.</>,
+        ]} />
+      </Card>
     </div>
   ),
 
   "vercel-hosting": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Vercel Hosting</h1>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Required Environment Variables</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Set these in Vercel → Project → Settings → Environment Variables:
-        </p>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]">
-              <th className="pb-2 font-bold">Variable</th>
-              <th className="pb-2 font-bold">Required</th>
-            </tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_API_KEY</td><td className="py-1.5">Yes</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_AUTH_DOMAIN</td><td className="py-1.5">Yes</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_PROJECT_ID</td><td className="py-1.5">Yes</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_STORAGE_BUCKET</td><td className="py-1.5">Yes</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_MESSAGING_SENDER_ID</td><td className="py-1.5">Yes</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_APP_ID</td><td className="py-1.5">Yes</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_DATA_NAMESPACE</td><td className="py-1.5">Yes (use <code className="bg-[var(--app-ghost)] px-1 rounded">prod</code>)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">FIREBASE_DATA_NAMESPACE</td><td className="py-1.5">Yes (server-side, must match client)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">FIREBASE_ADMIN_CREDENTIALS_JSON</td><td className="py-1.5">Yes for AI chat</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">GEMINI_API_KEY</td><td className="py-1.5">For AI features</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">PLAID_ENCRYPTION_PEPPER</td><td className="py-1.5">For Plaid feed</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Deploy Command</h3>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-ghost)] p-3 text-xs"><code>npx vercel --prod --yes</code></pre>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Verification Checklist</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Open production URL and sign in with Google</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Add a test transaction and confirm persistence</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Verify namespace: documents under <code className="bg-[var(--app-ghost)] px-1 rounded">/environments/prod/users/{`{uid}`}/...</code></li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Test AI chat if <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> is configured</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Test Drive/Sheets connections if APIs enabled</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Check Vercel Function logs for errors</li>
-        </ul>
-      </div>
+      <Card title="Steps">
+        <List ordered items={[
+          "Import the repository in Vercel. The free Hobby plan is enough for personal use.",
+          "Add the environment variables. Mark everything without the VITE_ prefix as sensitive.",
+          "Deploy, then set your Vercel address as the Site URL in Supabase.",
+        ]} />
+      </Card>
+      <Card title="Keeping the database awake">
+        <p>A Vercel cron job reads from the database once a day, so Supabase does not pause it. It runs only when <Code>CRON_SECRET</Code> is set. Check it under Settings → Cron Jobs in Vercel.</p>
+      </Card>
     </div>
   ),
 
   "env-vars": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Environment Variables</h1>
-
-      <p className="text-sm text-fintech-muted">All env vars used by VibeBudget, organized by category:</p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Firebase (Client — <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_</code> prefix)</h3>
-        <p className="mt-1 text-xs text-fintech-muted">Can be set as build-time env vars (recommended for production) or entered via the browser setup UI at first run. If all six are set, the app uses them automatically. If missing, the app shows an in-browser setup form.</p>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Variable</th><th className="pb-2 font-bold">Description</th></tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_API_KEY</td><td className="py-1.5">Firebase Web API key</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_AUTH_DOMAIN</td><td className="py-1.5">{`{project}.firebaseapp.com`}</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_PROJECT_ID</td><td className="py-1.5">Firebase project ID</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_STORAGE_BUCKET</td><td className="py-1.5">{`{project}.firebasestorage.app`}</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_MESSAGING_SENDER_ID</td><td className="py-1.5">Firebase sender ID</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_APP_ID</td><td className="py-1.5">Firebase app ID</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_FIRESTORE_DATABASE_ID</td><td className="py-1.5">Optional custom database ID</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_FIREBASE_DATA_NAMESPACE</td><td className="py-1.5">Data isolation: <code className="bg-[var(--app-ghost)] px-1 rounded">local-dev</code> for dev, <code className="bg-[var(--app-ghost)] px-1 rounded">prod</code> for production</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_TEST_MODE</td><td className="py-1.5">Set to <code className="bg-[var(--app-ghost)] px-1 rounded">mock</code> for testing without Firebase</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_TEST_USER_EMAIL</td><td className="py-1.5">Default email in mock test mode</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">VITE_PLAID_SERVER_URL</td><td className="py-1.5">Plaid API server URL (optional)</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Server-Side (no <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_</code> prefix)</h3>
-        <p className="mt-1 text-xs text-fintech-muted">Stay on the server. Never exposed to the client. Can be set as env vars or, for self-hosted Express servers, configured via the browser setup UI after claiming owner. <strong>Vercel serverless cannot use browser-configured secrets</strong> — env vars are required there.</p>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Variable</th><th className="pb-2 font-bold">Description</th></tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">FIREBASE_DATA_NAMESPACE</td><td className="py-1.5">Server-side namespace (must match client)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">FIREBASE_ADMIN_CREDENTIALS_JSON</td><td className="py-1.5">Full service account JSON (escaped, single line)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">FIREBASE_ADMIN_CREDENTIALS_PATH</td><td className="py-1.5">Path to service account JSON file (local dev)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">GEMINI_API_KEY</td><td className="py-1.5">Gemini API key for server-side AI chat</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">GEMINI_MODEL</td><td className="py-1.5">Gemini model name (default: <code className="bg-[var(--app-ghost)] px-1 rounded">gemini-2.5-flash</code>)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">AI_CHAT_CACHE_TTL_MS</td><td className="py-1.5">Cache TTL for AI chat Firestore reads (default: 300000)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">ALLOW_FIREBASE_REST_FALLBACK</td><td className="py-1.5">Enable REST fallback for Firestore (default: <code className="bg-[var(--app-ghost)] px-1 rounded">false</code>)</td></tr>
-            <tr><td className="py-1.5 pr-4 font-mono text-[var(--app-text)]">PLAID_ENCRYPTION_PEPPER</td><td className="py-1.5">Required for Plaid token encryption</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <p className="text-sm text-fintech-muted">Values that start with <Code>VITE_</Code> are built into the website and visible to everyone. Everything else stays on the server.</p>
+      <Card title="All variables">
+        <Rows rows={[
+          ["VITE_SUPABASE_URL", "Required. Supabase project URL"],
+          ["VITE_SUPABASE_ANON_KEY", "Required. Public key; access rules protect the data"],
+          ["SUPABASE_SERVICE_ROLE_KEY", "Required, secret. Used by the API routes"],
+          ["CRON_SECRET", "Secret. A long random value that protects the daily keep-alive job"],
+          ["PLAID_ENCRYPTION_PEPPER", "Secret. At least 32 random characters; needed for Plaid and Teller. Changing it disconnects every bank"],
+          ["GEMINI_API_KEY", "Secret, optional. Shared AI key for people without their own"],
+          ["GEMINI_MODEL", "Optional. Default gemini-2.5-flash"],
+          ["AI_CHAT_DAILY_LIMIT_PER_USER / _TOTAL", "Optional. Shared-key chat limits, default 30 / 150 a day"],
+          ["AI_OCR_DAILY_LIMIT_PER_USER / _TOTAL", "Optional. Shared-key document limits, default 20 / 150 a day"],
+          ["PLAID_COUNTRY_CODES", "Optional. Default US,CA"],
+          ["VITE_GOOGLE_PICKER_API_KEY", "Optional. Browser key for the Google file picker"],
+          ["VITE_API_BASE_URL", "Optional. API address used by the Android app"],
+          ["VITE_SELF_HOSTED", "Optional. true shows the Setup tab"],
+        ]} />
+      </Card>
     </div>
   ),
 
   "ai-providers": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">AI — Gemini & DeepSeek</h1>
-      <p className="text-sm text-fintech-muted">
-        The AI assistant (chat widget) and document OCR use a configurable AI provider. Configured in Settings → AI Chat.
-      </p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Gemini (Default)</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li>Get an API key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Google AI Studio</a></li>
-          <li>Enable the Generative Language API in GCP Console</li>
-          <li>Model: <code className="bg-[var(--app-ghost)] px-1 rounded">gemini-2.5-flash</code> (default, fast), <code className="bg-[var(--app-ghost)] px-1 rounded">gemini-2.5-pro</code> (best accuracy), <code className="bg-[var(--app-ghost)] px-1 rounded">gemini-2.5-flash-lite</code> (fastest)</li>
-          <li>Server env var: <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code>, <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_MODEL</code></li>
-        </ul>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">DeepSeek</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li>Get an API key from <a href="https://platform.deepseek.com" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">platform.deepseek.com</a></li>
-          <li>Model: <code className="bg-[var(--app-ghost)] px-1 rounded">deepseek-chat</code> (V3, general), <code className="bg-[var(--app-ghost)] px-1 rounded">deepseek-reasoner</code> (R1, reasoning)</li>
-          <li>There is no server-side <code className="bg-[var(--app-ghost)] px-1 rounded">DEEPSEEK_API_KEY</code> env var fallback — keys must be provided via the Settings UI at runtime</li>
-        </ul>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Configuration</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          The per-user AI config is persisted to Firestore via <code className="bg-[var(--app-ghost)] px-1 rounded">saveUserProfilePatch({`{ aiConfig }`})</code>.
-          This includes the API key — clear it from Settings if you prefer server-only keys.
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Common Failures</h3>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Symptom</th><th className="pb-2 font-bold">Fix</th></tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4"><code className="bg-[var(--app-ghost)] px-1 rounded">AI API key is not configured</code></td><td className="py-1.5">Set <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> or configure in Settings</td></tr>
-            <tr><td className="py-1.5 pr-4">Gemini/DeepSeek 4xx errors</td><td className="py-1.5">Invalid key, insufficient quota, or disabled API</td></tr>
-            <tr><td className="py-1.5 pr-4">Rate limit reached</td><td className="py-1.5">Wait or upgrade to paid tier</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <p className="text-sm text-fintech-muted">AI answers questions in the chat and reads receipts and statements you upload. It is optional.</p>
+      <Card title="Shared allowance">
+        <p>The hosted app includes a small number of AI requests per person per day, with a cap for everyone together. If you reach it, wait until tomorrow or add your own key.</p>
+      </Card>
+      <Card title="Your own key">
+        <List items={[
+          <>Gemini: create a key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Google AI Studio</a>.</>,
+          <>DeepSeek: create a key at <a href="https://platform.deepseek.com" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">platform.deepseek.com</a>.</>,
+          "Enter it in Settings → AI. It is saved in your profile so it works on all your devices. Clear it there to remove it.",
+        ]} />
+      </Card>
+      <Card title="What is sent">
+        <p>Each chat question goes to the provider together with your transactions, income and categories, because the answer depends on them. Document scans send the file.</p>
+      </Card>
     </div>
   ),
 
   "google-workspace": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Google Drive & Sheets</h1>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Google Drive — Backup & Restore</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Creates a "VibeBudget" folder in your Drive and saves a <code className="bg-[var(--app-ghost)] px-1 rounded">budget.json</code> backup.
-        </p>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Scope: <code className="bg-[var(--app-ghost)] px-1 rounded">https://www.googleapis.com/auth/drive.file</code>
-        </p>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Configured in: Settings → Cloud Sync → Drive
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Google Sheets — Two-Way Sync</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Pull data from the Google Sheet URL verified in Settings or push app data to that sheet. Deduplication is built-in.
-        </p>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Scope: <code className="bg-[var(--app-ghost)] px-1 rounded">https://www.googleapis.com/auth/drive.file</code>
-        </p>
-        <p className="mt-2 text-xs text-fintech-muted">
-          Configured in: Settings → Cloud Sync → Google Sheets
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Required GCP APIs</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" /><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer" className="underline">Google Drive API</a></li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" /><a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noopener noreferrer" className="underline">Google Sheets API</a></li>
-        </ul>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">OAuth Consent Screen</h3>
-        <p className="mt-2 text-xs text-fintech-muted">
-          For Drive/Sheets OAuth to work, configure the OAuth consent screen in GCP Console → APIs & Services → OAuth consent screen:
-        </p>
-        <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-fintech-muted">
-          <li>Choose "External" user type</li>
-          <li>Add the scope: <code className="bg-[var(--app-ghost)] px-1 rounded">../auth/drive.file</code></li>
-          <li>Add test users (your email)</li>
-          <li>Publish when going to production</li>
-        </ul>
-      </div>
+      <Card title="Google Sheets">
+        <List items={[
+          "Pick a sheet in Settings → Connections, map its columns and pull. Data flows one way, from the sheet into VibeBudget. The sheet is never changed.",
+          "Pulling again adds only new rows. Sorting the sheet or adding rows in the middle is fine.",
+          "Two identical rows in the sheet become two entries.",
+          "Entries you edited or deleted in VibeBudget stay that way.",
+          "A full reconcile also lists entries whose sheet row has changed or gone, and removes them only if you tick the box.",
+        ]} />
+      </Card>
+      <Card title="Google Drive backup">
+        <p>Saves a <Code>budget.json</Code> copy in one VibeBudget folder in your Drive. VibeBudget can open only files it created or that you picked.</p>
+      </Card>
+      <Card title="If you host it yourself">
+        <p>Turn on the Google Sheets, Drive and Picker APIs in Google Cloud. Reading sheets uses the <Code>spreadsheets.readonly</Code> permission, so Google shows a warning and limits you to 100 users until it has verified your app.</p>
+      </Card>
     </div>
   ),
 
   "plaid": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Plaid Bank Feed</h1>
-      <p className="text-sm text-fintech-muted">
-        Plaid connects VibeBudget to bank accounts for automated transaction import.
-      </p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">What You Need</h3>
-        <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-fintech-muted">
-          <li>A <a href="https://dashboard.plaid.com" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Plaid Dashboard</a> account</li>
-          <li>Client ID and Secret (sandbox/development/production)</li>
-          <li><code className="bg-[var(--app-ghost)] px-1 rounded">PLAID_ENCRYPTION_PEPPER</code> set in server env</li>
-        </ul>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Credential Storage</h3>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Data</th><th className="pb-2 font-bold">Where</th></tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4">Client ID, Secret, Environment</td><td className="py-1.5">Browser session only</td></tr>
-            <tr><td className="py-1.5 pr-4">Encrypted access_token</td><td className="py-1.5">Firestore (per-user)</td></tr>
-            <tr><td className="py-1.5 pr-4">PLAID_ENCRYPTION_PEPPER</td><td className="py-1.5">Server env var only</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <Card title="What you need">
+        <List items={[
+          <>Your own <a href="https://dashboard.plaid.com" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Plaid</a> account, with its client ID and secret.</>,
+          "Sandbox is free and uses made-up banks. Real banks need Production access, which Plaid approves. Check your dashboard for current prices.",
+          <>The site owner must have set <Code>PLAID_ENCRYPTION_PEPPER</Code>.</>,
+        ]} />
+      </Card>
+      <Card title="How syncing works">
+        <List items={[
+          "Money out becomes an expense and money in becomes income.",
+          "Pending payments are skipped until your bank posts them.",
+          "Corrections from the bank update the amount and date. Your category and notes stay.",
+        ]} />
+      </Card>
+      <Card title="Where things are kept">
+        <p>The client ID and secret stay in this browser tab, so you enter them again after closing it. The bank connection is saved encrypted in your profile.</p>
+      </Card>
     </div>
   ),
 
   "teller": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Teller Bank Feed</h1>
-      <p className="text-sm text-fintech-muted">
-        Teller is an alternative bank feed provider using mTLS for authentication.
-      </p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">What You Need</h3>
-        <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-fintech-muted">
-          <li>A <a href="https://dashboard.teller.io" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Teller Dashboard</a> account</li>
-          <li>Application ID, Certificate PEM, Private Key PEM</li>
-        </ul>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Credential Storage</h3>
-        <table className="mt-3 w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Data</th><th className="pb-2 font-bold">Where</th></tr>
-          </thead>
-          <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4">Application ID, Certificate, Private Key</td><td className="py-1.5">Browser session only</td></tr>
-            <tr><td className="py-1.5 pr-4">Access token</td><td className="py-1.5">Firestore (per-user)</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Common Issues</h3>
-        <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-fintech-muted">
-          <li>Certificate PEM must include <code className="bg-[var(--app-ghost)] px-1 rounded">-----BEGIN CERTIFICATE-----</code> headers</li>
-          <li>Private key PEM must include <code className="bg-[var(--app-ghost)] px-1 rounded">-----BEGIN RSA PRIVATE KEY-----</code> headers</li>
-          <li>Access tokens are short-lived — reconnect if sync fails with 401</li>
-        </ul>
-      </div>
+      <Card title="What you need">
+        <List items={[
+          <>Your own <a href="https://dashboard.teller.io" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Teller</a> account and its application ID. Teller covers US banks.</>,
+          "Sandbox is free and needs nothing else. Real banks also need the certificate and private key that Teller gives you.",
+          <>The site owner must have set <Code>PLAID_ENCRYPTION_PEPPER</Code>.</>,
+        ]} />
+      </Card>
+      <Card title="If a sync fails">
+        <List items={[
+          "Paste the certificate and key in full, including the BEGIN and END lines.",
+          "If one account needs a new login, the others still sync. Disconnect and connect again to fix it.",
+        ]} />
+      </Card>
     </div>
   ),
 
@@ -703,22 +429,22 @@ firebase deploy --only firestore:rules</code></pre>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Cloud Sync</h3>
+          <h3 className="text-sm font-bold">Connections</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Connect Google Drive for <code className="bg-[var(--app-ghost)] px-1 rounded">budget.json</code> backup/restore.
-            Connect Google Sheets for two-way data sync with custom column mapping.
+            Connect Google Sheets to pull in rows with custom column mapping.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Finance Feeds</h3>
+          <h3 className="text-sm font-bold">Bank Feeds</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Configure Plaid or Teller credentials for automated bank transaction imports.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">AI Chat</h3>
+          <h3 className="text-sm font-bold">AI</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Choose Gemini or DeepSeek provider, select model, and enter your API key.
             Falls back to server-side <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> if no per-user config is saved.
@@ -749,13 +475,13 @@ firebase deploy --only firestore:rules</code></pre>
             <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Integration</th><th className="pb-2 font-bold">Purpose</th><th className="pb-2 font-bold">Config Location</th></tr>
           </thead>
           <tbody className="text-fintech-muted">
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Auth</td><td className="py-1.5 pr-4">Sign-in</td><td className="py-1.5">Firebase Console</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Drive</td><td className="py-1.5 pr-4">Backup & restore</td><td className="py-1.5">Settings → Cloud Sync</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Sheets</td><td className="py-1.5 pr-4">Two-way data sync</td><td className="py-1.5">Settings → Cloud Sync</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Gemini AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI Chat</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">DeepSeek AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI Chat</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Plaid</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Finance Feeds</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Teller</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Finance Feeds</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Auth</td><td className="py-1.5 pr-4">Sign-in</td><td className="py-1.5">Supabase dashboard</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Drive</td><td className="py-1.5 pr-4">Backup & restore</td><td className="py-1.5">Settings → Connections</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Sheets</td><td className="py-1.5 pr-4">Import from a sheet</td><td className="py-1.5">Settings → Connections</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Gemini AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">DeepSeek AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Plaid</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Bank Feeds</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Teller</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Bank Feeds</td></tr>
           </tbody>
         </table>
       </div>
@@ -774,7 +500,7 @@ firebase deploy --only firestore:rules</code></pre>
             Supports date formats (MM-DD-YYYY, YYYY-MM-DD) and numeric amount parsing.
           </p>
           <p className="mt-2 text-xs text-fintech-muted">
-            Templates available in Settings → Data Hub for each data domain.
+            Templates available in Settings → Data for each data domain.
           </p>
         </div>
 
@@ -795,7 +521,7 @@ firebase deploy --only firestore:rules</code></pre>
           <h3 className="text-sm font-bold">Import Deduplication</h3>
           <p className="mt-2 text-xs text-fintech-muted">
             Imports check for duplicates by <code className="bg-[var(--app-ghost)] px-1 rounded">source_id</code> and field matching.
-            Duplicate records are skipped by default. Use "Include duplicates" in commit options to force re-import.
+            Records you already have are skipped. Two identical rows inside one file are both imported, with a note in the preview.
           </p>
         </div>
       </div>
@@ -805,112 +531,26 @@ firebase deploy --only firestore:rules</code></pre>
   "troubleshooting": (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Troubleshooting</h1>
-
-      <div className="space-y-4">
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Google Sign-In Failures</h3>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Issue</th><th className="pb-2 font-bold">Fix</th></tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4">Popup blocked or closed</td><td className="py-1.5">Allow popups for the domain; VibeBudget auto-falls back to redirect auth in embedded browsers</td></tr>
-              <tr><td className="py-1.5 pr-4">unauthorized-domain</td><td className="py-1.5">Add domain to Firebase Console → Auth → Authorized domains</td></tr>
-              <tr><td className="py-1.5 pr-4">Sign-in loops</td><td className="py-1.5">Verify <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_AUTH_DOMAIN</code> matches the Firebase project</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Firebase Env / Config Failures</h3>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Issue</th><th className="pb-2 font-bold">Fix</th></tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4">"Missing Firebase environment variables" on load</td><td className="py-1.5">Fill all <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_*</code> in <code className="bg-[var(--app-ghost)] px-1 rounded">.env.local</code> or Vercel env vars</td></tr>
-              <tr><td className="py-1.5 pr-4">"Cannot read properties of undefined"</td><td className="py-1.5">Verify all six Firebase config values against Firebase Console</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Firestore Issues</h3>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Issue</th><th className="pb-2 font-bold">Fix</th></tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4">"Missing or insufficient permissions"</td><td className="py-1.5">Deploy <code className="bg-[var(--app-ghost)] px-1 rounded">firestore.rules</code>; verify namespace matches env var</td></tr>
-              <tr><td className="py-1.5 pr-4">Data in Firestore but app shows nothing</td><td className="py-1.5">Namespace mismatch — check <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_DATA_NAMESPACE</code> vs actual document paths</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">AI Chat Issues</h3>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Issue</th><th className="pb-2 font-bold">Fix</th></tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4"><code className="bg-[var(--app-ghost)] px-1 rounded">AI API key is not configured</code></td><td className="py-1.5">Set <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> in env or configure per-user in Settings → AI Chat</td></tr>
-              <tr><td className="py-1.5 pr-4">AI chat works locally but fails on Vercel</td><td className="py-1.5">Add <code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_ADMIN_CREDENTIALS_JSON</code> to Vercel env vars</td></tr>
-              <tr><td className="py-1.5 pr-4">Firestore quota exceeded / 503</td><td className="py-1.5">Increase <code className="bg-[var(--app-ghost)] px-1 rounded">AI_CHAT_CACHE_TTL_MS</code> or upgrade Firebase plan</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Deployment Issues</h3>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Issue</th><th className="pb-2 font-bold">Fix</th></tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4">Build fails on Vercel</td><td className="py-1.5">Verify all <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_*</code> are set in Vercel env; run <code className="bg-[var(--app-ghost)] px-1 rounded">npm run build</code> locally</td></tr>
-              <tr><td className="py-1.5 pr-4">Deployed app shows white screen</td><td className="py-1.5">Check Vercel deploy logs for build errors; verify env vars</td></tr>
-              <tr><td className="py-1.5 pr-4">Serverless function timeout (504)</td><td className="py-1.5">AI chat or bank feed sync may exceed 10s Hobby plan limit; upgrade to Pro</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Quick Reference</h3>
-          <table className="mt-3 w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--app-border)]"><th className="pb-2 font-bold">Issue</th><th className="pb-2 font-bold">Check First</th></tr>
-            </thead>
-            <tbody className="text-fintech-muted">
-              <tr><td className="py-1.5 pr-4">Google sign-in</td><td className="py-1.5">Firebase Console → Auth → Authorized domains</td></tr>
-              <tr><td className="py-1.5 pr-4">Firebase env errors</td><td className="py-1.5"><code className="bg-[var(--app-ghost)] px-1 rounded">.env.local</code> or Vercel env vars; <code className="bg-[var(--app-ghost)] px-1 rounded">src/firebase.ts</code> validation</td></tr>
-              <tr><td className="py-1.5 pr-4">Data not visible</td><td className="py-1.5">Namespace: <code className="bg-[var(--app-ghost)] px-1 rounded">VITE_FIREBASE_DATA_NAMESPACE</code></td></tr>
-              <tr><td className="py-1.5 pr-4">Service account</td><td className="py-1.5"><code className="bg-[var(--app-ghost)] px-1 rounded">FIREBASE_ADMIN_CREDENTIALS_JSON</code> or path</td></tr>
-              <tr><td className="py-1.5 pr-4">AI chat fails</td><td className="py-1.5"><code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> env var</td></tr>
-              <tr><td className="py-1.5 pr-4">Drive/Sheets fails</td><td className="py-1.5">GCP → APIs → Enabled APIs; OAuth consent screen</td></tr>
-              <tr><td className="py-1.5 pr-4">Plaid fails</td><td className="py-1.5"><code className="bg-[var(--app-ghost)] px-1 rounded">PLAID_ENCRYPTION_PEPPER</code> env var</td></tr>
-              <tr><td className="py-1.5 pr-4">Stale UI</td><td className="py-1.5">Hard reload (Cmd+Shift+R); unregister service worker</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card title="Using VibeBudget">
+        <Rows rows={[
+          ["Something looks out of date", "Reload the page. If that does not help, sign out and in again to reload everything."],
+          ["Google Sheets says to reconnect", "Google access lasts about an hour. Reconnect in Settings → Connections; your mapping is kept."],
+          ["AI limit reached", "Wait until tomorrow or add your own key in Settings → AI."],
+          ["Bank sync asks for credentials", "Provider keys are not stored after you close the tab. Enter them again in Settings → Bank Feeds."],
+        ]} />
+      </Card>
+      <Card title="Running your own copy">
+        <Rows rows={[
+          ["Sign-in returns to the wrong site", "Set the Site URL and redirect URLs in Supabase → Authentication → URL Configuration."],
+          ["permission denied for table", "Run every file in supabase/migrations, in order."],
+          ["Nothing loads after a quiet week", "The free Supabase project was paused. Restore it in the dashboard, then check that CRON_SECRET is set in Vercel."],
+          ["AI is not configured", "Set GEMINI_API_KEY in Vercel, or add a key in Settings → AI."],
+          ["Bank connections cannot be opened", "PLAID_ENCRYPTION_PEPPER is missing or has changed. Connect the bank again."],
+        ]} />
+      </Card>
     </div>
   ),
 };
-
-function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex gap-4">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fintech-accent/15 text-xs font-bold text-fintech-accent">
-        {number}
-      </div>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-bold">{title}</h3>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 function useActiveSection(sectionIds: string[]): [string, (id: string) => void] {
   const [active, setActive] = useState(sectionIds[0]);

@@ -1,5 +1,7 @@
 # Product Context
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](../docs/self-hosting.md) and [Setup modes](../docs/setup-modes.md).
+
 ## Why This Exists
 
 VibeBudget exists to solve the problem of "spreadsheet sprawl" — people tracking their finances across multiple spreadsheets, CSV exports from banks, and manual notes. The app consolidates everything into one unified, opinionated budgeting tool that prioritizes clarity and daily logging habits.

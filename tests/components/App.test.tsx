@@ -105,6 +105,13 @@ describe("App", () => {
     expect(screen.getByText("Overview")).toBeInTheDocument();
   });
 
+  it("opens the privacy page without login, even while the database does not answer", () => {
+    renderWithProviders(<App />, { route: "/privacy", seed: { user: null }, firebase: { loading: true } });
+
+    expect(screen.getByRole("heading", { name: "Privacy" })).toBeInTheDocument();
+    expect(screen.getByText(/Limited Use requirements/i)).toBeInTheDocument();
+  });
+
   it("renders the dashboard for authenticated users and navigates between views", () => {
     renderWithProviders(<App />, {
       seed: {

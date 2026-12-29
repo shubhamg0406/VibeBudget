@@ -9,23 +9,9 @@ interface TransactionIconProps {
 }
 
 export const TransactionIcon: React.FC<TransactionIconProps> = ({ title, category, type }) => {
-  const [logoErrorCount, setLogoErrorCount] = useState(0);
+  const [logoFailed, setLogoFailed] = useState(false);
   const logo = getVendorLogo(title);
   const Icon = getCategoryIcon(category, type);
-
-  // Fallback chain: Clearbit -> Google Favicon -> Lucide Icon
-  const getLogoUrl = () => {
-    if (!logo) return null;
-    if (logoErrorCount === 0) return logo; // Clearbit
-    if (logoErrorCount === 1) {
-      // Extract domain from Clearbit URL
-      const domain = logo.split('/').pop();
-      return `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
-    }
-    return null;
-  };
-
-  const currentLogo = getLogoUrl();
 
   return (
     <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors overflow-hidden ${
@@ -33,13 +19,13 @@ export const TransactionIcon: React.FC<TransactionIconProps> = ({ title, categor
         ? "bg-fintech-success/10 text-fintech-success" 
         : "bg-fintech-danger/10 text-fintech-danger"
     }`}>
-      {currentLogo ? (
+      {logo && !logoFailed ? (
         <img 
-          src={currentLogo} 
+          src={logo} 
           alt={title} 
           className="w-full h-full object-contain p-1"
           referrerPolicy="no-referrer"
-          onError={() => setLogoErrorCount(prev => prev + 1)}
+          onError={() => setLogoFailed(true)}
         />
       ) : (
         <Icon size={24} />

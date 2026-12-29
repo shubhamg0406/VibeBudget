@@ -1,5 +1,7 @@
 # Prompt Log
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](self-hosting.md) and [Setup modes](setup-modes.md).
+
 Use this file to store durable implementation prompts, queued task prompts, and
 important fix prompts that should survive beyond a single chat session.
 

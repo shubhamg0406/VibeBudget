@@ -77,8 +77,13 @@ test("boots in mock mode, navigates core views, and can add an expense", async (
 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Cloud Sync" }).click();
-  await expect(page.getByPlaceholder("https://docs.google.com/spreadsheets/d/...")).toBeVisible();
+  await page.getByRole("button", { name: "Connections" }).click();
+  await expect(page.getByRole("heading", { name: "Connect Google Sheets" })).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
+});
+
+test("shows the privacy page to signed-out visitors", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
 });

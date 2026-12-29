@@ -1,5 +1,7 @@
 # VibeBudget Roadmap
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](self-hosting.md) and [Setup modes](setup-modes.md).
+
 This roadmap turns the north-star strategy into execution lanes and ordered phases. It separates what already exists from what needs product polish, user guidance, engineering hardening, and hosted/mobile packaging.
 
 ## Current Standing

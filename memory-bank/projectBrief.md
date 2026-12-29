@@ -1,5 +1,7 @@
 # VibeBudget — Project Brief
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](../docs/self-hosting.md) and [Setup modes](../docs/setup-modes.md).
+
 ## Core Goal
 
 VibeBudget is a personal budgeting application that helps users understand their spending, track income, set category targets, and stay in control of monthly cash flow — without spreadsheet sprawl. It serves as a single financial command center: fast daily logging, clean trend visualizations, and practical visibility into where money is going.

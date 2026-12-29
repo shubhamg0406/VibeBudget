@@ -12,7 +12,7 @@ VibeBudget is a personal budgeting tool that helps you understand spending, trac
 - You can still bring your own API keys for AI, bank feeds, and Google integrations.
 
 **Self-Hosted (for full control)**
-- Your own Firebase project and Vercel deployment.
+- Your own Supabase project and Vercel deployment.
 - Your own environment variables, backups, and provider keys.
 - See [Setup Modes](setup-modes.md) and the [Self-Hosting Guide](self-hosting.md).
 
@@ -27,15 +27,14 @@ VibeBudget is a personal budgeting tool that helps you understand spending, trac
 Open VibeBudget and click **Sign In with Google**.
 
 - **Hosted**: just sign in — auth is pre-configured.
-- **Self-Hosted / Local**: Firebase must be configured first. See [BYOK Provider Setup](byok-provider-setup.md#firebase) for Firebase setup.
-- **Browser Setup** (no env vars): if `VITE_FIREBASE_*` env vars are missing, the app shows a browser-based setup form. Enter your Firebase web app config once; it is saved to `localStorage`.
+- **Self-Hosted / Local**: set up Supabase and Google sign-in first. See [Self-Hosting Guide](self-hosting.md).
 
 If sign-in does not work, check:
-- Google provider is enabled in Firebase Authentication.
-- `localhost` and your domain are in Firebase Auth authorized domains.
-- Firestore database is created.
+- The Google provider is on in Supabase → Authentication → Providers.
+- Your website is in Supabase → Authentication → URL Configuration.
+- Every file in `supabase/migrations` has been run.
 
-See [Troubleshooting](troubleshooting.md#google-sign-in-failures) for common fixes.
+See [Troubleshooting](troubleshooting.md) for common fixes.
 
 ---
 
@@ -60,7 +59,7 @@ After sign-in (and completing or skipping onboarding), you can add transactions 
 - **On mobile**: tap the `+` FAB button (bottom-right) in the Transactions view.
 - **On desktop**: click the `+` button in the Transactions view.
 - **Bulk add**: use the Bulk Add option to add multiple rows at once.
-- **Import**: use the Data Hub (upload icon in the header) to import from CSV or Google Sheets.
+- **Import**: use Settings → Data to import from CSV or Google Sheets.
 - **Bank feeds**: connect Plaid or Teller in Settings → Finance Feeds to auto-import from your bank.
 
 Each transaction has:
@@ -165,13 +164,13 @@ Go to **Settings → Google Workspace**:
 
 Good practice: run a Drive backup before any bulk import or wipe.
 
-### Google Sheets (Two-Way Sync)
+### Google Sheets (Import and Sync)
 
 Go to **Settings → Google Workspace**:
-1. Connect a Google Sheet via Drive picker or URL.
+1. Connect a Google Sheet with the Drive picker.
 2. Configure tab names and column mappings for expenses, income, and categories.
 3. **Pull**: import rows from the sheet.
-4. **Push**: write VibeBudget records back to the sheet.
+4. Pull again whenever you like: only new rows are added, and the sheet is never changed.
 5. Optional: enable auto-sync for ongoing background updates.
 
 ### Bank Feeds (Plaid / Teller)
@@ -209,11 +208,9 @@ Go to **Settings → AI**:
 
 After configuring environment variables and optional providers, check **Settings → Setup** for a diagnostic overview:
 
-- Firebase configuration status.
-- Firebase Admin credentials presence.
+- Supabase configuration status.
 - AI server key configuration.
 - Owner claim status.
-- Data namespace in use.
 - Feature availability summary.
 
 Each check is public-safe — no secrets are exposed.

@@ -17,7 +17,7 @@ export interface MockSupabaseSeed {
 }
 
 const defaultUser = {
-  uid: "mock-user", email: import.meta.env.VITE_TEST_USER_EMAIL || "shubhamg266@gmail.com",
+  uid: "mock-user", email: "test@example.com",
   displayName: "Shubham Test User", photoURL: null, phoneNumber: null, providerId: "google.com",
   providerData: [], emailVerified: false, isAnonymous: false, metadata: {}, refreshToken: "",
   tenantId: null, toJSON: () => ({}), delete: async () => {}, reload: async () => {}, getIdToken: async () => "",

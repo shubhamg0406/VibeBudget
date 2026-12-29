@@ -1,5 +1,7 @@
 # System Patterns & Architecture
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](../docs/self-hosting.md) and [Setup modes](../docs/setup-modes.md).
+
 ## Overall Architecture
 
 ```

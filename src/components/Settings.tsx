@@ -163,7 +163,7 @@ const statusClassByLevel: Record<StatusLevel, string> = {
 const getCloudActionableError = (raw: string, connectedEmail?: string | null) => {
   const message = raw.toLowerCase();
   if (message.includes("has not been used in project") || message.includes("sheets.googleapis.com")) {
-    return "Google Sheets API is disabled for your Firebase project. Enable Sheets API (and Drive API), wait a few minutes, then reconnect Google.";
+    return "Google Sheets API is disabled in the Google Cloud project. Enable Sheets API (and Drive API), wait a few minutes, then reconnect Google.";
   }
   if (message.includes("session expired") || message.includes("unauthenticated") || message.includes("token") || message.includes("401")) {
     return "Your Google session for Sheets expired. Reconnect Google, pick your sheet again, then retry pull.";
@@ -2722,6 +2722,9 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                 <Trash2 size={15} />
                 Delete My Account
               </button>
+              <p className="mt-4 text-xs text-fintech-muted">
+                <a href="/privacy" className="underline hover:text-[var(--app-text)]">How your data is stored and shared</a>
+              </p>
             </div>
           </section>
         )}
@@ -2853,7 +2856,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
             <div className="rounded-xl border bg-[var(--app-panel)] p-5 space-y-2" style={{ borderColor: "var(--app-border)" }}>
               <div className="text-xs font-bold">How it works</div>
               <ul className="space-y-1 text-[11px] text-fintech-muted list-disc list-inside">
-                <li>The API key is stored securely in your Firebase profile and sent to the server with each request.</li>
+                <li>The API key is saved in your profile and sent to the server with each request. Use a key you can revoke.</li>
                 <li>If no user-level AI config is saved, the server falls back to the <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> environment variable.</li>
                 <li>Screenshot import uses the selected provider for OCR. Chat/Budget Assistant uses it for all replies.</li>
                 <li>DeepSeek vision support depends on the model. For reliable OCR, Gemini is recommended.</li>
@@ -2866,7 +2869,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
           <section className="space-y-5">
             <div className="space-y-1">
               <h2 className="flex items-center gap-2 text-lg font-bold"><Database size={18} className="text-fintech-accent" /> Setup Status</h2>
-              <p className="text-sm text-fintech-muted">Diagnostics overview for Firebase, server secrets, and feature availability. All values are public-safe — no secrets exposed.</p>
+              <p className="text-sm text-fintech-muted">Diagnostics overview for Supabase, server secrets, and feature availability. All values are public-safe — no secrets exposed.</p>
             </div>
             <SetupStatus />
           </section>
