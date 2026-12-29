@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Newer images are not supported by the installed Playwright version.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
