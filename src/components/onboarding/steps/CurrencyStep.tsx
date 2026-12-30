@@ -33,8 +33,8 @@ export const CurrencyStep: React.FC<CurrencyStepProps> = ({ onNext }) => {
           <Banknote size={20} className="text-fintech-accent" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-[var(--app-text)]">Choose your base currency</h3>
-          <p className="text-sm text-fintech-muted">All amounts will be displayed in this currency.</p>
+          <h3 className="text-lg font-semibold text-[var(--app-text)]">Welcome. Which currency do you use?</h3>
+          <p className="text-sm text-fintech-muted">Your totals are shown in it. Setting up takes about two minutes.</p>
         </div>
       </div>
 
@@ -43,7 +43,7 @@ export const CurrencyStep: React.FC<CurrencyStepProps> = ({ onNext }) => {
           htmlFor="currency-select"
           className="mb-1.5 block text-sm font-medium text-[var(--app-text)]"
         >
-          Base currency
+          Your currency
         </label>
         <select
           id="currency-select"
@@ -67,7 +67,7 @@ export const CurrencyStep: React.FC<CurrencyStepProps> = ({ onNext }) => {
       )}
 
       <p className="text-xs text-fintech-muted">
-        You can change your currency and add exchange rates later in Settings &rarr; Currency.
+        You can change it and add other currencies later in Settings.
       </p>
 
       <div className="flex justify-end">
@@ -77,7 +77,7 @@ export const CurrencyStep: React.FC<CurrencyStepProps> = ({ onNext }) => {
           className="flex items-center gap-2 rounded-xl bg-fintech-accent px-6 py-2.5 text-sm font-semibold text-white hover:bg-fintech-accent/90 disabled:opacity-60 transition-colors"
         >
           {saving && <Loader2 size={14} className="animate-spin" />}
-          Save &amp; Continue
+          Continue
         </button>
       </div>
     </div>

@@ -15,7 +15,8 @@ import { Docs } from "./components/Docs";
 import { formatDate, getMonthCountForDateRangeOption, getPresetDateRange, isDateInRange, parseDateString, resolveDateRange } from "./utils/dateUtils";
 import { View, DateRange } from "./types";
 import { useFirebase } from "./contexts/FirebaseContext";
-import type { SettingsTab } from "./components/Settings";
+import { screenFromSlug, type SettingsScreen } from "./components/settings/screens";
+import { readAfterGoogle } from "./utils/afterGoogle";
 
 function viewFromPath(pathname: string): View {
   if (pathname.startsWith("/docs")) return "docs";
@@ -26,18 +27,13 @@ function viewFromPath(pathname: string): View {
   return "dashboard";
 }
 
-function tabToSlug(tab: SettingsTab): string {
-  return tab.replace(/_/g, "-");
-}
-
-function slugToTab(slug: string): SettingsTab {
-  return slug.replace(/-/g, "_") as SettingsTab;
-}
-
-function SettingsRoute({ onRefresh, onTabChange }: { onRefresh: () => void; onTabChange: (tab: SettingsTab) => void }) {
-  const { tab } = useParams<{ tab: string }>();
-  const initialTab = slugToTab(tab ?? "data");
-  return <Settings onRefresh={onRefresh} initialTab={initialTab} onTabChange={onTabChange} />;
+function SettingsRoute() {
+  const { screen: slug } = useParams<{ screen: string }>();
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const screen = screenFromSlug(slug);
+  if (slug && screen !== slug) return <Navigate to={screen ? `/settings/${screen}` : "/settings"} replace />;
+  return <Settings screen={screen} reviewNow={new URLSearchParams(search).has("review")} onOpen={(next) => navigate(next ? `/settings/${next}` : "/settings")} />;
 }
 
 export default function App() {
@@ -59,13 +55,19 @@ export default function App() {
   const location = useLocation();
   const view = viewFromPath(location.pathname);
 
-  const onNavigate = (targetView: View, targetSection?: SettingsTab) => {
+  // Google sends people back to the dashboard. Return them to the screen they came from.
+  useEffect(() => {
+    const next = readAfterGoogle();
+    if (user && onboardingCompleted && next && !location.pathname.startsWith("/settings")) navigate(`/settings/${next.screen}`, { replace: true });
+  }, [user, onboardingCompleted]);
+
+  const onNavigate = (targetView: View, targetSection?: SettingsScreen) => {
     switch (targetView) {
       case "dashboard": navigate("/"); break;
       case "transactions": navigate("/transactions"); break;
       case "analysis": navigate("/stats"); break;
       case "monthly-analysis": navigate("/stats/monthly"); break;
-      case "settings": navigate(`/settings/${tabToSlug(targetSection ?? "data")}`); break;
+      case "settings": navigate(targetSection ? `/settings/${targetSection}` : "/settings"); break;
       case "docs": navigate("/docs"); break;
     }
   };
@@ -277,16 +279,8 @@ export default function App() {
           <Route path="/transactions" element={transactionsElement} />
           <Route path="/stats" element={analysisElement} />
           <Route path="/stats/monthly" element={monthlyAnalysisElement} />
-          <Route path="/settings" element={<Navigate to="/settings/data" replace />} />
-          <Route
-            path="/settings/:tab"
-            element={
-              <SettingsRoute
-                onRefresh={() => {}}
-                onTabChange={(tab) => navigate(`/settings/${tabToSlug(tab)}`)}
-              />
-            }
-          />
+          <Route path="/settings" element={<SettingsRoute />} />
+          <Route path="/settings/:screen" element={<SettingsRoute />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
@@ -294,7 +288,7 @@ export default function App() {
       {!onboardingCompleted && (
         <OnboardingWizard
           onComplete={() => undefined}
-          onNavigateToSettings={() => undefined}
+          onNavigateToSettings={(screen) => onNavigate("settings", screen)}
         />
       )}
     </>

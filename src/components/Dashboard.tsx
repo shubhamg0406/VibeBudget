@@ -22,7 +22,7 @@ import { getCategoryDropdownNames } from "../utils/categoryOptions";
 import { DashboardInsightTile, generateDashboardInsights, InsightTone } from "../utils/insights";
 import { formatDate, isDateInRange } from "../utils/dateUtils";
 
-import type { SettingsTab } from "./Settings";
+import type { SettingsScreen } from "./settings/screens";
 
 interface DashboardProps {
   expenseCategories: ExpenseCategory[];
@@ -34,7 +34,7 @@ interface DashboardProps {
   allTransactions?: Transaction[];
   allIncome?: Income[];
   onViewHistory?: () => void;
-  onNavigate?: (view: "settings", section: SettingsTab) => void;
+  onNavigate?: (view: "settings", section: SettingsScreen) => void;
   onUpdateTarget?: (id: string, target: number) => void;
   monthMultiplier?: number;
 }

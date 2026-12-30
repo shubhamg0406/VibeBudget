@@ -63,12 +63,12 @@ describe("Dashboard", () => {
       />,
     );
 
-    expect(screen.getByText("View Setup Guide")).toBeInTheDocument();
-    expect(screen.getByText("Set Up Integrations")).toBeInTheDocument();
-    expect(screen.getByText("Import Your Data")).toBeInTheDocument();
+    expect(screen.getByText("Connect a Google Sheet")).toBeInTheDocument();
+    expect(screen.getByText("Connect a bank")).toBeInTheDocument();
+    expect(screen.getByText("Import a file")).toBeInTheDocument();
 
-    screen.getByText("Set Up Integrations").click();
-    expect(onNavigate).toHaveBeenCalledWith("settings", "finance_feeds");
+    screen.getByText("Connect a bank").click();
+    expect(onNavigate).toHaveBeenCalledWith("settings", "bank");
   });
 
   it("does not show checklist when onNavigate is not provided", () => {

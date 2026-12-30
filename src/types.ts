@@ -237,111 +237,7 @@ export interface DateRange {
   option: DateRangeOption;
 }
 
-export type GoogleSheetsSyncDirection = "pull";
-export type GoogleSheetsSyncMode = "incremental" | "full_reconcile";
-
-export interface GoogleSheetsSyncOptions {
-  mode?: GoogleSheetsSyncMode;
-}
-
-export interface GooglePullSummary {
-  fetched: number;
-  imported: number;
-  duplicateSkipped: number;
-  invalidSkipped: number;
-  netNew: number;
-  mode: GoogleSheetsSyncMode;
-}
-
-export interface GooglePullPreviewResult {
-  mode: GoogleSheetsSyncMode;
-  fetched: number;
-  cursor: {
-    expenses: number;
-    income: number;
-  };
-  batch: ImportBatch;
-  /** Full reconcile only: rows imported earlier whose sheet row was since edited or removed. */
-  missingFromSheet?: { transactions: Transaction[]; income: Income[] };
-}
-
-export interface ExpenseSheetMapping {
-  date: string;
-  vendor: string;
-  amount: string;
-  category: string;
-  notes: string;
-  id: string;
-  updatedAt: string;
-}
-
-export interface IncomeSheetMapping {
-  date: string;
-  source: string;
-  amount: string;
-  category: string;
-  notes: string;
-  id: string;
-  updatedAt: string;
-}
-
-export interface SheetRangeDraft {
-  startCell: string;
-  endCell: string;
-  noEnd: boolean;
-}
-
-export interface GoogleSheetsSyncConfig {
-  spreadsheetId: string;
-  spreadsheetUrl: string;
-  spreadsheetTitle?: string;
-  expensesSheetName: string;
-  incomeSheetName: string;
-  expenseCategoriesSheetName?: string;
-  incomeCategoriesSheetName?: string;
-  expensesDataStartRow?: number;
-  incomeDataStartRow?: number;
-  expenseCategoriesDataStartRow?: number;
-  incomeCategoriesDataStartRow?: number;
-  expenseCategoryNameColumn?: string;
-  expenseCategoryTargetColumn?: string;
-  incomeCategoryNameColumn?: string;
-  incomeCategoryTargetColumn?: string;
-  expenseMapping: ExpenseSheetMapping;
-  incomeMapping: IncomeSheetMapping;
-  /** Cell range drafts — persisted so the UI restores on refresh */
-  expenseRangeDrafts?: Record<string, SheetRangeDraft>;
-  incomeRangeDrafts?: Record<string, SheetRangeDraft>;
-  expenseCategoryRangeDrafts?: Record<string, SheetRangeDraft>;
-  incomeCategoryRangeDrafts?: Record<string, SheetRangeDraft>;
-  autoSync: boolean;
-  syncIntervalSeconds: number;
-  connectedAt: string;
-  connectedBy: string;
-  lastSyncedAt?: string | null;
-  lastPushAt?: string | null;
-  lastPullAt?: string | null;
-  lastError?: string | null;
-  /** Mapping metadata */
-  mappingSavedAt?: string | null;
-  mappingVersion?: number;
-  /** Incremental cursor — absolute row offset for each type */
-  incrementalCursor?: Record<string, number>;
-  /** Last pull summary */
-  lastPullSummary?: GooglePullSummary | null;
-}
-
-export interface GoogleSheetsInspectionResult {
-  spreadsheetId: string;
-  spreadsheetTitle: string;
-  sheetTitles: string[];
-  expenseHeaders: string[];
-  incomeHeaders: string[];
-  expenseCategoryHeaders?: string[];
-  incomeCategoryHeaders?: string[];
-  suggestedExpenseMapping: ExpenseSheetMapping;
-  suggestedIncomeMapping: IncomeSheetMapping;
-}
+export type PlaidEnv = "sandbox" | "production";
 
 export interface DriveConnection {
   folderId: string;
@@ -354,34 +250,6 @@ export interface DriveConnection {
   lastRestoreAt?: string | null;
   lastError?: string | null;
 }
-
-export type PublicSheetImportMapping = Record<string, string>;
-
-export interface PublicSheetImportCellCoordinate {
-  rowIndex: number;
-  columnIndex: number;
-  cellRef: string;
-  displayValue: string;
-}
-
-export interface PublicSheetImportRangeSelection {
-  start: PublicSheetImportCellCoordinate;
-  end: PublicSheetImportCellCoordinate;
-  extendToSheetEnd?: boolean;
-}
-
-export interface PublicSheetImportConfig {
-  sheetTabName: string;
-  mapping: Record<string, PublicSheetImportRangeSelection>;
-  override: boolean;
-}
-
-export interface PublicSheetImportSharedConfig {
-  sheetUrl: string;
-  spreadsheetId?: string;
-}
-
-export type PlaidEnv = "sandbox" | "production";
 
 export interface PlaidCredentials {
   clientId: string;

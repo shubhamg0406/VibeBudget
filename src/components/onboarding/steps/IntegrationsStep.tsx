@@ -1,12 +1,12 @@
 import React from "react";
 import { Database, FileSpreadsheet, Sparkles, ExternalLink } from "lucide-react";
-import type { SettingsTab } from "../../Settings";
+import type { SettingsScreen } from "../../settings/screens";
 
 interface IntegrationCard {
   icon: React.ReactNode;
   name: string;
   description: string;
-  tab: SettingsTab;
+  tab: SettingsScreen;
 }
 
 const INTEGRATION_CARDS: IntegrationCard[] = [
@@ -14,13 +14,13 @@ const INTEGRATION_CARDS: IntegrationCard[] = [
     icon: <Database size={22} className="text-fintech-accent" />,
     name: "Bank Feed",
     description: "Connect Plaid or Teller to automatically import transactions from your bank.",
-    tab: "finance_feeds",
+    tab: "bank",
   },
   {
     icon: <FileSpreadsheet size={22} className="text-fintech-accent" />,
     name: "Google Sheets",
     description: "Sync your budget with a Google Sheet for live updates and custom reporting.",
-    tab: "google_workspace",
+    tab: "google-sheet",
   },
   {
     icon: <Sparkles size={22} className="text-fintech-accent" />,
@@ -33,7 +33,7 @@ const INTEGRATION_CARDS: IntegrationCard[] = [
 interface IntegrationsStepProps {
   onNext: () => void;
   onSkip: () => void;
-  onNavigateToSettings: (tab: SettingsTab) => void;
+  onNavigateToSettings: (tab: SettingsScreen) => void;
 }
 
 export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({

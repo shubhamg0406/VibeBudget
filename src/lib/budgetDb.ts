@@ -69,13 +69,23 @@ const upsert = async (table: BudgetTable, uid: string, rows: Array<Record<string
   }
 };
 
-export const saveExpenseCategories = (uid: string, items: ExpenseCategory[]) => upsert("categories", uid, items.map(categoryRow));
-export const saveIncomeCategories = (uid: string, items: IncomeCategory[]) => upsert("income_categories", uid, items.map(categoryRow));
+export const saveExpenseCategories = (uid: string, items: ExpenseCategory[], ignoreDuplicates = false) => upsert("categories", uid, items.map(categoryRow), ignoreDuplicates);
+export const saveIncomeCategories = (uid: string, items: IncomeCategory[], ignoreDuplicates = false) => upsert("income_categories", uid, items.map(categoryRow), ignoreDuplicates);
 export const saveTransactions = (uid: string, items: Transaction[], ignoreDuplicates = false) =>
   upsert("transactions", uid, items.map(transactionRow), ignoreDuplicates);
 export const saveIncome = (uid: string, items: Income[], ignoreDuplicates = false) =>
   upsert("income", uid, items.map(incomeRow), ignoreDuplicates);
 export const saveRecurringRules = (uid: string, items: RecurringRule[]) => upsert("recurring_rules", uid, items.map(recurringRuleRow));
+
+/** Writes rows that stay hidden until `patchBatch` shows them, so a cut-off import never shows half of itself. */
+export const stageTransactions = (uid: string, items: Transaction[]) => upsert("transactions", uid, items.map((item) => ({ ...transactionRow(item), deleted: true })));
+export const stageIncome = (uid: string, items: Income[]) => upsert("income", uid, items.map((item) => ({ ...incomeRow(item), deleted: true })));
+
+/** Changes every row of one import in a single step. */
+export const patchBatch = async (table: "transactions" | "income", uid: string, batchId: string, patch: Record<string, unknown>) => {
+  const { error } = await supabase.from(table).update({ ...patch, updated_at: now() }).eq("user_id", uid).eq("import_batch_id", batchId);
+  check(error);
+};
 
 /** Changes only the given columns, so an edit cannot overwrite newer values with a stale copy. */
 export const patchRows = async (table: BudgetTable, uid: string, ids: string[], patch: Record<string, unknown>) => {
@@ -105,6 +115,20 @@ export const renameCategoryOnRows = async (kind: "expense" | "income", uid: stri
 
 export const loadTable = <T,>(table: BudgetTable, uid: string): Promise<T[]> =>
   fetchAllRows<T>(() => supabase.from(table).select("*").eq("user_id", uid).eq("deleted", false));
+
+/** Ids of rows from one sheet that were deleted in the app. */
+export const listDeletedIds = async (table: "transactions" | "income", uid: string, sourceId: string) =>
+  (await fetchAllRows<{ id: string }>(() => supabase.from(table).select("id").eq("user_id", uid).eq("deleted", true).eq("source_id", sourceId))).map((row) => row.id);
+
+/** Which of these categories still have entries. */
+export const listUsedCategories = async (table: "transactions" | "income", uid: string, categoryIds: string[]) => {
+  const used = new Set<string>();
+  for (const part of chunk(categoryIds, ID_CHUNK)) {
+    const rows = await fetchAllRows<{ category_id: string }>(() => supabase.from(table).select("id,category_id").eq("user_id", uid).eq("deleted", false).in("category_id", part));
+    rows.forEach((row) => used.add(row.category_id));
+  }
+  return used;
+};
 
 /** Rows from this source that the user deleted, so that a new pull does not bring them back. */
 export const loadDeletedImports = async (uid: string, source: ImportSource) => {

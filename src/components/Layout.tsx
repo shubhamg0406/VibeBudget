@@ -17,12 +17,12 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { View } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { BottomNav } from "./nav/BottomNav";
-import type { SettingsTab } from "./Settings";
+import type { SettingsScreen } from "./settings/screens";
 
 interface LayoutProps {
   children: React.ReactNode;
   currentView: View;
-  onNavigate: (view: View, section?: SettingsTab) => void;
+  onNavigate: (view: View, section?: SettingsScreen) => void;
   onOpenDocs?: () => void;
 }
 
