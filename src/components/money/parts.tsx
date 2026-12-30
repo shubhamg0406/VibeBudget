@@ -3,21 +3,22 @@ import { Link } from "react-router-dom";
 import { barWidth } from "../../utils/barWidth";
 import { entriesLink, type Flow, type Range, type Totals } from "../../utils/money";
 
-export const panel = "rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)]";
+/** A card. It stands out from the page by its colour and a faint shadow, without a border. */
+export const panel = "rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)]";
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
 export const Section: React.FC<{ title: string; note?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }> = ({ title, note, action, children }) => (
-  <section>
-    <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
-      <div className="min-w-0"><h2 className="text-[17px] font-bold">{title}</h2>{note && <p className="text-sm text-fintech-muted">{note}</p>}</div>
+  <section className={`${panel} overflow-hidden`}>
+    <div className="flex min-h-12 items-center justify-between gap-3 px-4 pb-1 pt-3">
+      <div className="min-w-0"><h2 className="text-lg font-semibold leading-snug">{title}</h2>{note && <p className="text-sm text-fintech-muted">{note}</p>}</div>
       {action}
     </div>
-    <div className={`${panel} divide-y divide-[var(--app-border)] overflow-hidden`}>{children}</div>
+    <div className="divide-y divide-[var(--app-border)]">{children}</div>
   </section>
 );
 
 /** The colours of the equation, set in index.css. */
-export const COLORS = { made: "var(--app-made)", spent: "var(--app-spent)", invested: "var(--app-invested)", leftOver: "var(--app-left-over)" };
+export const COLORS = { made: "var(--app-made)", spent: "var(--app-spent)", invested: "var(--app-invested-fill)", leftOver: "var(--app-left-over)" };
 
 const quiet = "underline decoration-[var(--app-border-strong)] underline-offset-4 hover:decoration-current";
 const NAMES: Record<Flow, string> = { made: "Made", spent: "Spent", invested: "Invested" };
@@ -36,7 +37,7 @@ export const Equation: React.FC<{ totals: Totals; range?: Range; money: (value: 
       ))}
       <div className="flex min-h-[52px] min-w-0 flex-col justify-center">
         <dt className="text-[13px] text-fintech-muted">{isRunning ? "Left over so far" : "Left over"}</dt>
-        <dd className={`text-[13px] font-bold tabular-nums sm:text-lg ${totals.leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</dd>
+        <dd className={`text-[13px] font-bold tabular-nums sm:text-lg ${spentTooMuch(totals) && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</dd>
       </div>
     </dl>
   );
@@ -61,7 +62,7 @@ export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: n
   return (
     <div>
       <div aria-hidden className="relative">
-        <div className="flex h-3 gap-0.5 overflow-hidden rounded-md bg-[var(--app-track)]">
+        <div className={`flex h-2.5 gap-[3px] rounded-full *:rounded-full ${spent + invested + Math.max(0, leftOver) > 0 ? "" : "bg-[var(--app-track)]"}`}>
           {spent > 0 && <span data-part="spent" style={{ width: part(spent), minWidth: 6, background: COLORS.spent }} />}
           {invested > 0 && <span data-part="invested" style={{ width: part(invested), minWidth: 6, background: COLORS.invested }} />}
           {leftOver > 0 && <span data-part="left-over" className="flex-1" style={{ minWidth: 6, background: COLORS.leftOver }} />}

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 export const primaryButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-sm font-semibold text-white hover:bg-fintech-accent/90 disabled:opacity-50";
 export const secondaryButton = "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-4 py-3 text-sm font-semibold text-[var(--app-text)] hover:bg-[var(--app-ghost)] disabled:opacity-50";
 export const dangerButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-fintech-danger px-4 py-3 text-sm font-semibold text-white hover:bg-fintech-danger/90 disabled:opacity-50";
-export const card = "rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)]";
+export const card = "rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)]";
 
 export const Screen: React.FC<{ title: string; intro?: React.ReactNode; onBack: () => void; backLabel?: string; children: React.ReactNode }> = ({ title, intro, onBack, backLabel = "Settings", children }) => (
   <section className="mx-auto w-full max-w-2xl space-y-4 pb-10">
@@ -40,7 +40,7 @@ export const Row: React.FC<{ icon: React.ReactNode; label: string; state?: React
 export const Switch: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
   <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
     className="flex w-12 shrink-0 items-center disabled:opacity-50">
-    <span className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors ${checked ? "justify-end bg-fintech-accent" : "justify-start bg-[#8a958e]"}`}>
+    <span className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors ${checked ? "justify-end bg-fintech-accent" : "justify-start bg-[var(--app-field-border)]"}`}>
       <span className="h-5 w-5 rounded-full bg-white shadow" />
     </span>
   </button>
@@ -49,7 +49,7 @@ export const Switch: React.FC<{ label: string; checked: boolean; disabled?: bool
 export const Notice: React.FC<{ tone?: "info" | "success" | "warning" | "danger"; children: React.ReactNode }> = ({ tone = "info", children }) => {
   const tones = {
     info: "bg-[var(--app-info-soft)] text-[var(--app-text)]", success: "bg-[var(--app-success-soft)] text-[var(--app-text)]",
-    warning: "bg-[#fef3c7] text-[#713f12]", danger: "bg-[var(--app-danger-soft)] text-fintech-danger",
+    warning: "bg-[var(--app-warning-soft)] text-[var(--app-text)]", danger: "bg-[var(--app-danger-soft)] text-fintech-danger",
   };
   return <div role={tone === "danger" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm leading-relaxed ${tones[tone]}`}>{children}</div>;
 };

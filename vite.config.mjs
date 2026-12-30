@@ -19,8 +19,8 @@ export default defineConfig(({mode}) => {
           name: "VibeBudget",
           short_name: "VibeBudget",
           description: "Personal budgeting app",
-          theme_color: "#f5f6f4",
-          background_color: "#f5f6f4",
+          theme_color: "#f6f0e7",
+          background_color: "#f6f0e7",
           display: "standalone",
           start_url: "/",
           icons: [
