@@ -9,7 +9,7 @@ Complete reference for every view, panel, and setting in VibeBudget.
 The app has a sidebar on desktop (1024 px and wider) and a menu at the bottom on phones: **Home**, **Entries**, **Add**, **Reports** and **Settings**. Add works from every page. Entries was called Transactions before, and its address is still `/transactions`.
 
 At the top right of every page:
-- **AI assistant** (the sparkle) opens the chat.
+- **Ask** (the sparkle on phones) opens the AI assistant.
 - **Your account** shows your name and email, Docs, and Log out. On desktop, Docs and Log out are also at the bottom of the sidebar.
 
 ---

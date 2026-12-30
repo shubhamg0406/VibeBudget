@@ -48,7 +48,7 @@ beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", local.url);
   vi.resetModules();
   context = await import("../../src/contexts/SupabaseContext");
-}, 30_000);
+}, 120_000); // Starting the database is slow on a busy machine.
 afterAll(async () => { vi.unstubAllEnvs(); await local.close(); });
 
 beforeEach(async () => {

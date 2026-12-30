@@ -138,7 +138,7 @@ describe("App", () => {
   it("reaches the assistant, Docs and signing out from the top of every page", () => {
     const logout = vi.fn(async () => {}); const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
     renderWithProviders(<App />, { seed: {}, firebase: { logout } });
-    expect(screen.getByRole("button", { name: "Open AI assistant" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask the AI assistant" })).toBeInTheDocument();
     const account = () => { fireEvent.click(screen.getByRole("button", { name: "Your account" })); return screen.getByText("test@example.com").parentElement!.parentElement!; };
     fireEvent.click(within(account()).getByRole("button", { name: "Docs" })); expect(openWindow).toHaveBeenCalledWith("/docs", "_blank", "noopener,noreferrer");
     fireEvent.click(within(account()).getByRole("button", { name: "Log out" })); expect(logout).toHaveBeenCalled();
