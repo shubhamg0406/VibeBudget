@@ -35,13 +35,28 @@ describe("Home", () => {
   it("answers the three questions, with invested money apart from spending", () => {
     show(<Home />);
     // Budgets without the index fund: 1,700. Spent 1,610.
-    expect(section("How much can I still spend this month?").getByText("$90")).toBeInTheDocument();
-    for (const amount of ["$3,000", "$1,610", "$500", "$890"]) expect(section("How much can I still spend this month?").getByText(amount)).toBeInTheDocument();
-    const attention = section("What needs attention?");
-    expect(attention.getAllByRole("listitem")).toHaveLength(1);
+    expect(section("Left to spend").getByText("$90")).toBeInTheDocument();
+    for (const amount of ["$3,000", "$1,610", "$500", "$890"]) expect(section("Left to spend").getByText(amount)).toBeInTheDocument();
+    const attention = section("Needs a look");
+    expect(attention.getAllByRole("link")).toHaveLength(1);
     expect(attention.getByText(/Shopping is \$160 over its budget/)).toBeInTheDocument();
-    expect(section("What’s coming up?").getByText(/By month end you will have spent about/)).toBeInTheDocument();
+    expect(section("Coming up").getByText("Expected spending")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Smart Forecast|Saving Velocity|Optimized|Steady Growth|allocated budget|balance/i);
+  });
+
+  it("draws a bar that stays true when more went out than came in", () => {
+    const widths = () => Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-part]")].map((part) => [part.dataset.part, Math.round(parseFloat(part.style.width) || 0)]));
+    const view = show(<Home />);
+    expect(widths()).toEqual({ spent: 54, invested: 17, "left-over": 0 }); expect(document.querySelector("[data-made-line]")).toBeNull();
+    view.unmount();
+    // 2,110 went out and 1,055 came in: the bar is all that went out, with a line halfway.
+    const short = show(<Home />, "/", { ...seed, income: [...months.map((month) => pay(`${month}-02`)), pay("2026-06-02", 1055)] });
+    expect(widths()).toEqual({ spent: 76, invested: 24 });
+    expect(document.querySelector<HTMLElement>("[data-made-line]")!.style.left).toBe("50%");
+    expect(screen.getByText(/The line in the bar marks it: \$1,055 more went out/)).toBeInTheDocument();
+    short.unmount();
+    show(<Home />, "/", { ...seed, income: months.map((month) => pay(`${month}-02`)) });
+    expect(widths()).toEqual({ spent: 76, invested: 24 }); expect(screen.getByText("No income was entered for this time yet.")).toBeInTheDocument();
   });
 
   it("opens the entries behind a number", () => {
@@ -54,7 +69,7 @@ describe("Home", () => {
   it("lists the five categories closest to their budget, paid bills last, and folds the rest", () => {
     const more = ["Pets", "Books", "Garden"].map((name, index) => ({ id: name, name, target_amount: 100 + index }));
     show(<Home />, "/", { ...seed, expenseCategories: [...seed.expenseCategories, ...more], transactions: [...seed.transactions, out("2026-06-10", "Vet", 90, "Pets")] });
-    const names = () => section("Categories").getAllByRole("listitem").map((item) => item.querySelector("span span")!.textContent);
+    const names = () => section("Categories").getAllByRole("listitem").map((item) => item.querySelector("a > span > span")!.textContent);
     expect(names()).toHaveLength(5); expect(names().slice(0, 3)).toEqual(["Shopping", "Pets", "Groceries"]); expect(names()).not.toContain("Rent");
     fireEvent.click(screen.getByRole("button", { name: "Show all 6" }));
     expect(names().at(-1)).toBe("Rent"); expect(names()).not.toContain("Index fund");
@@ -63,7 +78,7 @@ describe("Home", () => {
   it("marks a guessed bill, and takes it out when it is not regular", () => {
     const updatePreferences = vi.fn(async () => {}); const gym = months.map((month) => out(`${month}-24`, "City Gym", 40, "Shopping"));
     renderWithProviders(<Home />, { seed: { ...seed, transactions: [...seed.transactions, ...gym] }, firebase: { updatePreferences } as any });
-    const coming = section("What’s coming up?"); expect(coming.getByText("24 Jun, a guess")).toBeInTheDocument();
+    const coming = section("Coming up"); expect(coming.getByText("24 Jun, a guess")).toBeInTheDocument();
     fireEvent.click(coming.getByRole("button", { name: /City Gym/ })); fireEvent.click(coming.getByRole("button", { name: "Not a regular bill" }));
     expect(updatePreferences).toHaveBeenCalledWith({ notRegular: ["spent|city gym"] });
   });
@@ -92,7 +107,7 @@ describe("Home", () => {
 describe("Reports", () => {
   it("adds up a year, month by month", () => {
     show(<Reports />, "/reports?year=2026");
-    const rows = within(screen.getByRole("table")).getAllByRole("row").map((row) => [...row.querySelectorAll("td")].map((cell) => Number(cell.textContent!.replace(/[^\d.-]/g, ""))));
+    const rows = within(screen.getByRole("table")).getAllByRole("row").map((row) => [...row.querySelectorAll("td [data-cents]")].map((cell) => Number(cell.textContent!.replace(/[^\d.-]/g, ""))));
     const [total, ...body] = [rows.at(-1)!, ...rows.slice(1, -1)];
     expect(body).toHaveLength(6);
     total.forEach((value, column) => expect(value).toBeCloseTo(body.reduce((sum, row) => sum + row[column], 0), 2));
@@ -121,6 +136,7 @@ describe("Reports", () => {
     fireEvent.click(screen.getByRole("button", { name: "Last 3 months" }));
     expect(Object.fromEntries(address().searchParams)).toEqual({ start: "2026-03-01", end: "2026-05-31", compare: "year" });
     expect(screen.getByRole("option", { name: "the same months last year" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(5);
   });
 
   it("ignores an address that makes no sense", () => {
@@ -131,7 +147,7 @@ describe("Reports", () => {
   it("shows an empty month without inventing anything", () => {
     show(<Reports />, "/reports", empty);
     expect(screen.getByText("No spending in this time.")).toBeInTheDocument();
-    expect(screen.getByText(/no savings rate/)).toBeInTheDocument();
+    expect(screen.getByText(/No income was entered/)).toBeInTheDocument();
     expect(document.querySelectorAll("[data-bar]")).toHaveLength(0);
   });
 });

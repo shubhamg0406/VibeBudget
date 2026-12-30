@@ -124,7 +124,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
           <h3 className="text-sm font-bold">Core Features</h3>
           <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />How much you can still spend, and what needs attention</li>
+            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />How much you can still spend, and what needs a look</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />All entries by day, with one search and filters</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Category-level spending and income analysis</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Multi-currency support with exchange rates</li>
@@ -362,9 +362,9 @@ const CONTENTS: Record<string, React.ReactNode> = {
       </p>
       <Card title="Home: this month">
         <List items={[
-          "How much you can still spend: your budgets, minus what you spent, minus regular bills still to come.",
-          "What needs attention: at most three things, each with its cause. Bills paid as planned never appear.",
-          "What’s coming up: regular bills and income, and the expected month end once you have two full months of entries.",
+          "Left to spend: your budgets, minus what you spent, minus regular bills still to come.",
+          "Needs a look: at most three things, each with its cause. Bills paid as planned never appear.",
+          "Coming up: regular bills and income, and the expected month end once you have two full months of entries.",
         ]} />
       </Card>
       <Card title="Reports: any month, year or dates">

@@ -14,7 +14,7 @@ Built for people who want one clear financial command center: fast daily logging
 
 1. Open https://vibebudget-chi.vercel.app and sign in with Google.
 2. Complete the onboarding wizard: set your currency, configure budget categories, add your first transaction.
-3. Open **Home** to see how much you can still spend, what needs attention, and what is coming up.
+3. Open **Home** to see how much you can still spend, what needs a look, and what is coming up.
 4. Use **Entries** to add, edit, search and filter everything.
 5. Use **Reports** to see what you made, spent, invested and had left over in any month, year or dates.
 6. Ask the **AI Chat** (sparkle button, top right) anything about your finances.
@@ -67,9 +67,9 @@ Optional:
 
 Always about the current month, and one equation: **Made - Spent - Invested = Left over**.
 
-- **How much can I still spend?** The budgets of your spending categories, minus what you spent, minus regular bills still to come. With an amount per day.
-- **What needs attention?** At most three things, largest first, each with its cause. Bills paid as planned never appear, nor anything under 5% or about $20.
-- **What's coming up?** Regular bills and income for the rest of the month, and the expected result at month end. The estimate needs two full months of entries.
+- **Left to spend**: The budgets of your spending categories, minus what you spent, minus regular bills still to come. With an amount per day.
+- **Needs a look**: At most three things, largest first, each with its cause. Bills paid as planned never appear, nor anything under 5% or about $20.
+- **Coming up**: Regular bills and income for the rest of the month, and the expected result at month end. The estimate needs two full months of entries.
 - **Categories**: the five closest to their budget, with the rest folded.
 - **Getting started**: steps for a new, empty app.
 

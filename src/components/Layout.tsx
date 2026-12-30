@@ -26,7 +26,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDoc
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
-  const title = NAV_ITEMS.find((item) => item.id === currentView)?.label || "Docs";
+  // Home is about this month, so that is its title.
+  const title = currentView === "dashboard" ? new Date().toLocaleDateString("en", { month: "long" }) : NAV_ITEMS.find((item) => item.id === currentView)?.label || "Docs";
   const closeMenu = (action?: () => void) => () => { setShowProfileMenu(false); action?.(); };
 
   return (

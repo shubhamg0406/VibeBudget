@@ -206,6 +206,13 @@ vibebudget/
 
 <!-- END AUTO-MANAGED -->
 
+## Look
+
+- Colours and text sizes live in `src/index.css`. Green is for actions and money coming in, blue only for Invested, red only for a real problem.
+- `text-base` (16 px) is body text and `text-xs` (13 px) is the smallest. Sentence case, no spaced capitals, one border per group.
+- `SplitBar` in `src/components/money/parts.tsx` shows Spent, Invested and Left over. When more went out than came in, it marks the income with a line instead of cutting anything off.
+- The menu is in `src/components/nav/items.ts`. Entries keeps the address `/transactions`.
+
 <!-- AUTO-MANAGED: git-insights -->
 ## Git Insights
 

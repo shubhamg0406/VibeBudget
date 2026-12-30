@@ -6,20 +6,11 @@ Complete reference for every view, panel, and setting in VibeBudget.
 
 ## Navigation
 
-The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mobile. Four main destinations:
+The app has a sidebar on desktop (1024 px and wider) and a menu at the bottom on phones: **Home**, **Entries**, **Add**, **Reports** and **Settings**. Add works from every page. Entries was called Transactions before, and its address is still `/transactions`.
 
-| Nav Item | Icon | View |
-|----------|------|------|
-| Home | House | Home |
-| Entries | List | Entries |
-| Reports | Bar chart | Reports |
-| Settings | Gear | Settings |
-
-Additional access points in the header toolbar:
-- **Search bar** (desktop): context-sensitive search for the current view.
-- **Profile avatar**: opens the profile menu — shows your name and email, Sign Out button.
-- **Docs link** (sidebar bottom): opens the built-in documentation viewer.
-- **AI assistant button** (sparkle, top right): opens the AI chat panel.
+At the top right of every page:
+- **AI assistant** (the sparkle) opens the chat.
+- **Your account** shows your name and email, Docs, and Log out. On desktop, Docs and Log out are also at the bottom of the sidebar.
 
 ---
 
@@ -36,15 +27,15 @@ Every expense category counts as **Spending** or **Invested** (investments and s
 - The first time, the kind comes from a Type column in your sheet's budget (Investment or Savings), or else from the category's name. The import review shows this once.
 - Change it any time in Settings, Categories. A refresh of the sheet never overwrites your choice.
 
-### How much can I still spend?
+### Left to spend
 
 The budgets of your spending categories, minus what you spent, minus regular bills still to come this month. The amount per day divides it by the days left, today included. Tap Made, Spent or Invested to see the entries.
 
-### What needs attention?
+### Needs a look
 
 At most three things, largest first: a category over its budget, or spending well above your usual by this day of the month. Each line says what caused it and opens the entries. Bills paid as planned never appear, nor anything under 5% or about $20.
 
-### What's coming up?
+### Coming up
 
 - Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
 - The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate.
@@ -93,7 +84,7 @@ With a keyboard, the arrow keys, Page Up, Page Down, Home and End move through t
 
 ### Repeating Entries
 
-**Repeating** appears once an entry repeats. It shows what comes in the next 30 days, and lets you pause or stop each one. Entries already added stay.
+**Repeating** appears once an entry repeats. It shows what comes in the next 30 days, and lets you pause or stop each one. Entries already added stay. Those still due this month are also on Home, under "Coming up".
 
 ### Duplicates
 
@@ -117,10 +108,11 @@ An entry in another currency shows its own amount, and below it about what that 
 
 Pick a **month**, a **year** or any **dates**, with quick choices for the last 3, 6 or 12 full months. The address holds the period, so a report can be bookmarked.
 
-- **Made, Spent, Invested, Left over**, the savings rate (Made - Spent) / Made, and the average spending per day.
-- **Year**: every month with its four amounts, and totals that add up. Tap a month to open it.
+- **Left over**, with a bar of what you spent, invested and kept. When more went out than you made, a line in the bar marks what you made.
+- What you made, the savings rate (Made - Spent) / Made, and the average spending per day.
+- **Month by month**, for a year or several whole months: every month with its four amounts, and totals that add up. Tap a month to open it.
 - **What you spent it on**: categories, largest first. The dark line marks what you compare with: your usual month, the month before, or the same month last year. A month that is still running is compared with the same days of earlier months. Open a category for its shops, its last twelve months and its budget.
-- **Month by month**: bars for the last twelve months. Tap one to open that month.
+- **Where each month went**: a bar for each month. Tap one to open that month.
 - **Where it came from**: income by category, with targets.
 - **What you invested**: the categories that count as Invested.
 
