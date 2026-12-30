@@ -1,5 +1,5 @@
 import type { CurrencyMarks, EntryList, SheetWorkbook } from "./types";
-import { cellText, readAmount } from "./values";
+import { cellText, readAmount } from "../tables/values";
 
 /** Works out which currency a sheet uses, from signs and codes next to its amounts. "$" alone can be several currencies. */
 

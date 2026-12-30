@@ -62,10 +62,10 @@ export const readDate = (cell: SheetCell | undefined, hints: DateHints, allowSer
   return "";
 };
 
-/** Reads "$1,234.56", "(12.00)", "-5 CAD", "1.234,56" and "12.00 DR". Null when the text is not an amount. */
-export const readAmount = (cell: SheetCell | undefined, commaDecimals = false): number | null => {
+/** Reads "$1,234.56", "(12.00)", "-5 CAD", "1.234,56" and "12.00 DR", with every decimal. Null when the text is not a number. */
+export const readNumber = (cell: SheetCell | undefined, commaDecimals = false): number | null => {
   if (!cell || cell.date) return null;
-  if (typeof cell.value === "number") return Number.isFinite(cell.value) ? Math.round(cell.value * 100) / 100 : null;
+  if (typeof cell.value === "number") return Number.isFinite(cell.value) ? cell.value : null;
   if (typeof cell.value !== "string") return null;
   let text = clean(cell.value).replace(/[\u2212\u2013]/g, "-");
   if (!/\d/.test(text)) return null;
@@ -82,7 +82,13 @@ export const readAmount = (cell: SheetCell | undefined, commaDecimals = false): 
   digits = commaIsDecimal ? digits.replace(/\./g, "").replace(",", ".") : digits.replace(/,/g, "");
   const number = Number.parseFloat(digits);
   if (!Number.isFinite(number)) return null;
-  return Math.round((negative ? -number : number) * 100) / 100;
+  return negative ? -number : number;
+};
+
+/** The same, in whole cents. For quantities and unit prices use `readNumber`. */
+export const readAmount = (cell: SheetCell | undefined, commaDecimals = false): number | null => {
+  const number = readNumber(cell, commaDecimals);
+  return number === null ? null : Math.round(number * 100) / 100;
 };
 
 export const usesCommaDecimals = (cells: Array<SheetCell | undefined>) =>

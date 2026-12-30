@@ -1,10 +1,14 @@
 import type { EntryColumns, EntryField, EntryKind, EntryList, ListCorrections, SheetCategory, SheetCell, SheetEntry, SheetReading, SheetTab, SheetWorkbook } from "./types";
 import { findCurrencyMarks } from "./currency";
-import { cellText, clean, dateOrder, isBlank, key, monthNumber, readAmount, readDate, readMonth, toDay, usesCommaDecimals, yearIn, type DateHints } from "./values";
+import { at, describeColumns, filled, findTables, heading, isLabel, profile, tableId, width } from "../tables/detect";
+import { applyAnswers, columnChoices, findDayOrder, sampleRows, stillOpen } from "../tables/questions";
+import type { FoundTable, TableSchema } from "../tables/types";
+import { cellText, clean, isBlank, key, monthNumber, readAmount, readDate, readMonth, toDay, usesCommaDecimals, yearIn, type DateHints } from "../tables/values";
 
 /**
- * Works out what a spreadsheet holds, from headings and from the values under them. There are no
- * settings and no AI: every rule here is a plain guess that the review screen lets a person correct.
+ * Works out what a budget spreadsheet holds. `src/tables` finds the lists and their columns; what they
+ * mean for a budget is decided here. There are no settings and no AI: every rule is a plain guess that
+ * the review screen lets a person correct.
  */
 
 const EXPENSE_WORDS = /\b(expen[sc]es?|spending|spent|spend|purchases?|bills?|costs?|outgoings?|payments?|shopping)\b/;
@@ -14,9 +18,6 @@ const TARGET_WORDS = /\b(budget(ed)?|target|plan(ned)?|goal|limit|allocat(ed|ion
 const ACTUAL_WORDS = /\b(actuals?|diff(erence)?|variance|remaining|left|over|under|vs)\b/;
 const SUMMARY_NAMES = /^((sub|grand )?totals?\b.*|.*\btotals?|net\b.*|.*\bbalance|remaining.*|left ?over.*|surplus.*|deficit.*|savings rate.*|difference|averages?|sum|planned|actual|(planned|actual|budgeted|projected) (spend|spending|expenses?|income|investments?|savings?)|(un)?allocated|budget)$/;
 const EXAMPLE = /^(for )?(e\.?g\.?|examples?|samples?)( (row|entry|line|transaction))?( ?:.*)?$/;
-
-/** Headings lose units, currency signs and hints: "Notes (Optional)" and "$ Amount" become "notes" and "amount". */
-const heading = (cell?: SheetCell) => key(cellText(cell)).replace(/\((optional|required|[a-z]{3}|[^a-z]*)\)/g, " ").replace(/[$€£₹*#:_]/g, " ").replace(/\s+/g, " ").trim();
 
 const FIELD_RULES: Array<[EntryField, RegExp, number]> = [
   ["date", /^(date|transaction date|trans(\.|action)? date|purchase date|date of .*|day)$/, 3], ["date", /^(when|posted( date| on)?|posting date|value date|.*\bdate)$/, 1],
@@ -30,7 +31,6 @@ const FIELD_RULES: Array<[EntryField, RegExp, number]> = [
   ["notes", /^(notes?|comments?|memo|remarks?)$/, 3], ["notes", /^(description|details?|purpose|reference)$/, 1],
   ["currency", /^(currency|ccy|curr)$/, 2],
 ];
-const NUMERIC_FIELDS: EntryField[] = ["amount", "debit", "credit"];
 const EXPENSE_NAMES = /\b(store|vendor|merchant|payee|shop|paid to)\b/;
 const INCOME_NAMES = /\b(source|employer|client|customer|received from|payer)\b/;
 
@@ -41,159 +41,41 @@ const typeOf = (text: string): EntryKind | "transfer" | null => {
   return null;
 };
 
-interface Range { firstRow: number; lastRow: number; firstColumn: number; lastColumn: number }
-interface Block extends Range { tab: SheetTab; headerRow: number; columns: EntryColumns; needsHelp: EntryField[]; fromTable?: string; headerless?: boolean }
-
-const at = (tab: SheetTab, row: number, column: number) => tab.rows[row]?.[column];
-const width = (tab: SheetTab) => tab.rows.reduce((most, row) => Math.max(most, row.length), 0);
-const isLabel = (cell?: SheetCell) => Boolean(cell && !cell.date && typeof cell.value === "string" && /[a-z]/i.test(cellText(cell)) && !readDate(cell, { dayFirst: false }) && readAmount(cell) === null);
-const overlaps = (a: Range, b: Range) => a.firstColumn <= b.lastColumn && b.firstColumn <= a.lastColumn;
-const filled = (tab: SheetTab, row: number, range: { firstColumn: number; lastColumn: number }) => {
-  const cells: Array<{ column: number; cell: SheetCell }> = [];
-  for (let column = range.firstColumn; column <= range.lastColumn; column += 1) { const cell = at(tab, row, column); if (cell && !isBlank(cell)) cells.push({ column, cell }); }
-  return cells;
-};
-
-/** How the values under a heading look. Only the first 300 filled cells are needed to tell. */
-const profile = (tab: SheetTab, column: number, firstRow: number, lastRow: number) => {
-  let seen = 0; let dates = 0; let numbers = 0; const texts = new Map<string, number>();
-  for (let row = firstRow; row <= lastRow && seen < 300; row += 1) {
-    const cell = at(tab, row, column);
-    if (!cell || isBlank(cell)) continue;
-    seen += 1;
-    if (readDate(cell, { dayFirst: false, year: 2000 }) || readDate(cell, { dayFirst: true, year: 2000 })) dates += 1;
-    else if (readAmount(cell) !== null) numbers += 1;
-    else texts.set(key(cellText(cell)), (texts.get(key(cellText(cell))) || 0) + 1);
-  }
-  const text = seen - dates - numbers;
-  return { seen, dates, numbers, text, distinct: texts.size, values: [...texts.keys()], isDate: seen > 0 && dates / seen >= 0.5, isNumber: seen > 0 && numbers / seen >= 0.5, isText: seen > 0 && text / seen >= 0.5 };
-};
-
-const matchColumns = (tab: SheetTab, headerRow: number, range: Range): EntryColumns => {
-  const options: Array<{ field: EntryField; column: number; score: number }> = [];
-  for (const { column, cell } of filled(tab, headerRow, range)) {
-    const label = heading(cell);
-    const values = profile(tab, column, range.firstRow, range.lastRow);
-    for (const [field, pattern, score] of FIELD_RULES) {
-      if (!pattern.test(label)) continue;
-      // The values decide between look-alike headings, such as "Expense" as a name and as an amount.
-      if (NUMERIC_FIELDS.includes(field) && values.seen > 0 && !values.isNumber) continue;
-      if (field === "date" && values.seen > 0 && !values.isDate && !values.isNumber) continue;
-      if (["name", "category", "type"].includes(field) && values.seen > 0 && !values.isText) continue;
-      if (field === "type") {
-        const known = values.values.filter((value) => typeOf(value)).length;
-        if (values.seen > 0 && known < values.distinct * 0.6) continue;
-      }
-      options.push({ field, column, score: score + (values.seen > 0 ? 0.5 : 0) });
+/** The entry lists of a budget. */
+export const ENTRY_LISTS: TableSchema<EntryField> = {
+  rules: FIELD_RULES,
+  kinds: { date: "date", amount: "number", debit: "number", credit: "number", name: "text", category: "text", type: "text" },
+  anchors: ["date"], valuesBelow: ["date", "number"], listStart: /\bdate$|^day$|^when$/,
+  rowNeeds: [["date"], ["amount", "debit", "credit"]], required: ["date"],
+  fallbacks: [
+    { field: "date", kind: "date", pick: "first" },
+    { field: "amount", kind: "number", pick: "only", unless: ["debit", "credit"], never: /\b(balance|id|no|number|account|qty|quantity|rate|tax|tip)\b/ },
+    { field: "name", kind: "text", pick: "most varied" },
+  ],
+  replaces: { amount: ["debit", "credit"] },
+  accepts: (field, column) => field !== "type" || column.seen === 0 || column.values.filter((value) => typeOf(value)).length >= column.distinct * 0.6,
+  settle: (columns, unused) => {
+    // "Type" that holds things like "Food" is a category under another name.
+    if (columns.category === undefined) {
+      const found = unused.find((column) => /^(type|kind|group)$/.test(column.label) && column.isText);
+      if (found) columns.category = found.column;
     }
-  }
-  options.sort((a, b) => b.score - a.score || a.column - b.column);
-  const columns: EntryColumns = {}; const used = new Set<number>();
-  for (const { field, column } of options) if (columns[field] === undefined && !used.has(column)) { columns[field] = column; used.add(column); }
-  // "Type" that holds things like "Food" is a category under another name.
-  if (columns.category === undefined) {
-    const found = filled(tab, headerRow, range).find(({ column, cell }) => !used.has(column) && /^(type|kind|group)$/.test(heading(cell)) && profile(tab, column, range.firstRow, range.lastRow).isText);
-    if (found) { columns.category = found.column; used.add(found.column); }
-  }
-  // One of a pair on its own is a plain amount: "Date, Item, Spent".
-  if (columns.amount !== undefined) { delete columns.debit; delete columns.credit; }
-  else if ((columns.debit === undefined) !== (columns.credit === undefined)) { columns.amount = columns.debit ?? columns.credit; delete columns.debit; delete columns.credit; }
-  return columns;
+    // One of a pair on its own is a plain amount: "Date, Item, Spent".
+    if (columns.amount !== undefined) { delete columns.debit; delete columns.credit; }
+    else if ((columns.debit === undefined) !== (columns.credit === undefined)) { columns.amount = columns.debit ?? columns.credit; delete columns.debit; delete columns.credit; }
+  },
 };
+type Block = FoundTable<EntryField>;
 
-/** Splits a heading row where a second list starts next to the first one. */
-const splitHeader = (tab: SheetTab, row: number): Array<{ firstColumn: number; lastColumn: number }> => {
-  const cells = filled(tab, row, { firstColumn: 0, lastColumn: (tab.rows[row]?.length || 1) - 1 });
-  if (cells.length === 0) return [];
-  const runs: typeof cells[] = [[]];
-  cells.forEach((cell, index) => { if (index > 0 && cell.column - cells[index - 1].column > 1) runs.push([]); runs[runs.length - 1].push(cell); });
-  const has = (run: typeof cells, pattern: RegExp) => run.some(({ cell }) => pattern.test(heading(cell)));
-  const isList = (run: typeof cells) => has(run, /\bdate$|^day$|^when$/) && run.length >= 2;
-  const parts: typeof cells[] = [];
-  for (const run of runs) {
-    if (parts.length > 0 && !(isList(run) && isList(parts[parts.length - 1]))) parts[parts.length - 1].push(...run); else parts.push([...run]);
-  }
-  return parts.flatMap((part) => {
-    // No gap between two lists: the same first heading comes up again.
-    const again = part.findIndex(({ cell }, index) => index > 1 && heading(cell) === heading(part[0].cell));
-    const halves = again > 0 && isList(part.slice(0, again)) && isList(part.slice(again)) ? [part.slice(0, again), part.slice(again)] : [part];
-    return halves.map((half) => ({ firstColumn: half[0].column, lastColumn: half[half.length - 1].column }));
-  });
-};
-
-const looksLikeEntryHeader = (tab: SheetTab, row: number, range: { firstColumn: number; lastColumn: number }) => {
-  const cells = filled(tab, row, range);
-  if (cells.length < 2 || !cells.every(({ cell }) => isLabel(cell))) return false;
-  const labels = cells.map(({ cell }) => heading(cell));
-  const matches = (field: EntryField) => labels.some((label) => FIELD_RULES.some(([name, pattern]) => name === field && pattern.test(label)));
-  const known = labels.filter((label) => FIELD_RULES.some(([, pattern]) => pattern.test(label))).length;
-  if (matches("date") && known >= 2) return true;
-  // Unusual headings: go by the dates right below.
-  if (cells.length < 3) return false;
-  let next = row + 1; while (next < tab.rows.length && next < row + 4 && filled(tab, next, range).length === 0) next += 1;
-  const below = filled(tab, next, range);
-  return below.some(({ cell }) => readDate(cell, { dayFirst: false }) || readDate(cell, { dayFirst: true })) && below.some(({ cell }) => readAmount(cell) !== null);
-};
-
-const isFilledEntry = (tab: SheetTab, row: number, columns: EntryColumns) => {
-  const date = columns.date !== undefined && (readDate(at(tab, row, columns.date), { dayFirst: false, year: 2000 }, true) || readDate(at(tab, row, columns.date), { dayFirst: true, year: 2000 }, true));
-  return Boolean(date) && [columns.amount, columns.debit, columns.credit].some((column) => column !== undefined && readAmount(at(tab, row, column)) !== null);
-};
-
-const findBlocks = (tab: SheetTab): Block[] => {
-  const headers: Array<Range & { headerRow: number; fromTable?: string }> = [];
-  const lastRow = tab.rows.length - 1;
-  for (const table of tab.tables) {
-    const range = { firstRow: table.firstRow + 1, lastRow: Math.min(table.lastRow, lastRow), firstColumn: table.firstColumn, lastColumn: table.lastColumn };
-    if (looksLikeEntryHeader(tab, table.firstRow, range)) headers.push({ ...range, headerRow: table.firstRow, fromTable: table.name });
-  }
-  const tables = [...headers];
-  for (let row = 0; row <= lastRow; row += 1) {
-    for (const part of splitHeader(tab, row)) {
-      const range = { ...part, firstRow: row + 1, lastRow };
-      // Where someone made a real table, a stray heading above or below it is not another list.
-      if (tables.some((table) => overlaps(table, range)) || !looksLikeEntryHeader(tab, row, part)) continue;
-      headers.push({ ...range, headerRow: row });
-    }
-  }
-  const blocks: Block[] = [];
-  for (const header of headers) {
-    const next = headers.filter((other) => other !== header && other.headerRow > header.headerRow && overlaps(other, header)).sort((a, b) => a.headerRow - b.headerRow)[0];
-    const range = { ...header, lastRow: next ? Math.min(header.lastRow, next.headerRow - 1) : header.lastRow };
-    const columns = matchColumns(tab, header.headerRow, range);
-    const unused = () => filled(tab, header.headerRow, range).map(({ column }) => column).filter((column) => !Object.values(columns).includes(column))
-      .map((column) => ({ column, label: heading(at(tab, header.headerRow, column)), ...profile(tab, column, range.firstRow, range.lastRow) }));
-    columns.date ??= unused().find((column) => column.isDate)?.column;
-    const needsHelp: EntryField[] = [];
-    if (columns.amount === undefined && columns.debit === undefined && columns.credit === undefined) {
-      const numeric = unused().filter((column) => column.isNumber && !/\b(balance|id|no|number|account|qty|quantity|rate|tax|tip)\b/.test(column.label));
-      if (numeric.length === 1) columns.amount = numeric[0].column; else if (numeric.length > 1) needsHelp.push("amount");
-    }
-    if (columns.date === undefined) needsHelp.push("date");
-    if (columns.name === undefined) {
-      const texts = unused().filter((column) => column.isText).sort((a, b) => b.distinct - a.distinct);
-      if (texts.length > 0) columns.name = texts[0].column; else if (columns.notes !== undefined) { columns.name = columns.notes; delete columns.notes; }
-    }
-    for (const field of Object.keys(columns) as EntryField[]) if (columns[field] === undefined) delete columns[field];
-    blocks.push({ ...range, tab, headerRow: header.headerRow, columns, needsHelp, fromTable: header.fromTable });
-  }
-  const count = (block: Block) => { let rows = 0; for (let row = block.firstRow; row <= block.lastRow; row += 1) if (isFilledEntry(tab, row, block.columns)) rows += 1; return rows; };
-  const sized = blocks.map((block) => ({ block, rows: count(block) }));
-  return sized.filter(({ block, rows }) => {
-    if (block.fromTable) return true;
-    if (rows === 0 && block.needsHelp.length === 0) return false;
-    // A heading that is not followed by its own rows is a leftover: titles and examples come first.
-    const rival = sized.find((other) => other.block !== block && other.block.headerRow > block.headerRow && overlaps(other.block, block) && other.rows > rows);
-    if (!rival || rows > 2) return true;
-    let first = block.firstRow; while (first <= block.lastRow && filled(tab, first, block).length === 0) first += 1;
-    return isFilledEntry(tab, first, block.columns);
-  }).map(({ block }) => block);
-};
+const findBlocks = (tab: SheetTab): Block[] => findTables(tab, ENTRY_LISTS).map((block) => {
+  if (block.columns.name !== undefined || block.columns.notes === undefined) return block;
+  const { notes, ...columns } = block.columns;
+  return { ...block, columns: { ...columns, name: notes } };
+});
 
 /** A list without any headings, as some banks export it: dates, text and numbers side by side. */
 const findHeaderless = (tab: SheetTab): Block | null => {
-  const range = { firstRow: 0, lastRow: tab.rows.length - 1, firstColumn: 0, lastColumn: width(tab) - 1 };
-  const columns = Array.from({ length: width(tab) }, (_, column) => ({ column, ...profile(tab, column, 0, range.lastRow) }));
+  const columns = describeColumns(tab);
   const date = columns.find((column) => column.isDate && column.dates >= 3 && column.dates / column.seen > 0.9);
   const numbers = columns.filter((column) => column.isNumber && column.numbers >= 3 && column.numbers / column.seen > 0.9);
   const texts = columns.filter((column) => column.isText && column.seen >= 3).sort((a, b) => b.distinct - a.distinct);
@@ -201,7 +83,7 @@ const findHeaderless = (tab: SheetTab): Block | null => {
   const found: EntryColumns = { date: date.column, name: texts[0].column };
   if (texts[1]) found.category = texts[1].column;
   if (numbers.length === 1) found.amount = numbers[0].column;
-  return { ...range, tab, headerRow: -1, columns: found, needsHelp: numbers.length === 1 ? [] : ["amount"], headerless: true };
+  return { id: tableId(tab, 0), firstRow: 0, lastRow: tab.rows.length - 1, firstColumn: 0, lastColumn: columns.length - 1, tab, headerRow: -1, columns: found, needsHelp: numbers.length === 1 ? [] : ["amount"], headerless: true };
 };
 
 /** The nearest text above a heading row, such as "Income" over the second of two lists. */
@@ -217,24 +99,13 @@ const kindOf = (text: string): EntryKind | null => { const expense = EXPENSE_WOR
 
 interface ReadList { list: EntryList; entries: SheetEntry[]; skipped: Array<{ reason: string; example: string }>; isDashboard: boolean }
 
-const readBlock = (block: Block, id: string, workbook: SheetWorkbook, incomeNames: Set<string>, correction: ListCorrections[string] = {}): ReadList => {
-  const { tab } = block;
-  const columns: EntryColumns = { ...block.columns };
-  for (const [field, column] of Object.entries(correction.columns || {}) as Array<[EntryField, number]>) {
-    if (column < 0) { delete columns[field]; continue; }
-    for (const other of Object.keys(columns) as EntryField[]) if (columns[other] === column) delete columns[other];
-    columns[field] = column;
-    if (field === "amount") { delete columns.debit; delete columns.credit; }
-  }
+const readBlock = (block: Block, workbook: SheetWorkbook, incomeNames: Set<string>, correction: ListCorrections[string] = {}): ReadList => {
+  const { tab, id } = block;
+  const columns = applyAnswers(block.columns, correction, ENTRY_LISTS);
   const label = (field: EntryField) => columns[field] === undefined ? "" : heading(at(tab, block.headerRow, columns[field]!));
   const cells = (column?: number) => { const found: Array<SheetCell | undefined> = []; if (column !== undefined) for (let row = block.firstRow; row <= block.lastRow; row += 1) found.push(at(tab, row, column)); return found; };
 
-  const orders = cells(columns.date).filter((cell) => cell && !cell.date && typeof cell.value === "string").map((cell) => ({ text: cellText(cell), order: dateOrder(cellText(cell)) }));
-  const settled = orders.find(({ order }) => order === "day" || order === "month")?.order;
-  const unclear = settled ? undefined : orders.find(({ order }) => order === "either")?.text;
-  // Canada uses both orders, so there the sheet's locale settles nothing.
-  const localeDayFirst = !workbook.locale || /^(en|fr)_CA/i.test(workbook.locale) ? undefined : !/^(en_US|en_PH|fil|es_PA|es_PR)/i.test(workbook.locale);
-  const dayFirst = correction.dayFirst ?? (settled ? settled === "day" : localeDayFirst ?? false);
+  const { dayFirst, unclear } = findDayOrder(block, columns.date, workbook.locale, correction.dayFirst);
   const hints: DateHints = { dayFirst, year: yearIn(tab.title) ?? yearIn(workbook.title) };
   const commaDecimals = usesCommaDecimals([...cells(columns.amount), ...cells(columns.debit), ...cells(columns.credit)]);
 
@@ -299,17 +170,11 @@ const readBlock = (block: Block, id: string, workbook: SheetWorkbook, incomeName
     entries.push({ kind: rowKind, date: row.date, name: row.name || row.notes || row.category || "No name", amount: amount || 0, category: clean(row.category), notes: row.name ? row.notes : "", currency: row.currency, where: `${tab.title}, row ${row.row + 1}` });
   }
 
-  const needsHelp = block.needsHelp.filter((field) => columns[field] === undefined);
-  const headers = block.headerless
-    ? Array.from({ length: width(tab) }, (_, column) => ({ column, label: `Column ${column + 1}: ${cellText(tab.rows.find((row) => !isBlank(row[column]))?.[column])}` }))
-    : filled(tab, block.headerRow, block).map(({ column, cell }) => ({ column, label: cellText(cell) }));
-  const samples: string[][] = [];
-  const sampleRows = Array.from({ length: Math.max(0, block.lastRow - block.firstRow + 1) }, (_, index) => block.firstRow + index).filter((row) => filled(tab, row, block).length > 1);
-  if (unclear) sampleRows.sort((a, b) => Number(cellText(at(tab, b, columns.date!)) === unclear) - Number(cellText(at(tab, a, columns.date!)) === unclear));
-  for (const row of sampleRows.slice(0, 3)) samples.push(headers.map(({ column }) => cellText(at(tab, row, column))));
-  const unclearDate = unclear && localeDayFirst === undefined && correction.dayFirst === undefined ? unclear : undefined;
+  const needsHelp = stillOpen(block, columns);
+  const headers = columnChoices(block);
+  const samples = sampleRows(block, headers, unclear ? { column: columns.date!, text: unclear } : undefined);
   return {
-    list: { id, tabId: tab.id, tabTitle: tab.title, kind, layout: "list", headerRow: block.headerRow, columns, headers, samples, count: entries.length, ...(needsHelp.length ? { needsHelp } : {}), ...(unclearDate ? { unclearDate } : {}) },
+    list: { id, tabId: tab.id, tabTitle: tab.title, kind, layout: "list", headerRow: block.headerRow, columns, headers, samples, count: entries.length, ...(needsHelp.length ? { needsHelp } : {}), ...(unclear ? { unclearDate: unclear } : {}) },
     entries, skipped, isDashboard: DASHBOARD_WORDS.test(key(tab.title)),
   };
 };
@@ -437,12 +302,7 @@ export const readWorkbook = (workbook: SheetWorkbook, corrections: ListCorrectio
 
   // Income categories first: they tell which rows of a combined list are income.
   const incomeNames = new Set(tabs.flatMap((tab) => readCategoryLists(tab, blocks, new Set())).flatMap((list) => list.categories).filter((category) => category.kind === "income").map((category) => key(category.name)));
-  const ordinals = new Map<string, number>();
-  let read = blocks.map((block) => {
-    const place = `${block.tab.title}:${block.firstColumn}`; const ordinal = ordinals.get(place) || 0; ordinals.set(place, ordinal + 1);
-    const id = `${place}:${ordinal}`;
-    return { block, ...readBlock(block, id, workbook, incomeNames, corrections[id]) };
-  });
+  let read = blocks.map((block) => ({ block, ...readBlock(block, workbook, incomeNames, corrections[block.id]) }));
   // Lists that need an answer only matter when they hold something.
   read = read.filter(({ list, block }) => list.count > 0 || block.fromTable || corrections[list.id] || (list.needsHelp && !DASHBOARD_WORDS.test(key(list.tabTitle))));
   if (read.some(({ list }) => list.count > 0)) read = read.filter(({ list, block }) => list.count > 0 || block.fromTable || corrections[list.id] || !list.needsHelp?.includes("date"));

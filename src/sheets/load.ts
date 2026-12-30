@@ -1,5 +1,5 @@
 import type { SheetCell, SheetTab, SheetWorkbook } from "./types";
-import { clean, serialToDay } from "./values";
+import { clean, serialToDay } from "../tables/values";
 
 /** Three ways in, one result: a link-shared sheet, a sheet picked with Google, or a file. All of them only read. */
 

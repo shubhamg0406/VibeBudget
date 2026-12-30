@@ -1,6 +1,6 @@
 import type { ExpenseCategory, Income, IncomeCategory, Transaction } from "../types";
 import type { EntryKind, ImportSwitches, SheetConnection, SheetEntry, SheetReading, SheetState } from "./types";
-import { clean, key } from "./values";
+import { clean, key } from "../tables/values";
 
 /**
  * Compares a sheet with the budget. Sheet rows have no id, so a row is known by its content plus

@@ -3,7 +3,8 @@ import type { EntryKind, ImportSwitches, ListCorrections, SheetEntry, SheetReadi
 import { hasChanges, type SheetPlan } from "../../sheets/plan";
 import { CURRENCIES } from "../../utils/currencyUtils";
 import { ChangeList, day, money } from "./ChangeList";
-import { ListAnswers, questionsFor, SheetQuestion } from "./SheetQuestion";
+import { questionsFor } from "../../sheets/questions";
+import { ListAnswers, SheetQuestion } from "./SheetQuestion";
 import { card, Notice, primaryButton, secondaryButton, Switch } from "./ui";
 
 const number = (value: number) => value.toLocaleString("en");

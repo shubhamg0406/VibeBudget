@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { EntryField, EntryKind, EntryList, ListCorrections } from "../../sheets/types";
-import { readDate } from "../../sheets/values";
+import type { Question } from "../../sheets/questions";
+import { readDate } from "../../tables/values";
 import { CURRENCIES } from "../../utils/currencyUtils";
 import { day } from "./ChangeList";
 import { card, primaryButton, secondaryButton } from "./ui";
@@ -54,13 +55,6 @@ const Rows: React.FC<{ list: EntryList; only?: EntryField[] }> = ({ list, only }
       </div>
     </figure>
   );
-};
-
-export type Question = { list: EntryList; field: EntryField } | { list: EntryList; field: "day-order" } | { list?: EntryList; field: "currency" };
-export const questionsFor = (lists: EntryList[], corrections: ListCorrections, currencySure: boolean): Question[] => {
-  const open = lists.filter((list) => corrections[list.id]?.kind !== "ignore");
-  const unclear = open.flatMap((list): Question[] => [...(list.needsHelp || []).map((field) => ({ list, field })), ...(list.unclearDate ? [{ list, field: "day-order" as const }] : [])]);
-  return currencySure ? unclear : [...unclear, { list: open.find((list) => list.layout === "list" && list.count > 0), field: "currency" }];
 };
 
 /** One question at a time, and nothing else. */

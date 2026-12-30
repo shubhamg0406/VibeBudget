@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readWorkbook } from "../../src/sheets/detect";
 import type { SheetReading } from "../../src/sheets/types";
-import { dateOrder, readAmount, readDate } from "../../src/sheets/values";
+import { dateOrder, readAmount, readDate } from "../../src/tables/values";
 import { book, combinedWithType, day, debitAndCredit, ownersLayout, planByMonth, sideBySide, signedAmounts, spentByMonth, stackedMonths, tab, twoAmountColumns, twoCategoryLists, withoutHeadings } from "../utils/sheetFixtures";
 
 const rows = (reading: SheetReading, kind: "expense" | "income") => reading.entries.filter((entry) => entry.kind === kind).map((entry) => [entry.date, entry.name, entry.amount, entry.category]);

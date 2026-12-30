@@ -1,17 +1,10 @@
-/** One spreadsheet cell: the raw value, the text a person sees, and the day when it holds a date. */
-export interface SheetCell { value: string | number | boolean | null; text: string; date?: string }
+import type { Columns, SheetCell, SheetTab, SheetTable, SheetWorkbook } from "../tables/types";
 
-export interface SheetTable { name: string; firstRow: number; lastRow: number; firstColumn: number; lastColumn: number }
-
-/** `dropdowns` lists the choices of a column that has a dropdown, by column number. */
-export interface SheetTab { id: string; title: string; hidden: boolean; rows: SheetCell[][]; tables: SheetTable[]; dropdowns?: Record<number, string[]> }
-
-/** `locale` such as "en_CA" settles whether 3/4/2025 is March or April. */
-export interface SheetWorkbook { id: string; title: string; locale?: string; tabs: SheetTab[] }
+export type { SheetCell, SheetTab, SheetTable, SheetWorkbook };
 
 export type EntryKind = "expense" | "income";
 export type EntryField = "date" | "name" | "amount" | "debit" | "credit" | "category" | "type" | "notes" | "currency";
-export type EntryColumns = Partial<Record<EntryField, number>>;
+export type EntryColumns = Columns<EntryField>;
 
 /** A list of entries found in a tab. `kind` is "mixed" when each row says whether it is income. */
 export interface EntryList {
