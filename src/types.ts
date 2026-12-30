@@ -440,26 +440,3 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   gemini: "gemini-2.5-flash",
   deepseek: "deepseek-chat",
 };
-
-// ─── Setup checklist ─────────────────────────────────────────────────
-
-export type SetupChecklistItemId =
-  | "currency"
-  | "expense_categories"
-  | "income_categories"
-  | "google_sheets"
-  | "ai_provider"
-  | "bank_feed"
-  | "first_entry";
-export type SetupItemStatus = "unchecked" | "completed" | "skipped";
-export interface SetupProgress {
-  items: Record<SetupChecklistItemId, SetupItemStatus>;
-}
-
-export const ALL_SETUP_ITEMS: SetupChecklistItemId[] = [
-  "currency", "expense_categories", "income_categories", "google_sheets", "ai_provider", "bank_feed", "first_entry",
-];
-
-export const createDefaultSetupProgress = (): SetupProgress => ({
-  items: Object.fromEntries(ALL_SETUP_ITEMS.map((id) => [id, "unchecked"])) as SetupProgress["items"],
-});
