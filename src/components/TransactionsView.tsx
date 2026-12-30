@@ -30,7 +30,6 @@ import { EmptyState } from "./common/EmptyState";
 import { convertToBaseCurrency, getCurrencySymbol } from "../utils/currencyUtils";
 import { getCategoryDropdownNames } from "../utils/categoryOptions";
 import { BottomSheet } from "./common/BottomSheet";
-import { FAB } from "./common/FAB";
 import { BulkAddModal } from "./BulkAddModal";
 import { DuplicateDetectionPanel } from "./DuplicateDetectionPanel";
 import { useMoney } from "../hooks/useMoney";
@@ -808,11 +807,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           <Equation totals={shownTotals} money={money} />
         </section>
       )}
-
-      {/* Floating Action Button */}
-      <div className="pointer-events-none fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8">
-        <FAB onClick={() => setShowAddModal(true)} className="pointer-events-auto" />
-      </div>
 
       {/* Bulk Add from Files Modal */}
       {showBulkAdd && (

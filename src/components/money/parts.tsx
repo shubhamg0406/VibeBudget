@@ -16,8 +16,8 @@ export const Section: React.FC<{ title: string; note?: React.ReactNode; action?:
   </section>
 );
 
-/** One place for the colours of the equation. The shared look can set the variables. */
-export const COLORS = { made: "var(--app-made, #7b8aa0)", spent: "var(--app-spent, #046c4e)", invested: "var(--app-invested, #5fb394)", leftOver: "var(--app-left-over, #cbd5e1)" };
+/** The colours of the equation, set in index.css. */
+export const COLORS = { made: "var(--app-made)", spent: "var(--app-spent)", invested: "var(--app-invested)", leftOver: "var(--app-left-over)" };
 
 const NAMES: Record<Flow, string> = { made: "Made", spent: "Spent", invested: "Invested" };
 
@@ -29,12 +29,12 @@ export const Equation: React.FC<{ totals: Totals; range?: Range; money: (value: 
     <dl className={`grid gap-x-2 ${long ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-[repeat(4,auto)] justify-between sm:grid-cols-4 sm:justify-normal"}`}>
       {(["made", "spent", "invested"] as const).map((flow) => (
         <div key={flow} className={`relative flex min-h-[52px] min-w-0 flex-col justify-center rounded-lg ${range ? "hover:bg-[var(--app-ghost)]" : ""}`}>
-          <dt className="text-xs text-fintech-muted">{NAMES[flow]}</dt>
+          <dt className="text-[13px] text-fintech-muted">{NAMES[flow]}</dt>
           <dd className="text-[13px] font-bold tabular-nums sm:text-lg">{range ? <Link to={entriesLink({ flow, ...range })} className="underline decoration-[var(--app-border-strong)] underline-offset-4 after:absolute after:inset-0">{money(totals[flow])}</Link> : money(totals[flow])}</dd>
         </div>
       ))}
       <div className="flex min-h-[52px] min-w-0 flex-col justify-center">
-        <dt className="text-xs text-fintech-muted">{isRunning ? "Left over so far" : "Left over"}</dt>
+        <dt className="text-[13px] text-fintech-muted">{isRunning ? "Left over so far" : "Left over"}</dt>
         <dd className={`text-[13px] font-bold tabular-nums sm:text-lg ${totals.leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</dd>
       </div>
     </dl>
@@ -43,7 +43,7 @@ export const Equation: React.FC<{ totals: Totals; range?: Range; money: (value: 
 
 /** A share of a whole, with an optional mark for what is usual. */
 export const Bar: React.FC<{ percent: number; over?: boolean; mark?: number | null; tone?: "spent" | "invested" | "made" }> = ({ percent, over, mark, tone = "spent" }) => (
-  <div aria-hidden className="relative h-2 rounded-full bg-[var(--app-progress-bg)]">
+  <div aria-hidden className="relative h-2 rounded-full bg-[var(--app-track)]">
     <div data-bar className={`h-full rounded-full ${over ? "bg-fintech-danger" : ""}`} style={{ width: barWidth(percent, 2), ...(over ? {} : { background: COLORS[tone] }) }} />
     {mark !== undefined && mark !== null && mark > 0 && <span className="absolute -top-1 h-4 w-0.5 rounded bg-[var(--app-text)]" style={{ left: `calc(${Math.min(100, mark)}% - 1px)` }} />}
   </div>

@@ -40,7 +40,7 @@ export const Row: React.FC<{ icon: React.ReactNode; label: string; state?: React
 export const Switch: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
   <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
     className="flex w-12 shrink-0 items-center disabled:opacity-50">
-    <span className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors ${checked ? "justify-end bg-fintech-accent" : "justify-start bg-slate-400"}`}>
+    <span className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors ${checked ? "justify-end bg-fintech-accent" : "justify-start bg-[#8a958e]"}`}>
       <span className="h-5 w-5 rounded-full bg-white shadow" />
     </span>
   </button>
@@ -75,7 +75,7 @@ export const ConfirmDialog: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/40 p-5">
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--app-overlay)] p-5">
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`${card} max-h-full w-full max-w-md space-y-4 overflow-y-auto p-5 shadow-2xl`}>
         <h3 id={titleId} className="text-lg font-bold">{title}</h3>
         <div className="space-y-3 text-sm leading-relaxed text-[var(--app-text-soft)]">{children}</div>
