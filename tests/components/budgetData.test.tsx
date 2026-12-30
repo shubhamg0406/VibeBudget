@@ -87,6 +87,31 @@ describe("accounts and entries", () => {
     expect(budget.transactions).toHaveLength(1);
   });
 
+  it("changes, deletes and restores many entries at once, as the same rows", async () => {
+    const view = await open();
+    const food = budget.expenseCategories.find((item) => item.name === "Groceries")!;
+    for (const vendor of ["A", "B", "C"]) await run(() => budget.addTransaction({ date: "2026-12-01", vendor, amount: 10, category_id: food.id, category_name: food.name, notes: "" }));
+    await run(() => budget.addIncome({ date: "2026-12-01", source: "Work", amount: 100, category: "Job", notes: "" }));
+    const [a, b] = budget.transactions; const [work] = budget.income; const before = [await all("transactions"), await all("income")];
+    const refs = [{ type: "expense" as const, id: a.id }, { type: "expense" as const, id: b.id }, { type: "income" as const, id: work.id }];
+
+    local.failNext(/PATCH \/rest\/v1\/income/);
+    await expect(run(() => budget.deleteEntries(refs))).rejects.toThrow("simulated outage");
+    await waitFor(() => expect(budget.transactions.map((item) => item.vendor)).toEqual(["C"])); expect(budget.income).toHaveLength(1);
+    await run(() => budget.deleteEntries(refs));
+    expect(budget.income).toEqual([]); expect(await live("transactions")).toHaveLength(1);
+
+    await run(() => budget.restoreEntries({ expenses: [a, b], income: [work] }));
+    const untimed = (rows: any[]) => rows.map(({ updated_at, ...row }) => row);
+    expect([untimed(await all("transactions")), untimed(await all("income"))]).toEqual(before.map(untimed));
+    expect(budget.transactions).toHaveLength(3); expect(budget.income).toHaveLength(1);
+
+    const travel = budget.expenseCategories.find((item) => item.name !== "Groceries")!;
+    await run(() => budget.setEntriesCategory(refs.slice(0, 2), { id: travel.id, name: travel.name }));
+    await reopen(view);
+    expect(budget.transactions.filter((item) => item.category_id === travel.id && item.category_name === travel.name)).toHaveLength(2);
+  });
+
   it("reports a failed save and does not show the entry", async () => {
     await open();
     local.failNext(/POST \/rest\/v1\/transactions/);
