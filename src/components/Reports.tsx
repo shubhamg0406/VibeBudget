@@ -8,7 +8,7 @@ import {
   type CategoryChange, type CompareWith, type Flow, type Ledger, type Period, type Range, type Totals,
 } from "../utils/money";
 import { addMonthsToKey, listMonthsInclusive } from "../utils/recurring";
-import { Bar, COLORS, LegendItem, panel, plural, Section, SplitBar } from "./money/parts";
+import { Bar, COLORS, LegendItem, panel, plural, Section, spentTooMuch, SplitBar } from "./money/parts";
 
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const monthName = (month: string) => LONG[Number(month.slice(5, 7)) - 1];
@@ -35,7 +35,7 @@ const textButton = "inline-flex items-center gap-1 font-semibold text-fintech-ac
 const Trend: React.FC<{ rows: Array<Totals & { month: string }>; selected?: string; money: (value: number, digits?: number) => string; onPick: (month: string) => void }> = ({ rows, selected, money, onPick }) => {
   const out = (row: Totals) => Math.max(0, row.spent) + Math.max(0, row.invested);
   const top = Math.max(1, ...rows.map((row) => Math.max(row.made, out(row))));
-  const height = (value: number) => `${Math.max(1, (value / top) * 100)}%`;
+  const height = (value: number) => `${Math.max(2.5, (value / top) * 100)}%`;
   const isShort = (row: Totals) => row.made > 0 && out(row) - row.made >= 0.005;
   const [hovered, setHovered] = useState<string | null>(null);
   const shown = rows.find((row) => row.month === (hovered || selected)) || rows[rows.length - 1];
@@ -102,7 +102,7 @@ const CompareList: React.FC<CompareProps> = ({ ledger, items, range, until, mont
           return (
             <li key={item.key}>
               <button onClick={() => setOpen(isOpen ? null : item.key)} aria-expanded={isOpen} className="block w-full px-4 py-3 text-left hover:bg-[var(--app-panel-muted)]">
-                <span className="mb-2 flex items-baseline justify-between gap-3"><span className="min-w-0 truncate">{item.name}</span><span className="flex shrink-0 items-baseline gap-2 tabular-nums"><span className="text-sm">{change(item, item.flow)}</span><span className="font-bold">{money(item.amount)}</span>{isOpen ? <ChevronUp size={16} className="self-center text-fintech-muted" /> : <ChevronDown size={16} className="self-center text-fintech-muted" />}</span></span>
+                <span className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3"><span className="max-w-full truncate">{item.name}</span><span className="ml-auto flex shrink-0 items-baseline gap-2 tabular-nums"><span className="text-sm">{change(item, item.flow)}</span><span className="font-bold">{money(item.amount)}</span>{isOpen ? <ChevronUp size={16} className="self-center text-fintech-muted" /> : <ChevronDown size={16} className="self-center text-fintech-muted" />}</span></span>
                 <Bar tone={item.flow} percent={(item.amount / top) * 100} mark={item.usual === null ? null : (item.usual / top) * 100} />
               </button>
               {isOpen && (
@@ -133,7 +133,7 @@ const MonthTable: React.FC<{ rows: Array<Totals & { month: string }>; total: Tot
   const amount = (value: number) => { const plain = (digits: number) => money(value, digits).replace(/^(-?)[^\d-]+/, "$1"); return <><span className="sm:hidden">{plain(0)}</span><span data-cents className="hidden sm:inline">{plain(2)}</span></>; };
   const cells = (row: Totals, dates: Range) => <>
     {(["made", "spent", "invested"] as const).map((flow) => <td key={flow} className={cell}><Link to={entriesLink({ flow, ...dates })} className="flex min-h-11 items-center justify-end hover:text-fintech-accent hover:underline">{amount(row[flow])}</Link></td>)}
-    <td className={`${cell} font-semibold ${row.leftOver < 0 && dates.end < today ? "text-fintech-danger" : ""}`}>{amount(row.leftOver)}</td>
+    <td className={`${cell} font-semibold ${spentTooMuch(row) && dates.end < today ? "text-fintech-danger" : ""}`}>{amount(row.leftOver)}</td>
   </>;
   return (
     <div className="px-2 pb-1 sm:px-0">
@@ -219,7 +219,7 @@ export const Reports: React.FC = () => {
 
       <section>
         <h2><LegendItem color={COLORS.leftOver}>{isRunning ? "Left over so far" : "Left over"}</LegendItem></h2>
-        <p className={`text-4xl font-bold leading-tight tracking-tight sm:text-5xl sm:leading-tight ${totals.leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</p>
+        <p className={`text-4xl font-bold leading-tight tracking-tight sm:text-5xl sm:leading-tight ${spentTooMuch(totals) && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</p>
         <div className="mt-4"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={rate} /></div>
         {(rate !== null && rate >= 0 || totals.spent > 0) && <p className="mt-1 text-sm text-fintech-muted">
           {rate !== null && rate >= 0 && "The savings rate is the share of what you made that you did not spend. "}

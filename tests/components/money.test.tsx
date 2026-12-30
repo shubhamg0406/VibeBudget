@@ -5,6 +5,7 @@ import { CategoryManager } from "../../src/components/CategoryManager";
 import { Home } from "../../src/components/Home";
 import { Reports } from "../../src/components/Reports";
 import { TransactionsView } from "../../src/components/TransactionsView";
+import { partBudgets } from "../utils/partBudgets";
 import { renderWithProviders } from "../utils/renderWithProviders";
 
 // Invented entries.
@@ -53,7 +54,7 @@ describe("Home", () => {
     const short = show(<Home />, "/", { ...seed, income: [...months.map((month) => pay(`${month}-02`)), pay("2026-06-02", 1055)] });
     expect(widths()).toEqual({ spent: 76, invested: 24 });
     expect(document.querySelector<HTMLElement>("[data-made-line]")!.style.left).toBe("50%");
-    expect(screen.getByText(/The line in the bar marks it: \$1,055 more went out/)).toBeInTheDocument();
+    expect(document.body).toHaveTextContent("You made $1,055 so far, the line in the bar. You spent $555 more than that, and invested $500.");
     short.unmount();
     show(<Home />, "/", { ...seed, income: months.map((month) => pay(`${month}-02`)) });
     expect(widths()).toEqual({ spent: 76, invested: 24 }); expect(screen.getByText("No income was entered for this time yet.")).toBeInTheDocument();
@@ -101,6 +102,52 @@ describe("Home", () => {
     show(<Home />, "/", empty);
     fireEvent.click(screen.getByRole("button", { name: "Add your first entry" }));
     expect(address().pathname).toBe("/transactions");
+  });
+});
+
+describe("Home with budgets for only some categories", () => {
+  const load = (options = {}) => { vi.setSystemTime(new Date("2026-12-18T10:00:00")); return partBudgets(options) as any; };
+
+  it("leads with what was spent, and gives no false alarm", () => {
+    show(<Home />, "/", load()); const top = section("Spent so far");
+    expect(top.getAllByText("$4,860")[0]).not.toHaveClass("text-fintech-danger"); expect(top.getByText(/more than usual by this day\. A usual month is \$/)).toBeInTheDocument();
+    expect(top.getByText("$110 over the $1,000 budget in the 4 categories with a budget. $3,750 spent in categories without a budget.")).toBeInTheDocument();
+    expect(document.body).toHaveTextContent("You made $39,000 so far, the line in the bar. You invested $5,860 more than was left this month.");
+    expect(document.body).toHaveTextContent("$110 over budget in the 4 categories with a budget."); expect(document.body).not.toHaveTextContent("$3,860");
+    expect(top.getByText("-$5,860")).not.toHaveClass("text-fintech-danger");
+    for (const part of document.querySelectorAll<HTMLElement>("[data-part]")) expect(part.style.minWidth).toBe("6px");
+  });
+
+  it("leads with the budget when it is for most of the spending, and says which categories", () => {
+    show(<Home />, "/", load({ rent: 200 })); const top = section("Over your budget");
+    expect(top.getByText("$110")).toBeInTheDocument(); expect(top.getByText("You spent $1,110 of a $1,000 budget in the 4 categories with a budget.")).toBeInTheDocument();
+    expect(top.getByText("$950 spent in categories without a budget.")).toBeInTheDocument();
+  });
+
+  it("saves suggested budgets only when asked, without the ones that were unticked", async () => {
+    const save = vi.fn(async () => {}); renderWithProviders(<Home />, { seed: load(), firebase: { updateExpenseCategoryTarget: save } }); const open = () => fireEvent.click(screen.getByRole("button", { name: "Set budgets from what you usually spend" }));
+    open(); expect(screen.getByLabelText("Budget for Rent")).toHaveValue("3000"); expect(screen.queryByLabelText("Budget for Groceries")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(screen.queryByLabelText("Budget for Rent")).toBeNull();
+    open(); fireEvent.click(screen.getByRole("checkbox", { name: /Shopping/ })); fireEvent.change(screen.getByLabelText("Budget for Rent"), { target: { value: "0" } });
+    expect(screen.getByRole("button", { name: "Save 1 budget" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Budget for Rent"), { target: { value: "3100" } }); expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save 1 budget" }));
+    expect(await screen.findByText("1 budget saved.")).toBeInTheDocument(); expect(save.mock.calls).toEqual([["Rent", 3100]]);
+  });
+
+  it("keeps the suggestions that could not be saved", async () => {
+    const save = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+    renderWithProviders(<Home />, { seed: load(), firebase: { updateExpenseCategoryTarget: save } });
+    fireEvent.click(screen.getByRole("button", { name: "Set budgets from what you usually spend" })); fireEvent.click(screen.getByRole("button", { name: "Save 2 budgets" }));
+    expect(await screen.findByText("1 budget saved, but the rest was not. Please try again.")).toBeInTheDocument(); expect(screen.queryByLabelText("Budget for Rent")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save 1 budget" }));
+    expect(await screen.findByText("2 budgets saved.")).toBeInTheDocument(); expect(save.mock.calls).toEqual([["Rent", 3000], ["Shopping", 380], ["Shopping", 380]]);
+  });
+
+  it("keeps red in Reports for spending more than was made", () => {
+    const first = show(<Reports />, "/reports?month=2026-12", (vi.setSystemTime(new Date("2027-01-05T10:00:00")), partBudgets() as any));
+    expect(screen.getAllByText("-$5,860.00")[0]).not.toHaveClass("text-fintech-danger"); first.unmount();
+    show(<Reports />, "/reports?month=2026-12", { ...partBudgets(), income: [] } as any); expect(screen.getAllByText("-$44,860.00")[0]).toHaveClass("text-fintech-danger");
   });
 });
 

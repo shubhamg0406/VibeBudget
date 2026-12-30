@@ -3,8 +3,9 @@ import type { Income, Preferences, RecurringRule, Transaction } from "../../src/
 import { suggestKind, renameKind, kindOf } from "../../src/utils/categoryKinds";
 import {
   addTotals, baselinesFor, byMonth, compareCategories, createLedger, dueThisMonth, entriesLink, findPatterns, forecastMonth, formatMoney, lastMonths, matchesFilter, monthRange,
-  needsAttention, readFilter, sameDaysOf, savingsRate, stillToSpend, totalsIn, yearByMonth,
+  needsAttention, readFilter, sameDaysOf, savingsRate, stillToSpend, suggestBudgets, totalsIn, usualSpending, yearByMonth,
 } from "../../src/utils/money";
+import { partBudgets } from "../utils/partBudgets";
 
 const CATEGORIES = [["Rent", 1500], ["Groceries", 600], ["Eating out", 200], ["Travel", 0], ["Index fund", 500]] as const;
 type Row = [date: string, name: string, amount: number, category?: string, currency?: string];
@@ -131,7 +132,7 @@ describe("the forecast", () => {
   it("uses the app's own recurring entries, in their currency, once", () => {
     const hosting = rule({ vendor: "Hosting", amount: 10, original_currency: "USD", category_name: "Travel", day_of_month: 20, last_generated_month: "2026-11" });
     const ledger = book([...history, ...PAST.map((key): Row => [`${key}-20`, "Hosting", 10, "Travel", "USD"])], [], { rules: [hosting] });
-    expect(dueThisMonth(ledger, "2026-12-05").filter((item) => item.name === "Hosting")).toEqual([{ id: "spent|hosting", guess: false, name: "Hosting", flow: "spent", category: "Travel", amount: 13.7, date: "2026-12-20" }]);
+    expect(dueThisMonth(ledger, "2026-12-05").filter((item) => item.name === "Hosting")).toMatchObject([{ id: "spent|hosting", guess: false, name: "Hosting", flow: "spent", category: "Travel", amount: 13.7, date: "2026-12-20" }]);
     expect(dueThisMonth(book(history, [], { rules: [{ ...hosting, last_generated_month: "2026-12" }] }), "2026-12-05").some((item) => item.name === "Hosting")).toBe(false);
   });
 });
@@ -143,7 +144,7 @@ describe("guessing what is regular", () => {
   const due = (ledger: ReturnType<typeof book>, today: string) => dueThisMonth(ledger, today).filter((item) => item.name === "City Power");
 
   it("accepts days and amounts that move a little, and marks the result as a guess", () => {
-    expect(due(power(["2026-09-12", "2026-10-15", "2026-11-14"], [98, 110, 104]), "2026-12-05")).toEqual([{ id: "spent|city power", name: "City Power", flow: "spent", category: "Travel", amount: 104, date: "2026-12-14", guess: true }]);
+    expect(due(power(["2026-09-12", "2026-10-15", "2026-11-14"], [98, 110, 104]), "2026-12-05")).toMatchObject([{ id: "spent|city power", name: "City Power", flow: "spent", category: "Travel", amount: 104, date: "2026-12-14", guess: true }]);
   });
   it("does not guess from irregular days, very different amounts, or a month without one", () => {
     expect(due(power(["2026-09-02", "2026-10-15", "2026-11-26"], [100, 100, 100]), "2026-12-05")).toEqual([]);
@@ -162,8 +163,8 @@ describe("guessing what is regular", () => {
     expect(due(power(["2026-09-14", "2026-10-14", "2026-11-14"], [100, 120, 120]), "2026-12-05")[0].amount).toBe(120);
   });
   it("forgets a guess that the person says is not regular", () => {
-    const days = ["2026-09-14", "2026-10-14", "2026-11-14"]; const amounts = [100, 100, 100];
-    const before = stillToSpend(power(days, amounts), "2026-12-05")!; const after = stillToSpend(power(days, amounts, { notRegular: ["spent|city power"] }), "2026-12-05")!;
+    const days = ["2026-09-14", "2026-10-14", "2026-11-14"]; const rows = [...history, ...days.map((date): Row => [date, "City Power", 100, "Eating out"])];
+    const before = stillToSpend(book(rows), "2026-12-05")!; const after = stillToSpend(book(rows, [], { preferences: { notRegular: ["spent|city power"] } }), "2026-12-05")!;
     expect(after.billsDue).toBe(before.billsDue - 100); expect(after.left).toBe(before.left + 100);
   });
 });
@@ -171,12 +172,38 @@ describe("guessing what is regular", () => {
 describe("what can still be spent", () => {
   it("sets bills that are still due aside, and leaves investments out of the budget", () => {
     const ledger = book([...PAST.flatMap(month), ["2026-12-04", "Market", 100]]);
-    expect(stillToSpend(ledger, "2026-12-05")).toEqual({ budget: 2300, spent: 100, billsDue: 1500, left: 700, perDay: 25.93, daysLeft: 27 });
+    expect(stillToSpend(ledger, "2026-12-05")).toEqual({ budget: 2300, spent: 100, billsDue: 1500, left: 700, perDay: 25.93, daysLeft: 27, categories: 3, isPartial: false, elsewhere: 0 });
   });
   it("counts today as a day left, and goes below zero when over", () => {
     const ledger = book([["2026-12-01", "Landlord", 1500, "Rent"], ["2026-12-10", "Market", 950]]);
     expect(stillToSpend(ledger, "2026-12-31")).toMatchObject({ left: -150, perDay: 0, daysLeft: 1 });
     expect(stillToSpend(book([["2026-12-01", "Landlord", 1500, "Rent"]], [], { targets: false }), "2026-12-31")).toBeNull();
+  });
+});
+
+describe("budgets for only some categories", () => {
+  const today = "2026-12-18"; const ledger = (options = {}) => createLedger(partBudgets(options));
+  it("compares a budget only with spending in categories that have one", () => {
+    expect(totalsIn(ledger(), monthRange("2026-12"))).toEqual({ made: 39000, spent: 4860, invested: 40000, leftOver: -5860 });
+    expect(stillToSpend(ledger(), today)).toMatchObject({ budget: 1000, spent: 1110, left: -110, categories: 4, isPartial: true, elsewhere: 3750 });
+    const { expected, expectedInBudget } = forecastMonth(ledger(), today); expect(expectedInBudget).toBe(1110); expect(expected.spent).toBeGreaterThan(4860);
+    // With a budget for everything there is one number.
+    const all = forecastMonth(book([...PAST.flatMap(month), ["2026-12-04", "Market", 100]]), "2026-12-05"); expect(all.expectedInBudget).toBe(all.expected.spent);
+    // A bill still to come in a category without a budget takes nothing off it.
+    const early = createLedger({ ...partBudgets(), transactions: partBudgets().transactions.filter((item) => item.date < "2026-12" || item.vendor === "Big Grocer") });
+    expect(dueThisMonth(early, "2026-12-04").some((item) => item.name === "Example Rentals")).toBe(true); expect(stillToSpend(early, "2026-12-04")!.billsDue).toBeLessThan(1000);
+  });
+  it("knows when budgets are for less than half of the usual spending", () => {
+    expect(usualSpending(ledger(), today)).toMatchObject({ isMostlyWithoutBudget: true }); expect(usualSpending(ledger({ rent: 200 }), today)).toMatchObject({ isMostlyWithoutBudget: false });
+    expect(usualSpending(book(month("2026-11")), "2026-12-05")).toBeNull();
+  });
+  it("suggests budgets only where there is none, a fixed bill as it is", () => {
+    expect(suggestBudgets(ledger(), today)).toEqual([{ key: "rent", name: "Rent", usual: 3000, amount: 3000 }, { key: "shopping", name: "Shopping", usual: 375, amount: 380 }]);
+    expect(suggestBudgets(book(month("2026-11")), "2026-12-05")).toEqual([]);
+  });
+  it("puts categories over their budget first, also when the same shops come back every month", () => {
+    expect(findPatterns(ledger(), "2026-12").map((item) => item.name)).toEqual(expect.arrayContaining(["Big Grocer", "Corner Market", "Noodle House", "The Local"]));
+    expect(needsAttention(ledger(), today).map((item) => item.title)).toEqual(["Groceries is $165 over its budget", "Eating out is $90 over its budget", expect.stringMatching(/^Shopping is \$\d+ more than usual by now$/)]);
   });
 });
 
@@ -207,16 +234,20 @@ describe("comparisons", () => {
 
 describe("what needs attention", () => {
   const past = [...PAST.flatMap(month), ...PAST.map((key): Row => [`${key}-08`, "Cafe", 60, "Eating out"])];
-  it("never lists bills that were paid as planned, even above their budget", () => {
+  it("lists every category over its budget first, and says when that is only its regular bill", () => {
     const dear = PAST.concat("2026-12").map((key): Row => [`${key}-01`, "Landlord", 1900, "Rent"]);
-    expect(needsAttention(book([...dear, ["2026-12-04", "Market", 150]]), "2026-12-05")).toEqual([]);
+    expect(needsAttention(book([...dear, ["2026-12-04", "Market", 150]]), "2026-12-05")).toMatchObject([{ title: "Rent is $400 over its budget", cause: "Its regular bill, so the budget may be too low" }]);
+    // Within its budget, a bill that was paid as planned is nothing to look at.
+    expect(needsAttention(book([...PAST.concat("2026-12").map((key): Row => [`${key}-01`, "Landlord", 1500, "Rent"]), ["2026-12-04", "Market", 150]]), "2026-12-05")).toEqual([]);
   });
   it("ranks by dollars, says why, links to the entries and stops at three", () => {
     const ledger = book([...past, ["2026-12-01", "Landlord", 1650, "Rent"], ["2026-12-03", "Grill", 260, "Eating out"], ["2026-12-04", "Cafe", 60, "Eating out"], ["2026-12-05", "Airline", 900, "Travel"], ["2026-12-06", "Market", 80], ["2026-12-07", "Market", 80]], pay(PAST, "02"));
     const items = needsAttention(ledger, "2026-12-08");
-    expect(items.map((item) => item.title)).toEqual(["Employer has not come in yet", "Travel is $900 more than usual by now", "Landlord is $150 higher than usual"]);
-    expect(items[1].cause).toBe("Mostly $900 at Airline on 5 Dec"); expect(items[2].cause).toBe("$1,650 on 1 Dec, usually $1,500");
-    for (const item of items.slice(1)) expect(ledger.entries.filter((entry) => matchesFilter(entry, item.filter)).length).toBe(1);
+    expect(items.map((item) => item.title)).toEqual(["Rent is $150 over its budget", "Eating out is $120 over its budget", "Employer has not come in yet"]);
+    expect(items[0].cause).toBe("Landlord: $1,650, usually $1,500"); expect(items[1].cause).toBe("Mostly $260 at Grill on 3 Dec");
+    expect(items.slice(0, 2).map((item) => ledger.entries.filter((entry) => matchesFilter(entry, item.filter)).length)).toEqual([1, 2]);
+    const without = book(ledger.entries.filter((entry) => entry.flow === "spent").map((entry): Row => [entry.date, entry.name, entry.amount, entry.category]), pay([...PAST, "2026-12"], "02"), { targets: false });
+    expect(needsAttention(without, "2026-12-08").map((item) => [item.title, item.cause])).toEqual([["Travel is $900 more than usual by now", "Mostly $900 at Airline on 5 Dec"], ["Eating out is $260 more than usual by now", "Mostly $260 at Grill on 3 Dec"], ["Landlord is $150 higher than usual", "$1,650 on 1 Dec, usually $1,500"]]);
   });
   it("says how far a category is over its budget", () => {
     const [item] = needsAttention(book([...past, ["2026-12-03", "Grill", 150, "Eating out"], ["2026-12-04", "Bistro", 110, "Eating out"]]), "2026-12-05");

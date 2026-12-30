@@ -362,7 +362,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
       </p>
       <Card title="Home: this month">
         <List items={[
-          "Left to spend: your budgets, minus what you spent, minus regular bills still to come.",
+          "Left to spend: your budgets, minus what you spent in the categories that have one, minus their regular bills still to come.",
           "Needs a look: at most three things, each with its cause. Bills paid as planned never appear.",
           "Coming up: regular bills and income, and the expected month end once you have two full months of entries.",
         ]} />

@@ -31,9 +31,13 @@ Every expense category counts as **Spending** or **Invested** (investments and s
 
 The budgets of your spending categories, minus what you spent, minus regular bills still to come this month. The amount per day divides it by the days left, today included. Tap Made, Spent or Invested to see the entries.
 
+- A budget is only compared with spending in the categories that have one. What you spent in other categories is on its own line.
+- When your budgets are for less than half of your usual spending, or you have none, the page starts with what you spent, next to a usual month. **Set budgets from what you usually spend** suggests an amount for each category without a budget. Change or untick them; nothing is saved until you press Save.
+- Red means a budget was passed, or a finished month in which you spent more than you made. Investing more than was left is not red.
+
 ### Needs a look
 
-At most three things, largest first: a category over its budget, or spending well above your usual by this day of the month. Each line says what caused it and opens the entries. The amounts are those of the whole category, the same as in Reports. Bills paid as planned never appear, nor anything under 5% or about $20.
+At most three things: first the categories over their budget, then others by amount, such as spending well above your usual by this day of the month. Each line says what caused it and opens the entries. The amounts are those of the whole category, the same as in Reports. A bill paid as planned appears only when it puts its category over the budget. Anything under 5% or about $20 is left out.
 
 ### Coming up
 

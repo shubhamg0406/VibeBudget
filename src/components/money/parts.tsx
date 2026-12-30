@@ -53,6 +53,8 @@ export const LegendItem: React.FC<{ color: string; children: React.ReactNode }> 
 export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: number) => string; isRunning?: boolean; savings?: number | null }> = ({ totals, range, money, isRunning, savings }) => {
   const { made, leftOver } = totals; const spent = Math.max(0, totals.spent); const invested = Math.max(0, totals.invested);
   const whole = Math.max(made, spent + invested, 0.01); const tooMuch = spent + invested - Math.max(0, made) >= 0.005;
+  // Investing more than was left is a choice. Only spending more than was made is a problem.
+  const isShort = spentTooMuch(totals); const now = isRunning && range.start.slice(0, 7) === range.end.slice(0, 7) ? " this month" : "";
   const part = (value: number) => `${(value / whole) * 100}%`;
   const soFar = isRunning ? " so far" : "";
   const link = (flow: Flow) => <Link to={entriesLink({ flow, ...range })} className={quiet}>{money(totals[flow])}</Link>;
@@ -60,9 +62,9 @@ export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: n
     <div>
       <div aria-hidden className="relative">
         <div className="flex h-3 gap-0.5 overflow-hidden rounded-md bg-[var(--app-track)]">
-          {spent > 0 && <span data-part="spent" style={{ width: part(spent), background: COLORS.spent }} />}
-          {invested > 0 && <span data-part="invested" style={{ width: part(invested), background: COLORS.invested }} />}
-          {leftOver > 0 && <span data-part="left-over" className="flex-1" style={{ background: COLORS.leftOver }} />}
+          {spent > 0 && <span data-part="spent" style={{ width: part(spent), minWidth: 6, background: COLORS.spent }} />}
+          {invested > 0 && <span data-part="invested" style={{ width: part(invested), minWidth: 6, background: COLORS.invested }} />}
+          {leftOver > 0 && <span data-part="left-over" className="flex-1" style={{ minWidth: 6, background: COLORS.leftOver }} />}
         </div>
         {tooMuch && made > 0 && <span data-made-line className="absolute -top-1.5 h-6 w-[3px] -translate-x-1/2 rounded-full bg-[var(--app-text)] ring-2 ring-[var(--app-shell)]" style={{ left: part(made) }} />}
       </div>
@@ -70,15 +72,18 @@ export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: n
         {(["spent", "invested"] as const).map((flow) => <div key={flow} className="min-w-0"><dt><LegendItem color={COLORS[flow]}>{NAMES[flow]}</LegendItem></dt><dd className="flex min-h-11 items-start font-bold sm:text-lg">{link(flow)}</dd></div>)}
         {/* A page that already shows Left over in large passes the savings rate instead. */}
         {savings === undefined
-          ? <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar}</LegendItem></dt><dd className={`font-bold sm:text-lg ${leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
+          ? <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar}</LegendItem></dt><dd className={`font-bold sm:text-lg ${isShort && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
           : savings !== null && savings >= 0 && <div className="min-w-0"><dt className="whitespace-nowrap text-sm text-fintech-muted">Savings rate</dt><dd className="font-bold sm:text-lg">{Math.round(savings)}%</dd></div>}
       </dl>
       <p className="text-sm text-fintech-muted">
-        {made > 0 ? <>You made <Link to={entriesLink({ flow: "made", ...range })} className={`font-semibold text-[var(--app-text)] ${quiet}`}>{money(made)}</Link>{soFar}.{tooMuch && <> The line in the bar marks it: {money(spent + invested - made)} more went out.</>}</> : `No income was entered for this time${isRunning ? " yet" : ""}.`}
+        {made > 0 ? <>You made <Link to={entriesLink({ flow: "made", ...range })} className={`font-semibold text-[var(--app-text)] ${quiet}`}>{money(made)}</Link>{soFar}{tooMuch && ", the line in the bar"}.{isShort ? <> You spent {money(spent - made)} more than that{invested > 0 && <>, and invested {money(invested)}</>}.</> : tooMuch && <> You invested {money(spent + invested - made)} more than was left{now}.</>}</> : `No income was entered for this time${isRunning ? " yet" : ""}.`}
       </p>
     </div>
   );
 };
+
+/** Spending alone was more than what was made. */
+export const spentTooMuch = ({ made, spent }: Totals) => spent - Math.max(0, made) >= 0.005;
 
 /** A share of a whole, with an optional mark for what is usual. */
 export const Bar: React.FC<{ percent: number; over?: boolean; mark?: number | null; tone?: "spent" | "invested" | "made" }> = ({ percent, over, mark, tone = "spent" }) => (

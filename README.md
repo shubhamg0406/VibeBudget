@@ -67,7 +67,7 @@ Optional:
 
 Always about the current month, and one equation: **Made - Spent - Invested = Left over**.
 
-- **Left to spend**: The budgets of your spending categories, minus what you spent, minus regular bills still to come. With an amount per day.
+- **Left to spend**: Your budgets, minus what you spent in the categories that have one, minus their regular bills still to come. With an amount per day. With few or no budgets, Home starts with what you spent, and can suggest budgets.
 - **Needs a look**: At most three things, largest first, each with its cause. Bills paid as planned never appear, nor anything under 5% or about $20.
 - **Coming up**: Regular bills and income for the rest of the month, and the expected result at month end. The estimate needs two full months of entries.
 - **Categories**: the five closest to their budget, with the rest folded.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { partBudgets } from "../utils/partBudgets";
 import { buildBudgetSummary, buildSystemPrompt } from "../../src/server/aiChat";
 
 const now = new Date("2026-04-15T10:00:00.000Z");
@@ -28,5 +29,12 @@ describe("what the assistant is told", () => {
 
   it("works with an empty app", () => {
     expect(buildSystemPrompt(buildBudgetSummary({ transactions: [], income: [], categories: [] }, now), now)).toContain("No transactions found.");
+  });
+
+  it("compares a budget only with the categories that have one", () => {
+    const { expenseCategories, ...data } = partBudgets(); const now = new Date("2026-12-18T10:00:00Z");
+    const prompt = buildSystemPrompt(buildBudgetSummary({ ...data, categories: expenseCategories } as any, now), now);
+    expect(prompt).toContain("Budget this month: $1,110.00 spent of $1,000.00, $110.00 over. This counts only the 4 categories with a budget. Another $3,750.00 was spent in categories without a budget.");
+    expect(prompt).toContain("judge the month by usual spending first");
   });
 });
