@@ -14,7 +14,7 @@ const open = async (page: Page, count: number, path = "/transactions") => {
     };
   }, { count, categories, shops });
   await page.goto(path);
-  await expect.poll(() => page.evaluate(() => (document.querySelector("main > div") as HTMLElement | null)?.style.opacity)).toBe("1");
+  await expect.poll(() => page.evaluate(() => (document.querySelector("main header + div") as HTMLElement | null)?.style.opacity)).toBe("1");
 };
 const rows = (page: Page) => page.locator("[data-index]");
 const scroll = (page: Page) => page.evaluate(() => document.querySelector("main")!.scrollTop);

@@ -220,7 +220,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
 
         <div className="border-t border-[var(--app-border)]">
           <button type="button" aria-expanded={isMoreOpen} aria-controls={`${id}-more`} onClick={() => setIsMoreOpen(!isMoreOpen)} className="flex min-h-12 w-full items-center justify-between text-[15px] font-semibold">
-            More<span className="text-sm font-normal text-fintech-muted">{isMoreOpen ? "Show less" : ["Notes", "currency", isExpense && "refund", canRepeat && "repeat monthly"].filter(Boolean).join(", ")}</span>
+            More<span className="text-sm font-normal text-fintech-muted">{isMoreOpen ? "Show less" : ["Notes", "currency", isExpense && "refund", canRepeat && "repeat"].filter(Boolean).join(", ")}</span>
           </button>
           <div id={`${id}-more`} hidden={!isMoreOpen} className="space-y-4 pt-1">
             <div><label htmlFor={`${id}-notes`} className={label}>Notes</label><textarea id={`${id}-notes`} rows={2} value={draft.notes} onChange={(event) => change({ notes: event.target.value })} className={`${field} py-3`} /></div>

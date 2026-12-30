@@ -53,7 +53,7 @@ const Trend: React.FC<{ rows: Array<Totals & { month: string }>; selected?: stri
           </button>
         ))}
       </div>
-      <div aria-hidden className="mt-1 flex gap-1 text-center text-[11px] text-fintech-muted">{rows.map((row) => <span key={row.month} className={`min-w-0 flex-1 ${row.month === selected ? "font-bold text-[var(--app-text)]" : ""}`}>{monthName(row.month).slice(0, rows.length > 8 ? 1 : 3)}</span>)}</div>
+      <div aria-hidden className="mt-1 flex gap-1 text-center text-xs text-fintech-muted">{rows.map((row) => <span key={row.month} className={`min-w-0 flex-1 ${row.month === selected ? "font-bold text-[var(--app-text)]" : ""}`}>{monthName(row.month).slice(0, rows.length > 8 ? 1 : 3)}</span>)}</div>
       <div className="mt-2 flex gap-4 text-[13px] text-fintech-muted">{(["made", "spent", "invested"] as const).map((flow) => <span key={flow} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: COLORS[flow] }} />{flow === "made" ? "Made" : flow === "spent" ? "Spent" : "Invested"}</span>)}</div>
     </div>
   );
@@ -74,7 +74,7 @@ const History: React.FC<{ ledger: Ledger; category: CategoryChange; until: strin
         {rows.map((row) => <Link key={row.month} to={entriesLink({ flow: category.flow, category: category.name, ...monthRange(row.month) })} title={`${longMonth(row.month)}: ${money(row.amount)}`} aria-label={`${longMonth(row.month)}: ${money(row.amount)}`} className="flex h-full min-w-0 flex-1 items-end justify-center hover:bg-[var(--app-ghost)]"><span className="w-3/5 max-w-5 rounded-t" style={{ background: COLORS[category.flow], height: `${row.amount > 0 ? Math.max(3, (row.amount / top) * 100) : 0}%` }} /></Link>)}
         {category.target > 0 && <span aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--app-text)]" style={{ bottom: `${(category.target / top) * 100}%` }} />}
       </div>
-      <div aria-hidden className="mt-1 flex gap-1 text-center text-[11px] text-fintech-muted">{rows.map((row) => <span key={row.month} className="min-w-0 flex-1">{monthName(row.month).slice(0, 1)}</span>)}</div>
+      <div aria-hidden className="mt-1 flex gap-1 text-center text-xs text-fintech-muted">{rows.map((row) => <span key={row.month} className="min-w-0 flex-1">{monthName(row.month).slice(0, 1)}</span>)}</div>
     </div>
   );
 };
@@ -134,7 +134,7 @@ const YearTable: React.FC<{ ledger: Ledger; year: number; today: string; money: 
   </>;
   return (
     <div className="-mx-2 mt-1 overflow-x-auto">
-      <table className="w-full text-[11px] sm:text-sm">
+      <table className="w-full text-xs sm:text-sm">
         <thead><tr className="text-xs text-fintech-muted"><th scope="col" className="px-1 text-left font-medium sm:px-3"><span className="sr-only">Month</span></th>{["Made", "Spent", "Invested", "Left over"].map((name) => <th key={name} scope="col" className={`${cell} h-9 whitespace-nowrap font-medium`}>{name}</th>)}</tr></thead>
         <tbody>{rows.map((row) => <tr key={row.month} className="border-t border-[var(--app-border)]"><th scope="row" className="px-1 text-left font-medium sm:px-3"><button onClick={() => onPick(row.month)} aria-label={longMonth(row.month)} className="font-semibold text-fintech-accent"><span className="sm:hidden">{monthName(row.month).slice(0, 3)}</span><span className="hidden sm:inline">{monthName(row.month)}</span></button></th>{cells(row, monthRange(row.month))}</tr>)}</tbody>
         <tfoot><tr className="border-t-2 border-[var(--app-text)] font-bold"><th scope="row" className="px-1 text-left sm:px-3">Total</th>{cells(total, { start: `${year}-01-01`, end: `${year}-12-31` })}</tr></tfoot>

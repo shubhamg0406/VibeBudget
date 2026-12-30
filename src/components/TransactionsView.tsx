@@ -1,5 +1,5 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, ScanLine } from "lucide-react";
+import { ScanLine } from "lucide-react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { useBreakpoint } from "../hooks/useBreakpoint";
@@ -107,13 +107,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
 
   const countText = `${shown.length.toLocaleString("en")} of ${entriesText(rows.length)}${flows.length === 1 ? `, ${money(totals[flows[0]])}` : ""}`;
   return (
-    <div className="mx-auto max-w-4xl space-y-3 pb-24">
+    <div className="space-y-3 pb-24">
       <div className="flex flex-wrap items-center gap-x-5">
         <p className="mr-auto text-sm text-fintech-muted">{rows.length > 0 && !filtered && entriesText(rows.length)}</p>
         {isDesktop && rows.length > 0 && <button type="button" aria-pressed={isSelecting} onClick={() => (isSelecting ? stopSelecting() : setIsSelecting(true))} className={linkButton}>{isSelecting ? "Stop selecting" : "Select"}</button>}
         <Repeating />
         <button type="button" onClick={() => setIsScanning(true)} className={linkButton}><ScanLine aria-hidden size={17} />Scan receipt</button>
-        {isDesktop && rows.length > 0 && <button type="button" onClick={() => setIsAdding(true)} className={`${primaryButton} inline-flex items-center gap-1.5`}><Plus aria-hidden size={18} />Add</button>}
       </div>
 
       {rows.length > 0 && <EntryFilters filter={active} query={query} onQuery={onQuery} onChange={change} onClear={clearFilter} categories={categories} today={today} count={shown.length} money={(value) => money(value, value % 1 ? 2 : 0)} />}
@@ -149,8 +148,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
 
       {!filtered && shown.length > 0 && <section aria-label="Totals" className={`${panel} px-4 py-3`}><p className="text-sm text-fintech-muted">All {entriesText(shown.length)}</p><Equation totals={totals} money={money} /></section>}
 
-      {!isDesktop && rows.length > 0 && <button type="button" onClick={() => setIsAdding(true)} className="fixed bottom-[calc(var(--mobile-nav-offset)+8px)] right-4 z-40 inline-flex min-h-14 items-center gap-1.5 rounded-2xl bg-fintech-accent px-5 text-base font-semibold text-white shadow-lg"><Plus aria-hidden size={20} />Add</button>}
-
       {isSelecting && (
         <section aria-label="Selected entries" className="fixed bottom-6 left-60 right-0 z-50 flex justify-center px-6">
           <div className="flex w-full max-w-4xl flex-wrap items-center gap-3 rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-4 py-3 shadow-xl">
@@ -165,11 +162,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
         </section>
       )}
 
-      <AddEntry isOpen={isAdding} onClose={() => setIsAdding(false)} afterSaving={(saved) => {
-        onRefresh();
-        const isShown = !filtered || (!active.shop && !active.q && active.min === undefined && active.max === undefined && (!active.start || saved.date >= active.start) && (!active.end || saved.date <= active.end) && (!active.category || categoryKey(active.category) === categoryKey(saved.category)) && (!active.flow || (active.flow === "made") === (saved.type === "income")));
-        return isShown ? undefined : { action: { label: "Show all", run: clearFilter } };
-      }} />
+      {/* The menu has its own Add. This one is for the first entry. */}
+      <AddEntry isOpen={isAdding} onClose={() => setIsAdding(false)} />
       {editing && (
         <Dialog title={editing.type === "income" ? "Edit income" : "Edit expense"} onClose={() => setEditing(null)}>
           <TransactionEntry key={editing.key} entry={editing} onSaved={() => { setEditing(null); onRefresh(); say({ text: "Saved." }); }} onDelete={async (stopRepeating) => { await removeRows([editing], stopRepeating); setEditing(null); }} />

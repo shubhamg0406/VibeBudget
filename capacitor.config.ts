@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: "com.vibebudget.app",
   appName: "VibeBudget",
   webDir: "dist",
-  backgroundColor: "#f1f6ff",
+  backgroundColor: "#f5f6f4",
   server: { androidScheme: "https" },
   plugins: {
     // Dark icons on the light app, whatever the phone's own theme is.

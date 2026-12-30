@@ -161,7 +161,7 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
               {claiming ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
               {claiming ? "Claiming..." : "Claim as Owner"}
             </button>
-            <p className="text-[11px] text-fintech-muted">Signed in as: {userEmail}</p>
+            <p className="text-xs text-fintech-muted">Signed in as: {userEmail}</p>
           </div>
         </div>
       </div>
@@ -176,8 +176,8 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
       <div className="flex min-h-screen items-start justify-center bg-[var(--app-shell)] px-4 py-12">
         <div className="w-full max-w-lg">
           <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[linear-gradient(135deg,_rgba(105,246,184,0.24)_0%,_rgba(6,183,127,0.6)_100%)] text-[#022616]"><KeyRound size={18} /></div>
-            <div><h1 className="text-lg font-bold">Server Secrets</h1><p className="text-[11px] uppercase tracking-[0.24em] text-[var(--app-text-muted)]">Self-host configuration</p></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--app-accent-soft)] text-fintech-accent"><KeyRound size={18} /></div>
+            <div><h1 className="text-lg font-bold">Server Secrets</h1><p className="text-xs text-[var(--app-text-muted)]">Self-host configuration</p></div>
           </div>
           {secretsStatus && (
             <div className="mb-4 space-y-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-ghost)] p-3">
@@ -200,7 +200,7 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
                 <div>
                   <label className="block text-xs font-medium text-[var(--app-text)]">GEMINI_MODEL</label>
                   <input type="text" value={secretsForm.GEMINI_MODEL} onChange={(e) => setSecretsForm((p) => ({ ...p, GEMINI_MODEL: e.target.value }))} className="mt-1 w-full text-xs" placeholder="gemini-2.5-flash" />
-                  <p className="mt-1 text-[11px] text-fintech-muted">Default: gemini-2.5-flash. Requires server restart after saving.</p>
+                  <p className="mt-1 text-xs text-fintech-muted">Default: gemini-2.5-flash. Requires server restart after saving.</p>
                 </div>
               </div>
               {secretsError && <p className="mt-3 text-xs text-fintech-danger">{secretsError}</p>}

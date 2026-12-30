@@ -149,14 +149,14 @@ export function CategoryManager() {
           <div className="flex items-center gap-2 text-sm font-bold text-[var(--app-text)]">
             <span className="text-fintech-accent">{icon}</span>
             {label}
-            <span className="ml-1 rounded-full bg-fintech-accent/10 px-2 py-0.5 text-[10px] font-bold text-fintech-accent">
+            <span className="ml-1 rounded-full bg-fintech-accent/10 px-2 py-0.5 text-xs font-bold text-fintech-accent">
               {categories.length}
             </span>
           </div>
           {!isAddingThis && (
             <button
               onClick={() => startAdding(type)}
-              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-fintech-accent border border-dashed border-fintech-accent/40 hover:border-fintech-accent hover:bg-fintech-accent/5 transition-colors"
+              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-fintech-accent border border-dashed border-fintech-accent/40 hover:border-fintech-accent hover:bg-fintech-accent/5 transition-colors"
             >
               <Plus size={12} /> Add
             </button>
@@ -166,7 +166,7 @@ export function CategoryManager() {
         {/* Table */}
         <div className="rounded-xl border bg-[var(--app-panel)] overflow-hidden" style={{ borderColor: "var(--app-border)" }}>
           {/* Col headers */}
-          <div className="grid grid-cols-[1fr_110px_36px] gap-2 border-b px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-fintech-muted" style={{ borderColor: "var(--app-border)" }}>
+          <div className="grid grid-cols-[1fr_110px_36px] gap-2 border-b px-3 py-2 text-xs font-bold text-fintech-muted" style={{ borderColor: "var(--app-border)" }}>
             <div>Name</div>
             <div>Target/mo ({currencySymbol})</div>
             <div />
@@ -264,7 +264,7 @@ export function CategoryManager() {
                       <button
                         onClick={() => void handleDelete(cat.id, type)}
                         disabled={saving}
-                        className="rounded px-1 py-0.5 text-[10px] font-bold text-fintech-danger border border-red-500/40 hover:bg-red-500/10 transition-colors"
+                        className="rounded px-1 py-0.5 text-xs font-bold text-fintech-danger border border-red-500/40 hover:bg-red-500/10 transition-colors"
                       >
                         Yes
                       </button>

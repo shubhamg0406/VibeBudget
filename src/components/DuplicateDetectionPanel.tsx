@@ -100,7 +100,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
 
   const renderHeader = () => (
     <div className="flex items-center justify-between mb-4">
-      <h3 className="text-sm font-bold uppercase tracking-wider text-fintech-muted">Duplicate Detection</h3>
+      <h3 className="text-sm font-bold text-fintech-muted">Duplicate Detection</h3>
       <button
         type="button"
         onClick={onClose}
@@ -122,7 +122,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
         <button
           type="button"
           onClick={handleDetect}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fintech-accent px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-accent/90"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fintech-accent px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-fintech-accent/90"
         >
           <Copy size={15} />
           <span>Find Duplicates</span>
@@ -158,7 +158,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
           <button
             type="button"
             onClick={handleDetect}
-            className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border bg-[var(--app-ghost)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-muted transition-colors hover:bg-[var(--app-ghost-strong)]"
+            className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border bg-[var(--app-ghost)] px-4 py-2 text-xs font-bold text-fintech-muted transition-colors hover:bg-[var(--app-ghost-strong)]"
             style={{ borderColor: "var(--app-border)" }}
           >
             <RefreshCwIcon size={14} />
@@ -186,10 +186,10 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
           {groups.map((group, gi) => (
             <div key={gi} className="rounded-lg border border-fintech-danger/20 bg-fintech-danger/5 p-3">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-fintech-danger">
+                <span className="text-xs font-bold text-fintech-danger">
                   Group {gi + 1} — {group.length} copies
                 </span>
-                <span className="text-[10px] text-fintech-muted">
+                <span className="text-xs text-fintech-muted">
                   Keep 1, delete {group.length - 1}
                 </span>
               </div>
@@ -209,12 +209,12 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
                         <div className="font-semibold truncate flex items-center gap-2">
                           {tx.vendor}
                           {ti === 0 && (
-                            <span className="text-[9px] font-bold uppercase tracking-wider text-fintech-success bg-fintech-success/10 px-1.5 py-0.5 rounded shrink-0">
+                            <span className="text-xs font-bold text-fintech-success bg-fintech-success/10 px-1.5 py-0.5 rounded shrink-0">
                               Will keep
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-[10px] text-fintech-muted uppercase tracking-wider">
+                        <div className="flex items-center gap-2 text-xs text-fintech-muted">
                           <span>{tx.category_name}</span>
                           <span>•</span>
                           <span>{tx.date}</span>
@@ -255,7 +255,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
             <button
               type="button"
               onClick={() => setConfirmDeleteAll(true)}
-              className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fintech-danger px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-danger/90"
+              className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fintech-danger px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-fintech-danger/90"
             >
               <Trash2 size={15} />
               <span>Delete All Extras (keep 1 per group)</span>
@@ -273,7 +273,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteAll(false)}
-                  className="flex-1 min-h-11 rounded-lg border bg-[var(--app-panel)] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-fintech-muted transition-colors hover:bg-[var(--app-ghost)]"
+                  className="flex-1 min-h-11 rounded-lg border bg-[var(--app-panel)] px-4 py-2.5 text-xs font-bold text-fintech-muted transition-colors hover:bg-[var(--app-ghost)]"
                   style={{ borderColor: "var(--app-border)" }}
                 >
                   Cancel
@@ -281,7 +281,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
                 <button
                   type="button"
                   onClick={handleDeleteAllExtras}
-                  className="flex-1 min-h-11 rounded-lg bg-fintech-danger px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-danger/90"
+                  className="flex-1 min-h-11 rounded-lg bg-fintech-danger px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-fintech-danger/90"
                 >
                   Confirm Delete
                 </button>
@@ -319,7 +319,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="min-h-10 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-muted transition-colors hover:bg-[var(--app-ghost)]"
+              className="min-h-10 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold text-fintech-muted transition-colors hover:bg-[var(--app-ghost)]"
               style={{ borderColor: "var(--app-border)" }}
             >
               Close
@@ -330,7 +330,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
                 onRefresh();
                 setState({ status: "idle" });
               }}
-              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-accent/90"
+              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-fintech-accent/90"
             >
               Refresh & Scan Again
             </button>
@@ -354,7 +354,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="min-h-10 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-muted transition-colors hover:bg-[var(--app-ghost)]"
+              className="min-h-10 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold text-fintech-muted transition-colors hover:bg-[var(--app-ghost)]"
               style={{ borderColor: "var(--app-border)" }}
             >
               Close
@@ -362,7 +362,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
             <button
               type="button"
               onClick={() => setState({ status: "idle" })}
-              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-accent/90"
+              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-fintech-accent/90"
             >
               Try Again
             </button>

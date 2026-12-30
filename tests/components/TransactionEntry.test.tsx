@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddEntry } from "../../src/components/entries/AddEntry";
+import { StatusBar } from "../../src/components/entries/StatusBar";
 import { TransactionEntry } from "../../src/components/TransactionEntry";
 import { formatDate } from "../../src/utils/dateUtils";
 import { addMonthsToKey } from "../../src/utils/recurring";
@@ -25,7 +26,7 @@ beforeEach(() => localStorage.clear());
 describe("adding an entry", () => {
   it("takes an amount, one tap on a shop, and Save", async () => {
     const addTransaction = vi.fn(async () => {}); const user = userEvent.setup();
-    renderWithProviders(<AddEntry isOpen onClose={() => {}} />, { firebase: { addTransaction }, seed });
+    renderWithProviders(<><AddEntry isOpen onClose={() => {}} /><StatusBar /></>, { firebase: { addTransaction }, seed });
     expect(screen.getByLabelText("Amount")).toHaveFocus();
     await user.keyboard("71.20"); await user.click(screen.getByRole("button", { name: "Corner Market" })); await user.click(screen.getByRole("button", { name: "Save" }));
     expect(addTransaction).toHaveBeenCalledExactlyOnceWith({ date: today, vendor: "Corner Market", amount: 71.2, currency: "CAD", category_id: "expense-groceries", category_name: "Groceries", notes: "" });

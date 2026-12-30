@@ -129,7 +129,7 @@ export const CurrencySettings: React.FC = () => {
 
       {/* Primary currency */}
       <div className="rounded-xl border bg-[var(--app-panel)] p-5 space-y-3" style={{ borderColor: "var(--app-border)" }}>
-        <div className="text-xs font-bold uppercase tracking-widest text-fintech-muted">Main currency</div>
+        <div className="text-xs font-bold text-fintech-muted">Main currency</div>
         <select
           value={pendingBase}
           onChange={(e) => setPendingBase(e.target.value)}
@@ -241,7 +241,7 @@ export const CurrencySettings: React.FC = () => {
                     </button>
                   </div>
                   {rate.liveRateUpdatedAt && (
-                    <p className="text-[10px] text-fintech-muted">
+                    <p className="text-xs text-fintech-muted">
                       Live via Yahoo Finance · Updated {new Date(rate.liveRateUpdatedAt).toLocaleString()}
                     </p>
                   )}
@@ -266,7 +266,7 @@ export const CurrencySettings: React.FC = () => {
                       {baseCurrency} per {rate.currency}
                     </span>
                   </div>
-                  <p className="text-[10px] text-fintech-muted">
+                  <p className="text-xs text-fintech-muted">
                     Example: 100 {rate.currency} × {rate.rateToBase || "?"} = {getCurrencySymbol(baseCurrency)}
                     {rate.rateToBase ? (100 * rate.rateToBase).toFixed(2) : "?"} in your totals.
                   </p>
@@ -293,7 +293,7 @@ export const CurrencySettings: React.FC = () => {
                       className="w-32 rounded-lg border bg-[var(--app-panel-strong)] px-3 py-1.5 text-xs font-mono"
                       style={{ borderColor: "var(--app-border)" }}
                     />
-                    <span className="text-[10px]">fallback rate</span>
+                    <span className="text-xs">fallback rate</span>
                   </div>
                 </div>
               )}

@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router-dom";
 import { BulkAddModal } from "../../src/components/BulkAddModal";
 import { forgetPositions } from "../../src/components/entries/EntryList";
-import { clearStatus } from "../../src/components/entries/StatusBar";
+import { AddEntry } from "../../src/components/entries/AddEntry";
+import { clearStatus, StatusBar } from "../../src/components/entries/StatusBar";
 import { TransactionsView } from "../../src/components/TransactionsView";
 import { useFirebase } from "../../src/contexts/SupabaseContext";
 import * as extraction from "../../src/utils/documentExtraction";
@@ -20,8 +21,10 @@ const seed = {
   user: { uid: "u", email: "sam@example.com" }, preferences: makePreferences(), expenseCategories: ["Groceries", "Fun", "Index fund"].map((name) => makeExpenseCategory({ id: name, name })), incomeCategories: [makeIncomeCategory()],
   transactions: [spend("1", "Corner Market", 71.2), spend("2", "Film House", 20, "Fun", { date: "2026-05-03", notes: "Matinee" }), spend("3", "Fund Co", 500, "Index fund"), spend("4", "Corner Market", -12.6)], income: [makeIncome({ date: "2026-06-15" })],
 };
+/** Add and the status bar, as the menu has them. */
+const Menu = () => { const [isAdding, setIsAdding] = useState(false); return <><button onClick={() => setIsAdding(true)}>Add</button><AddEntry isOpen={isAdding} onClose={() => setIsAdding(false)} /></>; };
 const Address = () => <output data-testid="address">{useLocation().search}</output>;
-const Page = () => { const { transactions, income, expenseCategories, incomeCategories } = useFirebase(); return <><TransactionsView {...{ transactions, income, expenseCategories, incomeCategories }} onRefresh={() => {}} /><Address /></>; };
+const Page = () => { const { transactions, income, expenseCategories, incomeCategories } = useFirebase(); return <><TransactionsView {...{ transactions, income, expenseCategories, incomeCategories }} onRefresh={() => {}} /><Menu /><StatusBar /><Address /></>; };
 /** With the sample data store, so that changes really change the list. */
 const open = (route = "/transactions", data: object = {}) => { (window as any).__VIBEBUDGET_TEST_STATE__ = { ...seed, ...data }; return renderWithProviders(<SupabaseProvider><Page /></SupabaseProvider>, { route }); };
 const row = (name: RegExp) => screen.getByRole("button", { name });
@@ -33,7 +36,7 @@ describe("the list", () => {
   it("shows days with their spending, and tells income, refunds and investments apart", () => {
     open(); const day = within(screen.getByRole("heading", { name: "Monday, Jun 15" }).closest("section")!);
     expect(day.getByText("$58.60 spent")).toBeInTheDocument(); expect(day.getByText("+$4,500.00")).toHaveClass("text-fintech-success"); expect(day.getByText("+$12.60")).toHaveClass("text-fintech-success");
-    expect(day.getByText("$500.00")).toHaveClass("text-fintech-import"); expect(day.getByText("Groceries, refund")).toBeInTheDocument();
+    expect(day.getByText("$500.00")).toHaveClass("text-[var(--app-invested)]"); expect(day.getByText("Groceries, refund")).toBeInTheDocument();
   });
   it("keeps only the rows on screen on the page, with 10,000 entries", () => {
     open("/transactions", { transactions: Array.from({ length: 10_000 }, (_, index) => spend(String(index), `Shop ${index}`, 5, "Fun", { date: `20${10 + (index % 15)}-03-04` })), income: [] });

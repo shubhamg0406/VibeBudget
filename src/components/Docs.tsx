@@ -589,7 +589,7 @@ export const Docs: React.FC<DocsProps> = ({ onBack }) => {
   const sidebarContent = (
     <div className="flex flex-col gap-1">
       <div className="mb-3 px-4">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-fintech-muted">
+        <h2 className="text-xs font-bold text-fintech-muted">
           Documentation
         </h2>
       </div>
@@ -631,7 +631,7 @@ export const Docs: React.FC<DocsProps> = ({ onBack }) => {
   return (
     <div className="min-h-screen bg-[var(--app-shell)] text-[var(--app-text)]">
       <header
-        className="sticky top-0 z-50 flex h-14 items-center justify-between border-b bg-[var(--app-shell)]/80 px-4 backdrop-blur-xl sm:px-6"
+        className="sticky top-0 z-50 flex h-14 items-center justify-between border-b bg-[var(--app-shell)] px-4 sm:px-6"
         style={{ borderColor: "var(--app-border)" }}
       >
         <div className="flex items-center gap-3">
