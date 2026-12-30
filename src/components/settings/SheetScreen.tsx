@@ -91,9 +91,9 @@ export const SheetScreen: React.FC<{ onBack: () => void; backLabel?: string; rev
       resumed.current = true; forgetAfterGoogle();
       // The browser may only open Google's picker after a tap, so that one waits for the button.
       if (next.action === "read" && next.spreadsheetId) void attempt("Reading your sheet…", () => readWithGoogle(next.spreadsheetId!, known(next.spreadsheetId!)), { screen: "google-sheet", action: "pick" });
-      else if (next.action === "refresh" && sheetConnection) void refresh();
+      else if (next.action === "refresh" && sheetConnection) void (sheetConnection.lastRefreshAt ? refresh() : review());
       else setMessage({ tone: "success", text: "Google is connected. Now choose your sheet." });
-    } else if (reviewNow && sheetConnection) { resumed.current = true; void review(); }
+    } else if (reviewNow && sheetConnection?.lastRefreshAt) { resumed.current = true; void review(); }
   }, [googleSheetsConnected, sheetConnection, reviewNow]);
 
   if (flow.loaded) {
@@ -106,6 +106,7 @@ export const SheetScreen: React.FC<{ onBack: () => void; backLabel?: string; rev
   }
 
   const busy = Boolean(working);
+  const chooseAnother = () => { setChoosing(true); setMessage(null); };
   const status = <>
     {message && <Notice tone={message.tone}>{message.text}</Notice>}
     {message?.plan && <ChangeList plan={message.plan} base={preferences.baseCurrency} />}
@@ -121,11 +122,18 @@ export const SheetScreen: React.FC<{ onBack: () => void; backLabel?: string; rev
     return (
       <Screen title="Google Sheet" intro="The app reads your sheet and never changes it." onBack={onBack} backLabel={backLabel}>
         <section className={`${card} space-y-4 p-4`}>
-          <div>
-            <p className="break-words text-base font-bold">{sheetConnection.title}</p>
-            <p className="text-[13px] text-fintech-muted">{sheetConnection.lastRefreshAt ? `Refreshed ${timeAgo(sheetConnection.lastRefreshAt)}` : "Not checked yet in this version"}</p>
-          </div>
-          {!sheetConnection.lastRefreshAt && <Notice>Google Sheet import is simpler now. Check once what the app finds in your sheet. After that, one tap refreshes it.</Notice>}
+          {sheetConnection.lastRefreshAt ? (
+            <div>
+              <p className="break-words text-base font-bold">{sheetConnection.title}</p>
+              <p className="text-[13px] text-fintech-muted">Refreshed {timeAgo(sheetConnection.lastRefreshAt)}</p>
+            </div>
+          ) : <>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0"><p className="text-[13px] text-fintech-muted">Connected sheet</p><p className="break-words text-base font-bold">{sheetConnection.title}</p></div>
+              <button onClick={chooseAnother} disabled={busy} className={`${secondaryButton} shrink-0 px-3`}>Use a different sheet</button>
+            </div>
+            <Notice>Is this still the sheet you use? Then check once what the app finds in it. After that, one tap refreshes it.</Notice>
+          </>}
           <button onClick={() => void (sheetConnection.lastRefreshAt ? refresh() : review())} disabled={busy} className={`${primaryButton} w-full text-base`}>
             <RefreshCw size={18} className={busy ? "animate-spin" : ""} /> {sheetConnection.lastRefreshAt ? "Refresh" : "Check my sheet"}
           </button>
@@ -140,7 +148,7 @@ export const SheetScreen: React.FC<{ onBack: () => void; backLabel?: string; rev
         )}
         <div className={`${card} divide-y divide-[var(--app-border)] overflow-hidden`}>
           {sheetConnection.lastRefreshAt && <button onClick={() => void review()} disabled={busy} className="min-h-[52px] w-full px-4 text-left text-[15px] font-semibold hover:bg-[var(--app-ghost)]">Change what is imported</button>}
-          <button onClick={() => { setChoosing(true); setMessage(null); }} disabled={busy} className="min-h-[52px] w-full px-4 text-left text-[15px] font-semibold hover:bg-[var(--app-ghost)]">Use a different sheet</button>
+          {sheetConnection.lastRefreshAt && <button onClick={chooseAnother} disabled={busy} className="min-h-[52px] w-full px-4 text-left text-[15px] font-semibold hover:bg-[var(--app-ghost)]">Use a different sheet</button>}
           <button onClick={() => setDialog("disconnect")} disabled={busy} className="min-h-[52px] w-full px-4 text-left text-[15px] font-semibold text-fintech-danger hover:bg-[var(--app-ghost)]">Disconnect this sheet</button>
         </div>
         {dialog === "undo" && lastImport && (

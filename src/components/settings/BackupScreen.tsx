@@ -63,7 +63,7 @@ export const BackupScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   const restore = async () => {
     const { content, raw } = opened!;
-    if (mode === "replace") for (const type of ["expenses", "income", "expenseCategories", "incomeCategories"]) await app.wipeData(type);
+    if (mode === "replace") for (const type of ["expenses", "income", "deleteExpenseCategories", "deleteIncomeCategories"]) await app.wipeData(type);
     const result = await app.commitImport(app.previewImport("manual_backup", raw, {}), { includeDuplicates: false });
     if (content.preferences || content.baseCurrency) await app.updatePreferences({ ...content.preferences, ...(content.baseCurrency ? { baseCurrency: content.baseCurrency } : {}) });
     // Keep the sheet that is connected now; only an empty place is filled from the backup.

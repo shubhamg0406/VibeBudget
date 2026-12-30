@@ -190,11 +190,16 @@ vibebudget/
 
 **Auth flow** (`src/lib/auth.ts`): `signInWithGoogle(withDriveScopes?)` uses three paths — (1) native Capacitor: system browser via `@capacitor/browser`, PKCE code exchanged on `appUrlOpen` deep link `com.vibebudget.app://login-callback` (must be registered in Supabase Auth > URL Configuration > Redirect URLs); (2) embedded browser (electron/webview/wv/codex UA): direct redirect flow; (3) web: popup with automatic redirect fallback on popup-closed errors. Pass `withDriveScopes=true` to include `drive.file` (plus `spreadsheets.readonly` only while `VITE_GOOGLE_PICKER_API_KEY` is not set). Auth state handler in `SupabaseContext` also extracts `provider_token` from the Supabase session and stores it immediately via `storeAccessToken` on sign-in.
 
+**Categories**: an empty category list is valid and must stay empty (`loadCategories` in `SupabaseContext`). Only an account without any category row, deleted ones included, sees the starting list from `src/utils/startingCategories.ts`. Entries saved without a category id get one from `ensureCategoryId`. Progress bars use `src/utils/barWidth.ts`.
+
+**App updates** (`src/appUpdate.ts`): a new service worker waits until the page lets it in. The page reloads once by itself when nothing is open, and otherwise shows `UpdateBar`. Forms, dialogs and settings screens are recognised without extra code; give any other work that a reload would break `data-keep-open`. Keep `skipWaiting` off in `vite.config.mjs`.
+
 **Google Sheet and file import** (`src/sheets/`): one read-only engine. `load.ts` gets a workbook (shared link, Sheets API or file), `detect.ts` finds entries, categories and targets by rules (no AI) on top of `src/tables`, `plan.ts` compares them with the budget, `apply.ts` saves the plan. The UI is `components/settings/{SheetScreen,FileScreen,SheetReview,useImport}`. Rules to keep:
 - `src/tables/` finds heading rows, matches columns and lists the open questions for any kind of list, from a `TableSchema`. Another app copies it, so keep React, budget words and imports from the rest of the app out of it (`tests/unit/tables.test.ts` checks this). The budget's schema is `ENTRY_LISTS` in `src/sheets/detect.ts`.
 - Entry ids are `<tag>-<hash of content>-<nth occurrence>`, with `source_id = <tag>`, so a repeat import writes nothing and identical rows stay separate. Never use row numbers.
-- Only entries with the sheet's own tag are changed or hidden. Entries hidden by an import, an undo or a wipe lose their `source_id`; only a row the user deleted keeps it, and so stays deleted.
+- After the first import, only entries with the sheet's own tag are changed or hidden. Entries hidden by an import, an undo or a wipe lose their `source_id`; only a row the user deleted keeps it, and so stays deleted.
 - Entries of the older sync (`import_source` "google_sheet", ids not starting with `gs-`) take over the id of their row: by old source id, then by content, then, on the first import only, by closest match. They keep their `source_id` when hidden, so an undo can link them again.
+- The first import of another sheet takes over the entries of the sheet before it that both hold: by row, then by content, then, only if at least half of them match, by closest match on the same day. The rest stay as they are.
 - An import is journaled in `users.google_sheets_config` (`pending`, then `undo`), staged hidden, then shown at once. A failed or cut-off import is taken back.
 - The app never writes to a sheet.
 

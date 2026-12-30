@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useFirebase } from "../contexts/FirebaseContext";
+import { barWidth } from "../utils/barWidth";
 import { EmptyState } from "./common/EmptyState";
 import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { convertToBaseCurrency, getCurrencySymbol } from "../utils/currencyUtils";
@@ -459,7 +460,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div className="h-3.5 rounded-full bg-[var(--app-progress-bg)] p-1">
               <motion.div
                 initial={{ width: 0 }}
-                animate={{ width: `${Math.max(3, spendingRatio)}%` }}
+                animate={{ width: barWidth(spendingRatio) }}
                 className="h-full rounded-full bg-[linear-gradient(90deg,_#63f0bf,_#2cc98c)] shadow-[0_0_16px_rgba(98,240,191,0.35)]"
               />
             </div>
@@ -594,7 +595,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <div className="mt-2 h-1.5 rounded-full bg-[var(--app-chart-bg)]">
                         <div
                           className={`h-full rounded-full ${cat.progress > 100 ? "bg-fintech-danger" : "bg-fintech-accent"}`}
-                          style={{ width: `${Math.max(4, Math.min(100, cat.progress))}%` }}
+                          style={{ width: barWidth(cat.progress) }}
                         />
                       </div>
                     </div>
@@ -641,7 +642,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <div className="mt-2 h-1.5 rounded-full bg-[var(--app-chart-bg)]">
                       <div
                         className="h-full rounded-full bg-[linear-gradient(90deg,_#77e6ff,_#63f0bf)]"
-                        style={{ width: `${Math.max(4, Math.min(100, cat.progress))}%` }}
+                        style={{ width: barWidth(cat.progress) }}
                       />
                     </div>
                   </div>

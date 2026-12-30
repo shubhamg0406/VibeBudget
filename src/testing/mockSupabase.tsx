@@ -138,7 +138,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { imported: records.length, skipped: batch.records.length - records.length, invalid: batch.summary.invalid };
     },
     importSheet: async (plan: SheetPlan, connection?: SheetConnection) => {
-      const gone = new Set([...plan.hide.transactions, ...plan.hide.income]);
+      const gone = new Set([...plan.hide.transactions, ...plan.hide.income, ...[...plan.deleteCategories.expense, ...plan.deleteCategories.income].map((item) => item.id)]);
       const merge = <T extends { id: string }>(current: T[], next: T[]) => { const ids = new Set(next.map((item) => item.id)); return [...current.filter((item) => !gone.has(item.id) && !ids.has(item.id)), ...next]; };
       setTransactions((c) => merge(c, plan.transactions)); setIncome((c) => merge(c, plan.income));
       setExpenseCategories((c) => merge(c, [...plan.newCategories.expense, ...plan.targets.filter((item) => item.kind === "expense").map((item) => item.category)]));
@@ -146,7 +146,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (connection) setGoogleSheetsConfig((c) => ({ ...c, connection }));
     },
     disconnectSheet: async () => { setGoogleSheetsConfig({ connection: null }); },
-    wipeData: async (type) => { if (type === "expenses") setTransactions([]); if (type === "income") setIncome([]); if (type === "categories" || type === "expenseCategories") setExpenseCategories(defaultExpenseCategories); if (type === "incomeCategories") setIncomeCategories([]); if (type === "targets") setExpenseCategories((c) => c.map((i) => ({ ...i, target_amount: 0 }))); },
+    wipeData: async (type) => { if (type === "expenses") setTransactions([]); if (type === "income") setIncome([]); if (type === "expenseCategories") setExpenseCategories(defaultExpenseCategories); if (type === "incomeCategories") setIncomeCategories(defaultIncomeCategories); if (type === "deleteExpenseCategories") setExpenseCategories([]); if (type === "deleteIncomeCategories") setIncomeCategories([]); },
   }), [expenseCategories, googleSheetsConfig, income, incomeCategories, preferences, recurringRules, transactions, user]);
   return <FirebaseContext.Provider value={value}>{children}</FirebaseContext.Provider>;
 };

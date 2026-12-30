@@ -380,7 +380,8 @@ const classifyCandidate = (
   const date = normalizeText(candidate.date);
 
   if (candidate.kind === "expense") {
-    if (!category || !knownExpenseCategories.has(normalizeKeyText(category))) {
+    // Someone who deleted all categories gets the ones that come in.
+    if (!category || (knownExpenseCategories.size > 0 && !knownExpenseCategories.has(normalizeKeyText(category)))) {
       const mapped = merchant && merchantCategoryMap
         ? mapMerchantToCategory(merchant, merchantCategoryMap)
         : null;

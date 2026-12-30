@@ -1,6 +1,6 @@
 /** Imports sheets through the real data layer and the real database schema. Google is replaced by canned answers. */
 import React from "react";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FirebaseContextType } from "../../src/contexts/SupabaseContext";
 import { readWorkbook } from "../../src/sheets/detect";
@@ -195,6 +195,111 @@ describe("the first import over the older version", () => {
     expect(await importNow()).toMatchObject({ linked: made.linked, added: made.added, changed: 1 });
   });
 
+  describe.each(["the older version", "this version"])("moving to a newer copy of a retired sheet that %s imported", (version) => {
+    const RETIRED = "sheet-retired";
+    type Row = [date: string, shop: string, amount: number, category: string];
+    const dated = (index: number) => `2026-0${1 + (index % 3)}-${String(1 + (index % 28)).padStart(2, "0")}`;
+    const shared: Row[] = Array.from({ length: 40 }, (_, index) => [dated(index), `Shop ${index % 7}`, 5 + index, index % 2 ? "Groceries" : "Coffee"]);
+    const pair: Row[] = [["2026-01-15", "Bean Bar", 4, "Coffee"], ["2026-01-15", "Bean Bar", 4, "Coffee"]];
+    const retired: Row[] = [...shared, ...pair, ["2026-03-01", "Landlord", 900, "Home"], ["2026-02-20", "Corner Shop", 30, "Groceries"], ["2026-02-21", "Bus", 3, "Travel"]];
+    const newer: Row[] = [...shared, ...pair,
+      ["2026-04-01", "Landlord", 900, "Home"], // Only the next month's rent is here: another entry, not the same one.
+      ["2026-02-20", "Corner Shop", 33, "Groceries"], // Corrected in the newer sheet.
+      ["2026-04-02", "New Shop", 8, "Coffee"]];
+    const layout = (rows: Row[], extra = {}) => ownersLayout({ expenses: rows.map((row) => E(...row)), ...extra });
+    const connect = (id: string) => run(async () => {
+      const connection = { ...getConnection({ spreadsheetId: id })! };
+      const reading = readWorkbook({ ...await app.readSheet(id, "google"), id });
+      const { budget, deletedIds } = await app.prepareSheetImport(id);
+      const made = planImport({ reading, budget, deletedIds, connection, isNewSheet: true, switches: ALL_SWITCHES, addLookalikes: false, source: "google_sheet" });
+      await app.importSheet(made, nextConnection(connection, reading, made));
+      return made;
+    });
+    const start = async () => {
+      sheet = layout(retired); await open();
+      if (version === "this version") { await connect(RETIRED); return; }
+      await seed("expense", retired.map(([date, name, amount, category]) => ({ date, name, amount, category })));
+      await seed("income", [{ date: "2024-04-15", name: "Acme Co", amount: 2100, category: "Salary" }, { date: "2024-04-20", name: "Neighbour", amount: 60, category: "Garden jobs", notes: "hedge" }]);
+      await run(() => app.prepareSheetImport());
+    };
+
+    it("matches the shared rows, adds only new ones, and follows the newer sheet from then on", async () => {
+      await start();
+      const edited = app.transactions.find((item) => item.date === shared[3][0] && item.vendor === shared[3][1])!;
+      await run(() => app.updateTransaction(edited.id, { ...edited, category_name: "Treats", notes: "mine" }));
+      const before = await summary(); expect(before).toHaveLength(45);
+      sheet = layout(newer);
+      const made = await connect(SHEET);
+      expect(made).toMatchObject({ isFirstImport: true, linked: 45, added: 2, changed: 1, removed: 0, lookalikes: 0 });
+      expect(made.changes.changed).toEqual([expect.objectContaining({ before: expect.objectContaining({ amount: 30 }), after: expect.objectContaining({ amount: 33 }) })]);
+      // The two that only the retired sheet had stay: 45 + 2 new.
+      const after = await summary();
+      expect(after).toEqual([...before.filter((row) => !row.includes("Corner Shop 30")), "2026-02-20 Corner Shop 33 Groceries", "2026-04-01 Landlord 900 Home", "2026-04-02 New Shop 8 Coffee"].sort());
+      expect(after).toContain(`${shared[3][0]} ${shared[3][1]} ${shared[3][2]} Treats`);
+      expect(await count("income", "not deleted")).toBe(2);
+      expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+      // A later correction changes the entry instead of adding a second one.
+      sheet = layout(newer.map((row, index) => (index === 10 ? [row[0], row[1], 99, row[3]] : row)));
+      expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 1 });
+      expect(await summary()).toHaveLength(after.length);
+    });
+
+    it("brings in every row once after everything was cleared, while still connected to the retired sheet", async () => {
+      await start();
+      await run(() => app.deleteTransaction(app.transactions.find((item) => item.vendor === shared[0][1])!.id));
+      await run(() => app.wipeData("expenses")); await run(() => app.wipeData("income"));
+      const state = await config();
+      await local.db.query("update public.users set google_sheets_config = $1", [JSON.stringify({ ...state, spreadsheetId: RETIRED, spreadsheetTitle: "[RETIRED] Budget", ...(version === "this version" ? {} : { connection: undefined }) })]);
+      cleanup(); sessionStorage.clear(); await open();
+      expect(app.sheetConnection).toMatchObject({ spreadsheetId: RETIRED }); expect(app.transactions).toHaveLength(0); expect(app.expenseCategories.length).toBeGreaterThan(10);
+      sheet = layout(newer);
+      expect(await connect(SHEET)).toMatchObject({ isFirstImport: true, added: newer.length + 2, linked: 0, changed: 0, removed: 0, lookalikes: 0, deletedInApp: 0, olderUnmatched: 0 });
+      expect(await summary()).toEqual(newer.map(([date, shop, amount, category]) => `${date} ${shop} ${amount} ${category}`).sort());
+      expect(await count("income", "not deleted")).toBe(2); expect(app.sheetConnection).toMatchObject({ spreadsheetId: SHEET });
+      expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+      cleanup(); await open(); expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+      expect(await summary()).toHaveLength(newer.length);
+    });
+
+    it("can be undone", async () => {
+      await start(); const before = await live("transactions"); sheet = layout(newer);
+      await connect(SHEET); await run(() => app.undoLastImport());
+      expect((await live("transactions")).map(({ id, source_id }) => [id, source_id])).toEqual(before.map(({ id, source_id }) => [id, source_id]));
+      expect(await connect(SHEET)).toMatchObject({ linked: 45, added: 2, changed: 1 });
+    });
+  });
+
+  it("creates only the sheet's categories after all were deleted, and refreshing keeps it so", async () => {
+    await open(); await run(() => app.wipeData("deleteExpenseCategories")); await run(() => app.wipeData("deleteIncomeCategories"));
+    const made = await importNow(); expect(made.unusedCategories).toEqual({ expense: [], income: [] });
+    expect(app.expenseCategories.map((item) => item.name)).toEqual(["Coffee", "Groceries", "Index fund", "Travel"]); expect(app.incomeCategories.map((item) => item.name)).toEqual(["Garden jobs", "Interest", "Salary"]);
+    cleanup(); await open(); expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 }); expect(app.expenseCategories).toHaveLength(4);
+  });
+
+  it("removes unused starting categories only when asked, and undo brings them back", async () => {
+    await open();
+    await run(() => app.addTransaction({ date: "2025-03-01", vendor: "Taxi", amount: 9, category_id: "", category_name: "Shopping", notes: "" }));
+    await run(() => app.addExpenseCategory("Rent", 1000)); await run(() => app.addExpenseCategory("Pets", 0));
+    const { plan: offered } = await run(() => plan());
+    const names = offered.unusedCategories.expense.map((item) => item.name);
+    expect(names).toContain("Alcohol"); expect(offered.deleteCategories.expense).toEqual([]);
+    // Used by an entry, in the sheet, with a target, or the person's own.
+    for (const name of ["Shopping", "Groceries", "Travel", "Rent", "Pets"]) expect(names).not.toContain(name);
+    const before = app.expenseCategories.length;
+    await importNow({ removeUnused: true });
+    const left = app.expenseCategories.map((item) => item.name);
+    expect(left).toEqual(["Coffee", "Groceries", "Index fund", "Pets", "Rent", "Shopping", "Travel"]); expect(app.incomeCategories.map((item) => item.name)).toEqual(["Garden jobs", "Interest", "Salary"]);
+    await run(() => app.undoLastImport()); expect(app.expenseCategories).toHaveLength(before); expect(app.incomeCategories).toHaveLength(6);
+  });
+
+  it("does not take a row of an unrelated sheet for a changed one", async () => {
+    sheet = ownersLayout({ expenses: [E("2025-01-02", "Bakery", 4), E("2025-01-02", "Kiosk", 7), E("2025-01-05", "Florist", 12)] });
+    await open(); await importNow();
+    const other = { ...ownersLayout({ expenses: [E("2025-01-02", "Garage", 7), E("2025-01-05", "Cinema", 30)] }), id: "sheet-other" };
+    const { budget } = await run(() => app.prepareSheetImport("sheet-other"));
+    expect(planImport({ reading: readWorkbook(other), budget, isNewSheet: true, switches: { ...ALL_SWITCHES, income: false }, addLookalikes: false, source: "google_sheet" })).toMatchObject({ added: 2, changed: 0, linked: 0 });
+  });
+
   it("asks what to do with old entries that match no row", async () => {
     await open(); await seed("expense", [{ date: "2024-06-01", name: "Gone Shop", amount: 7, category: "Coffee" }]);
     const { plan: kept } = await run(() => plan());
@@ -327,8 +432,107 @@ describe("undo and failures", () => {
     expect(await summary()).not.toEqual(before);
     await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending,at}', '\"2025-01-01T00:00:00Z\"')");
     await open();
-    await waitFor(async () => expect(await summary()).toEqual(before), { timeout: 5000 });
-    expect((await config()).pending).toBeNull();
+    // Clearing the journal is the last step, so everything has to be back by then.
+    await waitFor(async () => expect((await config()).pending).toBeNull(), { timeout: 5000 });
+    expect(await summary()).toEqual(before);
+  });
+});
+
+/** Lets a request through, but holds its answer until `release`. */
+const holdAnswer = (matches: (method: string, url: string) => boolean) => {
+  const inner = globalThis.fetch; let release!: () => void; let arrive!: () => void; let used = false;
+  const released = new Promise<void>((resolve) => { release = resolve; }); const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+  vi.stubGlobal("fetch", async (input: any, init?: RequestInit) => {
+    const answer = await inner(input, init);
+    if (!used && matches(init?.method || "GET", String(input?.url || input))) { used = true; arrive(); await released; }
+    return answer;
+  });
+  return { arrived, release };
+};
+
+describe("what is really stored", () => {
+  const cacheKey = `vb_transactions_cache:${user.id}`; const syncKey = `vb_tx_sync_v2:${user.id}`;
+
+  it("an answer that arrives after the saved copy was cleared does not bring it back", async () => {
+    const view = await open(); await importNow();
+    const late = holdAnswer((method, url) => method === "GET" && url.includes("/transactions?"));
+    const reload = app.refreshTransactionsNow(); await late.arrived; view.unmount();
+    await local.db.exec("delete from public.transactions; delete from public.income; update public.users set google_sheets_config = null;");
+    localStorage.removeItem(cacheKey); localStorage.removeItem(syncKey);
+    late.release(); await reload;
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    await open(); expect((await importNow()).added).toBe(6); expect(await summary()).toHaveLength(4);
+  });
+
+  it("imports what was cleared on another device, even when this browser still has a copy", async () => {
+    await open(); await importNow();
+    // That device's clock is an hour behind, so its change does not look recent.
+    await local.db.query("update public.transactions set deleted = true, source_id = null, updated_at = now() - interval '1 hour'");
+    await app.refreshTransactionsNow(); expect(app.transactions).toHaveLength(4);
+    expect((await importNow()).added).toBe(4); expect(await summary()).toHaveLength(4);
+  });
+
+  it("an edit here never puts older entries under another window's newer state", async () => {
+    await open(); await importNow();
+    localStorage.setItem(cacheKey, "[]"); localStorage.setItem(syncKey, JSON.stringify({ cursor: "2099-01-01T00:00:00.000Z", fullSyncAt: Date.now() }));
+    await run(() => app.addTransaction({ date: "2025-01-02", vendor: "Kiosk", amount: 2, category_id: "", category_name: "Coffee", notes: "" }));
+    expect(localStorage.getItem(cacheKey)).toBe("[]");
+  });
+
+  it("takes an import back and says so when the database holds less than planned", async () => {
+    await open(); const { plan: made, next } = await run(() => plan());
+    const lost = made.transactions[0].id;
+    await local.db.exec(`create or replace function public.lose_row() returns trigger language plpgsql as $$ begin if new.id = '${lost}' then new.deleted := true; end if; return new; end $$; create trigger lose_row before update on public.transactions for each row execute function public.lose_row();`);
+    try { await expect(run(() => app.importSheet(made, next))).rejects.toThrow(/Nothing was imported: 3 of 4 expenses were stored/); }
+    finally { await local.db.exec("drop trigger lose_row on public.transactions; drop function public.lose_row();"); }
+    expect(await summary()).toEqual([]); expect((await config()).pending).toBeNull(); expect(app.lastImport).toBeFalsy();
+    await importNow(); expect(await summary()).toHaveLength(4);
+  });
+
+  it("does not say everything is up to date when stored rows went missing since the review", async () => {
+    await open(); await importNow(); const { plan: made, next } = await run(() => plan());
+    await local.db.query("update public.transactions set deleted = true, source_id = null");
+    await expect(run(() => app.importSheet(made, next))).rejects.toThrow(/0 of 4 expenses were stored/);
+  });
+});
+
+describe("two windows", () => {
+  const minutes = (count: number) => new Date(Date.now() - count * 60_000).toISOString();
+
+  it("a long import keeps renewing its time, so another window leaves it alone", async () => {
+    await open(); let now = Date.now(); const clock = vi.spyOn(Date, "now").mockImplementation(() => now); const times: string[] = [];
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: any, init?: RequestInit) => {
+      const url = String(input?.url || input);
+      // Every write of entries takes 50 seconds, so the whole import takes longer than two minutes.
+      if (init?.method !== "GET" && /\/(transactions|income)\?/.test(url)) now += 50_000;
+      if (url.includes("/users?") && init?.method === "PATCH") { const at = JSON.parse(String(init.body)).google_sheets_config?.pending?.at; if (at) times.push(at); }
+      return inner(input, init);
+    });
+    const start = now; await importNow(); clock.mockRestore();
+    expect(now - start).toBeGreaterThan(120_000); expect(times.length).toBeGreaterThan(2);
+    times.slice(1).forEach((at, index) => expect(Date.parse(at) - Date.parse(times[index])).toBeLessThan(120_000));
+    expect(await summary()).toHaveLength(4);
+  });
+
+  it("reads the time from the database before taking an import back", async () => {
+    await open(); await importNow(); const before = await summary(); const { undo } = await config();
+    // This window has not heard that the other one is still importing.
+    await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending}', $1)", [JSON.stringify({ ...undo, at: minutes(0) })]);
+    sheet = ownersLayout({ expenses: [...BASE, E("2025-01-09", "New Shop", 1)] });
+    await expect(importNow()).rejects.toThrow("Another import is still running");
+    expect(await summary()).toEqual(before);
+  });
+
+  it("stops without a trace when another window took the import back while this one slept", async () => {
+    await open(); const { plan: made, next } = await run(() => plan());
+    const slow = holdAnswer((method, url) => method === "POST" && url.includes("/income?")); const importing = run(() => app.importSheet(made, next)).then(() => "done", (error: Error) => error.message);
+    await slow.arrived;
+    await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending}', 'null')");
+    slow.release();
+    expect(await importing).toMatch(/another window took this import back/);
+    expect(await summary()).toEqual([]); expect(await count("transactions", "source_id is not null")).toBe(0);
+    await importNow(); expect(await summary()).toHaveLength(4);
   });
 });
 

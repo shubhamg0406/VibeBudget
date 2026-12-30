@@ -81,6 +81,34 @@ describe("the Google Sheet screen", () => {
     expect(readSheet).toHaveBeenLastCalledWith("1AbCdEfGhIjKlMnOpQrStUvWxYz012345", "google");
   });
 
+  it("names the connected sheet before the first check, with a way to use another one", async () => {
+    const readSheet = vi.fn(async () => ({ ...ownSheet(), title: "[RETIRED] Example budget" }));
+    const seed = { googleSheetsConfig: { spreadsheetId: "sheet-retired", spreadsheetTitle: "[RETIRED] Example budget" } };
+    const first = renderWithProviders(<App />, { route: "/settings/google-sheet?review", seed, firebase: { readSheet, googleSheetsConnected: true } });
+    expect(screen.getByText("[RETIRED] Example budget")).toBeInTheDocument(); expect(readSheet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Check my sheet" }));
+    // The review says it again, also above a question.
+    expect(await screen.findByText("Your sheet")).toBeInTheDocument(); expect(screen.getByText("[RETIRED] Example budget")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use a different sheet" }));
+    expect(screen.getByLabelText(/paste the link/i)).toBeInTheDocument();
+    first.unmount();
+    renderWithProviders(<App />, { route: "/settings/google-sheet", seed, firebase: { readSheet, googleSheetsConnected: true } });
+    fireEvent.click(screen.getByRole("button", { name: "Use a different sheet" }));
+    expect(screen.getByLabelText(/paste the link/i)).toBeInTheDocument();
+  });
+
+  it("offers to remove unused starting categories, off by default and by name", async () => {
+    const importSheet = vi.fn(async () => undefined);
+    openSettings("Google Sheet", { seed: { transactions: [], expenseCategories: [{ id: "a", name: "Alcohol", target_amount: 0 }, { id: "g", name: "Groceries", target_amount: 0 }] }, firebase: { readSheet: async () => ownSheet(), importSheet } });
+    fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: LINK } }); fireEvent.click(screen.getByRole("button", { name: "Read this sheet" }));
+    const option = await screen.findByRole("switch", { name: "Remove unused starting categories" });
+    expect(option).toHaveAttribute("aria-checked", "false"); expect(screen.getByText(/not in this sheet: .*Alcohol/)).toBeInTheDocument();
+    fireEvent.click(option); fireEvent.click(screen.getByRole("button", { name: /^(Import|Apply)/ }));
+    await waitFor(() => expect(importSheet).toHaveBeenCalled());
+    const [plan, connection] = importSheet.mock.calls[0] as unknown as [{ deleteCategories: { expense: Array<{ id: string }> } }, object];
+    expect(plan.deleteCategories.expense.map((item) => item.id)).toEqual(["a"]); expect(connection).not.toHaveProperty("removeUnused");
+  });
+
   it("refuses something that is not a sheet link", async () => {
     openSettings("Google Sheet");
     fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: "https://example.com" } });
@@ -179,11 +207,27 @@ describe("things that cannot be undone", () => {
     openSettings("Clear data", { seed: { transactions: [makeTransaction()] }, firebase: { wipeData } });
     fireEvent.click(screen.getByRole("button", { name: /Clear all expenses/ }));
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText(/All 1 expenses are removed/)).toBeInTheDocument();
+    expect(dialog.getByText(/1 expense is removed/)).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "Clear all expenses" })).toBeDisabled();
     fireEvent.change(dialog.getByRole("textbox"), { target: { value: "DELETE" } });
     fireEvent.click(dialog.getByRole("button", { name: "Clear all expenses" }));
     await waitFor(() => expect(wipeData).toHaveBeenCalledWith("expenses"));
+    expect(await screen.findByText("1 expense cleared.")).toBeInTheDocument();
+  });
+
+  it("tells what happened to the categories", async () => {
+    const wipeData = vi.fn(async () => undefined);
+    openSettings("Clear data", { seed: { transactions: [makeTransaction()], income: [] }, firebase: { wipeData } });
+    const go = async (label: string, said: RegExp, type: string, done: RegExp) => {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}`) }));
+      const dialog = within(screen.getByRole("dialog")); expect(dialog.getByText(said)).toBeInTheDocument();
+      fireEvent.change(dialog.getByRole("textbox"), { target: { value: "DELETE" } }); fireEvent.click(dialog.getByRole("button", { name: label }));
+      expect(await screen.findByText(done)).toBeInTheDocument(); expect(wipeData).toHaveBeenLastCalledWith(type);
+    };
+    await go("Delete all expense categories", /1 expense still uses a category and moves to “Misc.”/, "deleteExpenseCategories", /deleted\. 1 expense moved to “Misc.”\./);
+    await go("Delete all income categories", /none are left/, "deleteIncomeCategories", /deleted\. None are left\./);
+    await go("Go back to the starting expense categories", /the 23 starting categories come back/, "expenseCategories", /^Done\. The 23 starting categories are back\./);
+    await go("Go back to the starting income categories", /the 6 starting categories come back/, "incomeCategories", /^Done\. The 6 starting categories are back\.$/);
   });
 
   it("asks before deleting the account, and shows an error without closing", async () => {

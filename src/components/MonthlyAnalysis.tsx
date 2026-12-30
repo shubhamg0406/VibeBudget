@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useFirebase } from "../contexts/FirebaseContext";
+import { barWidth } from "../utils/barWidth";
 import { EmptyState } from "./common/EmptyState";
 import { convertToBaseCurrency, getCurrencySymbol } from "../utils/currencyUtils";
 import { formatDate, getLastDayOfMonth, isDateInRange } from "../utils/dateUtils";
@@ -51,6 +52,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
   const now = new Date();
   const currentMonth = getMonthInputValue(now);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [showQuiet, setShowQuiet] = useState(false);
   const selectedMonthDate = parseMonthInputValue(selectedMonth, now);
   const selectedMonthKey = getMonthInputValue(selectedMonthDate);
   const monthName = MONTH_NAMES[selectedMonthDate.getMonth()];
@@ -129,6 +131,11 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
       })
       .sort((a, b) => b.spend - a.spend);
   }, [categoryGroups, monthTransactions, prevTransactions, totalSpend, preferences]);
+
+  // A refund counts as activity, so it is never folded away.
+  const activeCategories = categorySpending.filter((cat) => Math.abs(cat.spend) >= 0.005);
+  const quietCategories = categorySpending.filter((cat) => !activeCategories.includes(cat));
+  const listedCategories = showQuiet ? [...activeCategories, ...quietCategories] : activeCategories;
 
   const activeTargets = categorySpending.filter((cat) => cat.target > 0);
   const onTrackCount = activeTargets.filter((cat) => cat.progress <= 100).length;
@@ -316,7 +323,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-[1.1rem] font-bold">Category Spending</h3>
                   <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-fintech-muted">
-                    {categorySpending.length} categories
+                    {activeCategories.length} of {categorySpending.length} categories
                   </span>
                 </div>
                 {categorySpending.length === 0 ? (
@@ -328,7 +335,10 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                   />
                 ) : (
                   <div className="space-y-2">
-                    {categorySpending.map((cat, index) => (
+                    {activeCategories.length === 0 && (
+                      <p className="py-2 text-sm text-fintech-muted">{monthTransactions.length === 0 ? "No spending this month" : "No spending in your categories this month"}</p>
+                    )}
+                    {listedCategories.map((cat, index) => (
                       <div
                         key={cat.id}
                         className="rounded-lg border bg-[var(--app-panel-muted)] px-3 py-2.5"
@@ -359,7 +369,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                                   ? "bg-amber-400"
                                   : "bg-fintech-accent"
                               }`}
-                              style={{ width: `${Math.max(2, Math.min(100, cat.progress || cat.pctOfTotal))}%` }}
+                              style={{ width: barWidth(cat.target > 0 ? cat.progress : cat.pctOfTotal, 2) }}
                             />
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -387,6 +397,11 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                         )}
                       </div>
                     ))}
+                    {quietCategories.length > 0 && (
+                      <button onClick={() => setShowQuiet(!showQuiet)} aria-expanded={showQuiet} className="min-h-11 w-full rounded-lg text-sm font-semibold text-fintech-accent hover:bg-[var(--app-ghost)]">
+                        {showQuiet ? "Hide categories without spending" : "Show all categories"}
+                      </button>
+                    )}
                   </div>
                 )}
               </section>
@@ -421,7 +436,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                     <div className="h-3 rounded-full bg-[var(--app-progress-bg)] p-0.5">
                       <motion.div
                         initial={{ width: 0 }}
-                        animate={{ width: `${Math.max(2, Math.min(100, overallUtilization))}%` }}
+                        animate={{ width: barWidth(overallUtilization, 2) }}
                         className={`h-full rounded-full ${
                           overallUtilization > 100
                             ? "bg-fintech-danger"

@@ -12,7 +12,8 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         injectRegister: null,
-        registerType: "autoUpdate",
+        // A new version waits until src/appUpdate.ts lets it in. "autoUpdate" would swap it in under an open page.
+        registerType: "prompt",
         includeAssets: ["favicon.ico", "apple-touch-icon.png"],
         manifest: {
           name: "VibeBudget",
@@ -30,7 +31,6 @@ export default defineConfig(({mode}) => {
         },
         workbox: {
           cleanupOutdatedCaches: true,
-          skipWaiting: true,
           navigateFallbackDenylist: [/^\/api\//],
           clientsClaim: true,
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],

@@ -45,6 +45,8 @@ export interface SheetConnection {
   currency?: string;
   /** Only while reviewing: take out entries of the older version that match no row. */
   removeOlder?: boolean;
+  /** Only while reviewing: delete starting categories that nothing uses. */
+  removeUnused?: boolean;
   lastRefreshAt?: string | null;
   /** Where each list was at the last import, to notice a tab that went missing. */
   tabs: Array<{ title: string; kind: EntryKind | "mixed" }>;
@@ -60,6 +62,8 @@ export interface ImportJournal {
   added: number; changed: number; removed: number;
   hidden: { transactions: string[]; income: string[] };
   newCategories: { expense: string[]; income: string[] };
+  /** Missing in journals of earlier versions. */
+  deletedCategories?: { expense: string[]; income: string[] };
   oldTargets: Array<{ kind: EntryKind; id: string; target: number }>;
   previous?: SheetConnection | null;
 }

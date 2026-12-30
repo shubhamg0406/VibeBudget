@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { FALLBACK_CATEGORY, sameCategory, STARTING_CATEGORIES } from "../utils/startingCategories";
 import { supabase } from "../lib/supabase";
 import {
   AiProviderConfig, Category, DriveConnection, ExpenseCategory, ImportBatch, ImportCommitOptions,
@@ -6,7 +7,7 @@ import {
   PlaidCategoryMapping, PlaidConnection, PlaidCredentials, Preferences, RecurringRule, TellerCategoryMapping, TellerConnection, TellerCredentials,
   Transaction, UpcomingRecurringInstance,
 } from "../types";
-import { applyPlan, loadDeletedSheetRows, revertImport } from "../sheets/apply";
+import { applyPlan, checkStored, loadDeletedSheetRows, PENDING_LIMIT_MS, revertImport } from "../sheets/apply";
 import { readWorkbook } from "../sheets/detect";
 import { loadGoogleSheet, loadSharedSheet, SheetAccessError } from "../sheets/load";
 import { getConnection, hasChanges, needsReview, nextConnection, planImport, portableState, sheetTag, type Budget, type SheetPlan } from "../sheets/plan";
@@ -24,7 +25,7 @@ import { mapPlaidCategory, mapPlaidIncomeCategory } from "../utils/plaidCategory
 import { mapTellerCategory, mapTellerIncomeCategory } from "../utils/tellerCategoryMap";
 import { apiJson } from "../lib/api";
 import {
-  clearTransactionsCache, loadDeletedImports, loadTable, patchRows, readTransactionsCache, renameCategoryOnRows,
+  clearTransactionsCache, deleteOtherCategories, hasAnyRow, loadDeletedImports, loadSheetState, loadTable, moveAllToCategory, patchRows, readTransactionsCache, renameCategoryOnRows,
   requireUserId, saveExpenseCategories, saveIncome, saveIncomeCategories, saveRecurringRules, saveTransactions,
   softDeleteRows, syncTransactions, wipeTable, writeTransactionsCache,
 } from "../lib/budgetDb";
@@ -36,17 +37,6 @@ const GOOGLE_ACCESS_TOKEN_OWNER_EMAIL_KEY = "vibebudgetGoogleAccessTokenOwnerEma
 const GOOGLE_ACCESS_TOKEN_TTL_MS = 50 * 60 * 1000;
 const LOCAL_STATE_KEY = "vibebudgetLocalState";
 const DEFAULT_BUDGET_FILE_NAME = "budget.json";
-const DEFAULT_CATEGORY_NAMES = [
-  "Alcohol", "Canada Investments", "Car fuel", "Car maintenance", "Car Parking",
-  "Clothing", "Donation", "Electronics", "Entertainment", "Gifts", "Going out food",
-  "Groceries", "Household Items", "India Transfer Investment", "Insurance", "Medical",
-  "Misc.", "Public transportation", "Rent", "Shopping", "Telecom", "Travel", "Utilities",
-];
-
-const DEFAULT_INCOME_CATEGORY_NAMES = [
-  "Card Refunds", "Expense Reimbursement", "Job", "Other", "Side Project", "Tax Refund",
-];
-
 const DEFAULT_CORE_EXCLUDED = ["Canada Investments", "India Transfer Investment"];
 
 const DEFAULT_PREFERENCES: Preferences = { baseCurrency: "CAD", exchangeRates: [], coreExcludedCategories: DEFAULT_CORE_EXCLUDED };
@@ -88,8 +78,7 @@ const hasRequiredSheetsScopes = async (token: string) => {
   } catch { return false; }
 };
 
-const CANONICAL_EXPENSE_CATEGORY_NAMES = DEFAULT_CATEGORY_NAMES.map((n) => normalizeCategoryName(n)).sort((a, b) => a.localeCompare(b));
-const FALLBACK_EXPENSE_CATEGORY_NAME = "Misc.";
+const FALLBACK_EXPENSE_CATEGORY_NAME = FALLBACK_CATEGORY.expense;
 
 const normalizeExpenseCategoryName = (name: string) => {
   const n = normalizeCategoryName(name);
@@ -108,17 +97,20 @@ const dedupeCategoriesByName = <T extends { id: string; name: string; target_amo
   return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
 };
 
-const createDefaultExpenseCategories = (): ExpenseCategory[] => CANONICAL_EXPENSE_CATEGORY_NAMES.map((name) => ({ id: crypto.randomUUID(), name, target_amount: 0 }));
+const startingCategories = (kind: "expense" | "income"): ExpenseCategory[] => STARTING_CATEGORIES[kind].map((name) => ({ id: crypto.randomUUID(), name, target_amount: 0 }));
 
-const createDefaultIncomeCategories = (): IncomeCategory[] =>
-  [...DEFAULT_INCOME_CATEGORY_NAMES].sort((a, b) => a.localeCompare(b)).map((name) => ({ id: crypto.randomUUID(), name, target_amount: 0 }));
-
-const migrateExpenseCategories = (categories: ExpenseCategory[]) => {
-  const normalized = dedupeCategoriesByName(categories.map((c) => ({ ...c, name: normalizeExpenseCategoryName(c.name) })));
-  return normalized.length > 0 ? normalized : createDefaultExpenseCategories();
-};
-
+const migrateExpenseCategories = (categories: ExpenseCategory[]) => dedupeCategoriesByName(categories.map((c) => ({ ...c, name: normalizeExpenseCategoryName(c.name) })));
 const migrateIncomeCategories = (categories: IncomeCategory[]) => dedupeCategoriesByName(categories.map((c) => ({ ...c, name: normalizeCategoryName(c.name) })));
+/**
+ * An empty list stays empty when the person deleted their categories. Accounts from before categories
+ * were stored have no rows at all, not even deleted ones. Those give null, and see the starting list.
+ */
+const loadCategories = async (kind: "expense" | "income", uid: string): Promise<ExpenseCategory[] | null> => {
+  const table = kind === "expense" ? "categories" : "income_categories";
+  const saved = await loadTable<ExpenseCategory>(table, uid);
+  if (saved.length === 0 && !await hasAnyRow(table, uid)) return null;
+  return kind === "expense" ? migrateExpenseCategories(saved) : migrateIncomeCategories(saved);
+};
 const migrateTransactions = (txs: Transaction[]) => txs.map((t) => ({ ...t, category_name: normalizeExpenseCategoryName(t.category_name) }));
 const migrateIncomeRecords = (items: Income[]) => items.map((i) => ({ ...i, category: normalizeCategoryName(i.category) }));
 const migrateExcludedCategories = (cats?: string[]) => Array.from(new Set((cats || DEFAULT_CORE_EXCLUDED).map(normalizeCategoryName)));
@@ -184,7 +176,7 @@ export interface FirebaseContextType {
   signIn: () => Promise<void>; logout: () => Promise<void>;
   addTransaction: (data: Omit<Transaction, "id">) => Promise<void>;
   updateTransaction: (id: string, data: Partial<Transaction>) => Promise<void>;
-  deleteTransaction: (id: string) => Promise<void>; refreshTransactionsNow: () => Promise<number>;
+  deleteTransaction: (id: string) => Promise<void>; refreshTransactionsNow: (options?: { complete?: boolean }) => Promise<number>;
   addIncome: (data: Omit<Income, "id">) => Promise<void>;
   updateIncome: (id: string, data: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
@@ -256,7 +248,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [dataReady, setDataReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [budgetId, setBudgetId] = useState<string | null>(null);
-  const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>(createDefaultExpenseCategories());
+  const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
   const [incomeCategories, setIncomeCategories] = useState<IncomeCategory[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [income, setIncome] = useState<Income[]>([]);
@@ -321,14 +313,8 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (uid) writeTransactionsCache(uid, items);
   }, []);
   const applyIncome = useCallback((items: Income[]) => { incomeRef.current = items; setIncome(items); }, []);
-  const applyExpenseCategories = useCallback((items: ExpenseCategory[], uid?: string) => {
-    expenseCategoriesRef.current = items; setExpenseCategories(items);
-    if (uid) writeSessionCache(uid, "expenseCategories", items);
-  }, []);
-  const applyIncomeCategories = useCallback((items: IncomeCategory[], uid?: string) => {
-    incomeCategoriesRef.current = items; setIncomeCategories(items);
-    if (uid) writeSessionCache(uid, "incomeCategories", items);
-  }, []);
+  const applyExpenseCategories = useCallback((items: ExpenseCategory[]) => { expenseCategoriesRef.current = items; setExpenseCategories(items); }, []);
+  const applyIncomeCategories = useCallback((items: IncomeCategory[]) => { incomeCategoriesRef.current = items; setIncomeCategories(items); }, []);
   const applyRecurringRules = useCallback((items: RecurringRule[], uid?: string) => {
     recurringRulesRef.current = items; setRecurringRules(items);
     if (uid) writeSessionCache(uid, "recurringRules", items);
@@ -348,7 +334,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const resetBudgetState = useCallback(() => {
     setDataReady(false); setBudgetId(null);
-    applyExpenseCategories(createDefaultExpenseCategories()); applyIncomeCategories([]);
+    applyExpenseCategories([]); applyIncomeCategories([]);
     applyTransactions([]); applyIncome([]); applyRecurringRules([]);
     applyProfile({
       preferences: DEFAULT_PREFERENCES, googleSheetsConfig: null, driveConnection: null, plaidConnection: null, plaidCategoryMappings: [],
@@ -408,12 +394,12 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       preferences: DEFAULT_PREFERENCES,
     });
     if (error) throw error;
-    const expense = createDefaultExpenseCategories();
-    const incomeDefaults = createDefaultIncomeCategories();
+    const expense = startingCategories("expense");
+    const incomeDefaults = startingCategories("income");
     await saveExpenseCategories(nu.id, expense);
     await saveIncomeCategories(nu.id, incomeDefaults);
-    applyExpenseCategories(expense, nu.id);
-    applyIncomeCategories(incomeDefaults, nu.id);
+    applyExpenseCategories(expense);
+    applyIncomeCategories(incomeDefaults);
   }, [applyExpenseCategories, applyIncomeCategories]);
 
   const beginGoogleAuth = async (withDriveScopes = false) => { await signInWithGoogle(withDriveScopes); };
@@ -469,8 +455,8 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const [profile, expense, incomeCats, allTransactions, incomeRows, rules] = await Promise.all([
         supabase.from("users").select("*").eq("id", uid).maybeSingle(),
-        cachedOr("expenseCategories", () => loadTable<ExpenseCategory>("categories", uid)),
-        cachedOr("incomeCategories", () => loadTable<IncomeCategory>("income_categories", uid)),
+        loadCategories("expense", uid),
+        loadCategories("income", uid),
         syncTransactions(uid),
         loadTable<Income>("income", uid),
         cachedOr("recurringRules", loadRules),
@@ -483,8 +469,8 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       applyRecurringRules(rules, uid);
       if (profile.data) {
         applyProfileRow(profile.data);
-        applyExpenseCategories(migrateExpenseCategories(expense), expense.length > 0 ? uid : undefined);
-        applyIncomeCategories(incomeCats.length > 0 ? migrateIncomeCategories(incomeCats) : createDefaultIncomeCategories(), incomeCats.length > 0 ? uid : undefined);
+        applyExpenseCategories(expense || startingCategories("expense"));
+        applyIncomeCategories(incomeCats || startingCategories("income"));
       } else {
         await createNewAccount();
       }
@@ -577,7 +563,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await softDeleteRows("income_categories", uid, missing(incomeCategoriesRef.current, next.incomeCategories));
       await softDeleteRows("transactions", uid, missing(transactionsRef.current, next.transactions));
       await softDeleteRows("income", uid, missing(incomeRef.current, next.income));
-      applyExpenseCategories(next.expenseCategories, uid); applyIncomeCategories(next.incomeCategories, uid);
+      applyExpenseCategories(next.expenseCategories); applyIncomeCategories(next.incomeCategories);
       applyTransactions(next.transactions, uid); applyIncome(next.income);
       await saveUserProfilePatch({
         ...(parsed.googleSheetsConfig ? { googleSheetsConfig: portableState(parsed.googleSheetsConfig) } : {}),
@@ -636,7 +622,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     localStorage.removeItem(LOCAL_STATE_KEY);
     if (uid) {
       clearTransactionsCache(uid);
-      clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories'); clearSessionCache(uid, 'recurringRules');
+      clearSessionCache(uid, 'recurringRules');
     }
     // The AI conversation and other per-tab state.
     Object.keys(sessionStorage).filter((key) => /^vibebudget/i.test(key)).forEach((key) => sessionStorage.removeItem(key));
@@ -689,9 +675,9 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   };
 
-  const refreshTransactionsNow = useCallback(async (): Promise<number> => {
+  const refreshTransactionsNow = useCallback(async ({ complete = false } = {}): Promise<number> => {
     const uid = await requireUserId();
-    const [rows, incomeRows] = await Promise.all([syncTransactions(uid), loadTable<Income>("income", uid)]);
+    const [rows, incomeRows] = await Promise.all([syncTransactions(uid, { complete }), loadTable<Income>("income", uid)]);
     applyTransactions(migrateTransactions(rows)); applyIncome(migrateIncomeRecords(incomeRows));
     return rows.length;
   }, [applyIncome, applyTransactions]);
@@ -707,14 +693,14 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return loadGoogleSheet(token, spreadsheetId);
   };
 
-  /** Another device may have changed the budget, so comparisons always start from what is stored. */
+  /** Another device may have changed the budget, so comparisons always start from a complete read of the database, never from the saved copy. */
   const reloadBudget = useCallback(async (): Promise<Budget> => {
     const uid = await requireUserId();
     const [, expense, incomeCats] = await Promise.all([
-      refreshTransactionsNow(), loadTable<ExpenseCategory>("categories", uid), loadTable<IncomeCategory>("income_categories", uid),
+      refreshTransactionsNow({ complete: true }), loadCategories("expense", uid), loadCategories("income", uid),
     ]);
-    if (expense.length > 0) applyExpenseCategories(migrateExpenseCategories(expense), uid);
-    if (incomeCats.length > 0) applyIncomeCategories(migrateIncomeCategories(incomeCats), uid);
+    if (expense) applyExpenseCategories(expense);
+    if (incomeCats) applyIncomeCategories(incomeCats);
     return { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current };
   }, [applyExpenseCategories, applyIncomeCategories, refreshTransactionsNow]);
 
@@ -725,13 +711,16 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const recoverImport = useCallback(async () => {
-    const pending = sheetsConfigRef.current?.pending;
+    const uid = await requireUserId();
+    // Another window renews the time while its import runs, and this one may not have heard of it.
+    const state = await loadSheetState(uid);
+    applyProfile({ googleSheetsConfig: state });
+    const pending = state?.pending;
     if (!pending) return;
-    // A fresh one may still be running in another window.
-    if (Date.now() - new Date(pending.at).getTime() < 2 * 60_000) throw new Error("Another import is still running. Please try again in two minutes.");
-    await revertImport(await requireUserId(), pending, sheetsConfigRef.current, saveSheetState);
+    if (Date.now() - new Date(pending.at).getTime() < PENDING_LIMIT_MS) throw new Error("Another import is still running. Please try again in two minutes.");
+    await revertImport(uid, pending, sheetsConfigRef.current, saveSheetState);
     await reloadBudget();
-  }, [reloadBudget, saveSheetState]);
+  }, [applyProfile, reloadBudget, saveSheetState]);
 
   const importSheet = async (plan: SheetPlan, connection?: SheetConnection) => {
     if (syncInFlightRef.current) throw new Error("An import is already running.");
@@ -740,7 +729,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const uid = await requireUserId();
       await recoverImport();
       // Nothing new: keep the last real import as the one that can be undone.
-      if (!hasChanges(plan)) { if (connection) await saveSheetState({ connection }); return; }
+      if (!hasChanges(plan)) { await checkStored(uid, plan); if (connection) await saveSheetState({ connection }); return; }
       // The starting categories may exist only on screen so far.
       await saveExpenseCategories(uid, expenseCategoriesRef.current, true);
       await saveIncomeCategories(uid, incomeCategoriesRef.current, true);
@@ -762,12 +751,13 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const undoLastImport = async () => {
-    const journal = sheetsConfigRef.current?.undo;
-    if (!journal) throw new Error("There is no import to undo.");
     if (syncInFlightRef.current) throw new Error("An import is already running.");
     syncInFlightRef.current = true;
     try {
       const uid = await requireUserId();
+      await recoverImport();
+      const journal = sheetsConfigRef.current?.undo;
+      if (!journal) throw new Error("There is no import to undo.");
       // Kept as pending while it runs, so an undo that is cut off is finished later.
       await saveSheetState({ pending: { ...journal, at: getIsoNow() }, undo: null });
       await revertImport(uid, journal, sheetsConfigRef.current, saveSheetState);
@@ -781,16 +771,29 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const pendingImport = googleSheetsConfig?.pending;
   useEffect(() => {
     if (!dataReady || !pendingImport || syncInFlightRef.current) return;
-    const wait = Math.max(0, 2 * 60_000 + 1000 - (Date.now() - new Date(pendingImport.at).getTime()));
+    const wait = Math.max(0, PENDING_LIMIT_MS + 1000 - (Date.now() - new Date(pendingImport.at).getTime()));
     const timer = window.setTimeout(() => {
       if (!syncInFlightRef.current && sheetsConfigRef.current?.pending) void recoverImport().catch((error) => console.error("Failed to take back an unfinished import", error));
     }, wait);
     return () => window.clearTimeout(timer);
   }, [dataReady, pendingImport, recoverImport]);
 
+  /** The id of a category by name. One that does not exist is created. */
+  const ensureCategoryId = useCallback(async (kind: "expense" | "income", uid: string, name: string) => {
+    const wanted = normalizeCategoryName(name) || FALLBACK_CATEGORY[kind];
+    const current = kind === "expense" ? expenseCategoriesRef.current : incomeCategoriesRef.current;
+    const existing = current.find((item) => sameCategory(item.name, wanted));
+    if (existing) return existing.id;
+    const created = { id: crypto.randomUUID(), name: wanted, target_amount: 0 };
+    const next = [...current, created].sort((a, b) => a.name.localeCompare(b.name));
+    if (kind === "expense") { await saveExpenseCategories(uid, [created]); applyExpenseCategories(next); }
+    else { await saveIncomeCategories(uid, [created]); applyIncomeCategories(next); }
+    return created.id;
+  }, [applyExpenseCategories, applyIncomeCategories]);
+
   const addTransaction = async (data: Omit<Transaction, "id">) => {
     const uid = await requireUserId();
-    const item: Transaction = { ...data, id: crypto.randomUUID(), updated_at: getIsoNow() };
+    const item: Transaction = { ...data, category_id: data.category_id || await ensureCategoryId("expense", uid, data.category_name), id: crypto.randomUUID(), updated_at: getIsoNow() };
     await saveTransactions(uid, [item]);
     applyTransactions([...transactionsRef.current, item], uid);
   };
@@ -798,6 +801,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updateTransaction = async (id: string, data: Partial<Transaction>) => {
     const uid = await requireUserId();
     const { id: _id, ...patch } = data;
+    if (patch.category_id === "" && patch.category_name) patch.category_id = await ensureCategoryId("expense", uid, patch.category_name);
     await patchRows("transactions", uid, [id], patch);
     applyTransactions(transactionsRef.current.map((item) => item.id === id ? { ...item, ...patch } : item), uid);
   };
@@ -808,19 +812,9 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applyTransactions(transactionsRef.current.filter((item) => item.id !== id), uid);
   };
 
-  const ensureIncomeCategoryId = async (uid: string, name: string) => {
-    const nn = normalizeCategoryName(name);
-    const existing = incomeCategoriesRef.current.find((c) => normalizeCategoryName(c.name) === nn);
-    if (existing) return existing.id;
-    const created: IncomeCategory = { id: crypto.randomUUID(), name: nn, target_amount: 0 };
-    await saveIncomeCategories(uid, [created]);
-    applyIncomeCategories([...incomeCategoriesRef.current, created].sort((a, b) => a.name.localeCompare(b.name)), uid);
-    return created.id;
-  };
-
   const addIncome = async (data: Omit<Income, "id">) => {
     const uid = await requireUserId();
-    const item: Income = { ...data, id: crypto.randomUUID(), category_id: data.category_id || await ensureIncomeCategoryId(uid, data.category) };
+    const item: Income = { ...data, id: crypto.randomUUID(), category_id: data.category_id || await ensureCategoryId("income", uid, data.category) };
     await saveIncome(uid, [item]);
     applyIncome([...incomeRef.current, item]);
   };
@@ -828,7 +822,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updateIncome = async (id: string, data: Partial<Income>) => {
     const uid = await requireUserId();
     const { id: _id, ...patch } = data;
-    if (patch.category) patch.category_id = await ensureIncomeCategoryId(uid, patch.category);
+    if (patch.category) patch.category_id = await ensureCategoryId("income", uid, patch.category);
     await patchRows("income", uid, [id], patch);
     applyIncome(incomeRef.current.map((item) => item.id === id ? { ...item, ...patch } : item));
   };
@@ -861,6 +855,11 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const today = getTodayStr();
     const expenseKeys = new Set(transactionsRef.current.filter((i) => i.recurring_rule_id).map((i) => `${i.recurring_rule_id}::${i.date}`));
     const incomeKeys = new Set(incomeRef.current.filter((i) => i.recurring_rule_id).map((i) => `${i.recurring_rule_id}::${i.date}`));
+    // The rule's category may have been deleted since.
+    const categoryFor = async (kind: "expense" | "income", id: string | undefined, name: string) => {
+      const known = (kind === "expense" ? expenseCategoriesRef.current : incomeCategoriesRef.current).find((item) => item.id === id);
+      return known || { id: await ensureCategoryId(kind, uid, name), name };
+    };
     let skipped = 0;
     const newTransactions: Transaction[] = []; const newIncome: Income[] = []; const changedRules: RecurringRule[] = [];
     for (const rule of recurringRulesRef.current.filter((r) => r.is_active)) {
@@ -872,8 +871,8 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           id: `recurring-${rule.id}-${dueDate}`, date: dueDate, amount: rule.amount, currency: rule.original_currency,
           notes: rule.notes || "", recurring_rule_id: rule.id, is_recurring_instance: true, updated_at: getIsoNow(),
         };
-        if (rule.type === "expense") newTransactions.push({ ...shared, vendor: rule.vendor || "Recurring expense", category_id: rule.category_id || "", category_name: rule.category_name || "Misc." });
-        else newIncome.push({ ...shared, source: rule.source || "Recurring income", category_id: rule.category_id, category: rule.category || "Recurring" });
+        if (rule.type === "expense") newTransactions.push({ ...shared, vendor: rule.vendor || "Recurring expense", ...await categoryFor("expense", rule.category_id, rule.category_name || FALLBACK_CATEGORY.expense).then(({ id, name }) => ({ category_id: id, category_name: name })) });
+        else newIncome.push({ ...shared, source: rule.source || "Recurring income", ...await categoryFor("income", rule.category_id, rule.category || "Recurring").then(({ id, name }) => ({ category_id: id, category: name })) });
       }
       if (occurrences.length > 0) changedRules.push({ ...rule, last_generated_month: occurrences[occurrences.length - 1].month });
     }
@@ -887,7 +886,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       applyRecurringRules(recurringRulesRef.current.map((rule) => byId.get(rule.id) || rule), uid);
     }
     return { generated: newTransactions.length + newIncome.length, skipped };
-  }, [applyIncome, applyRecurringRules, applyTransactions]);
+  }, [applyIncome, applyRecurringRules, applyTransactions, ensureCategoryId]);
 
   const getUpcomingRecurring = (days = 30) => computeUpcoming(recurringRulesRef.current.filter((r) => r.is_active), getTodayStr(), days);
 
@@ -906,13 +905,13 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const saveExpenseCategory = async (category: ExpenseCategory) => {
     const uid = await requireUserId();
     await saveExpenseCategories(uid, [category]);
-    applyExpenseCategories([...expenseCategoriesRef.current.filter((item) => item.id !== category.id), category].sort((a, b) => a.name.localeCompare(b.name)), uid);
+    applyExpenseCategories([...expenseCategoriesRef.current.filter((item) => item.id !== category.id), category].sort((a, b) => a.name.localeCompare(b.name)));
     return uid;
   };
   const saveIncomeCategory = async (category: IncomeCategory) => {
     const uid = await requireUserId();
     await saveIncomeCategories(uid, [category]);
-    applyIncomeCategories([...incomeCategoriesRef.current.filter((item) => item.id !== category.id), category].sort((a, b) => a.name.localeCompare(b.name)), uid);
+    applyIncomeCategories([...incomeCategoriesRef.current.filter((item) => item.id !== category.id), category].sort((a, b) => a.name.localeCompare(b.name)));
     return uid;
   };
 
@@ -939,12 +938,12 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const deleteExpenseCategory = async (id: string) => {
     const uid = await requireUserId();
     await softDeleteRows("categories", uid, [id]);
-    applyExpenseCategories(expenseCategoriesRef.current.filter((item) => item.id !== id), uid);
+    applyExpenseCategories(expenseCategoriesRef.current.filter((item) => item.id !== id));
   };
   const deleteIncomeCategory = async (id: string) => {
     const uid = await requireUserId();
     await softDeleteRows("income_categories", uid, [id]);
-    applyIncomeCategories(incomeCategoriesRef.current.filter((item) => item.id !== id), uid);
+    applyIncomeCategories(incomeCategoriesRef.current.filter((item) => item.id !== id));
   };
 
   // Entries store the category name as well, so a rename has to reach them.
@@ -1030,7 +1029,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     await saveExpenseCategories(uid, [...touchedExpenseCategories.values()]);
     await saveIncomeCategories(uid, [...touchedIncomeCategories.values()]);
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-    applyExpenseCategories(nextExpenseCategories.sort(byName), uid); applyIncomeCategories(nextIncomeCategories.sort(byName), uid);
+    applyExpenseCategories(nextExpenseCategories.sort(byName)); applyIncomeCategories(nextIncomeCategories.sort(byName));
     await saveTransactions(uid, [...touchedTransactions.values()]);
     applyTransactions([...nextTransactions.values()], uid);
     await saveIncome(uid, [...touchedIncome.values()]);
@@ -1045,28 +1044,52 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return commitImport(batch, { includeDuplicates: !isUpsert }, onProgress);
   };
 
+  /** What is stored now, also by another device. */
+  const categoriesInUse = async (kind: "expense" | "income") => {
+    await reloadBudget();
+    const [categories, entries] = kind === "expense"
+      ? [expenseCategoriesRef.current, transactionsRef.current.map((item) => ({ id: item.category_id, name: item.category_name }))]
+      : [incomeCategoriesRef.current, incomeRef.current.map((item) => ({ id: item.category_id, name: item.category }))];
+    return { categories, entries, used: categories.filter((category) => entries.some(({ id, name }) => id === category.id || sameCategory(name, category.name))) };
+  };
+  const replaceCategories = async (kind: "expense" | "income", uid: string, next: ExpenseCategory[]) => {
+    await (kind === "expense" ? saveExpenseCategories : saveIncomeCategories)(uid, next);
+    await deleteOtherCategories(kind === "expense" ? "categories" : "income_categories", uid, next.map((item) => item.id));
+    const sorted = [...next].sort((a, b) => a.name.localeCompare(b.name));
+    if (kind === "expense") applyExpenseCategories(sorted); else applyIncomeCategories(sorted);
+  };
+
+  /** The starting list without targets. Categories that entries use stay too, so no entry loses its category. */
+  const resetCategories = async (kind: "expense" | "income", uid: string) => {
+    const { categories, used } = await categoriesInUse(kind);
+    const starting = startingCategories(kind).map((item) => categories.find((category) => sameCategory(category.name, item.name)) || item);
+    await replaceCategories(kind, uid, [...starting, ...used.filter((item) => !starting.includes(item))].map((item) => ({ ...item, target_amount: 0 })));
+  };
+
+  /** Leaves no category, or only "Misc." or "Other" when there are entries to put in it. */
+  const deleteCategories = async (kind: "expense" | "income", uid: string) => {
+    const { categories, entries } = await categoriesInUse(kind);
+    // Leaves a deleted row behind, so an empty list is known to be on purpose.
+    await (kind === "expense" ? saveExpenseCategories : saveIncomeCategories)(uid, categories, true);
+    if (entries.length === 0) { await replaceCategories(kind, uid, []); return; }
+    const name = FALLBACK_CATEGORY[kind];
+    const fallback = { id: crypto.randomUUID(), ...categories.find((item) => sameCategory(item.name, name)), name, target_amount: 0 };
+    await (kind === "expense" ? saveExpenseCategories : saveIncomeCategories)(uid, [fallback]);
+    await moveAllToCategory(kind, uid, fallback);
+    if (kind === "expense") applyTransactions(transactionsRef.current.map((item) => ({ ...item, category_id: fallback.id, category_name: name })), uid);
+    else applyIncome(incomeRef.current.map((item) => ({ ...item, category_id: fallback.id, category: name })));
+    await replaceCategories(kind, uid, [fallback]);
+  };
+
   const wipeData = async (type: string) => {
     const uid = await requireUserId();
-    const idsNotIn = (current: Array<{ id: string }>, next: Array<{ id: string }>) => current.filter((item) => !next.some((kept) => kept.id === item.id)).map((item) => item.id);
     // An undo would bring back entries from before the wipe. Categories may be created again by a refresh.
     const sheets = sheetsConfigRef.current;
     if (sheets?.undo || sheets?.connection) await saveSheetState({ undo: null, ...(sheets.connection && /categories|targets/i.test(type) ? { connection: { ...sheets.connection, categoryMap: {} } } : {}) });
     if (type === "expenses") { await wipeTable("transactions", uid); applyTransactions([], uid); }
     else if (type === "income") { await wipeTable("income", uid); applyIncome([]); }
-    else if (type === "categories" || type === "targets" || type === "expenseCategories") {
-      const defaults = createDefaultExpenseCategories();
-      await saveExpenseCategories(uid, defaults);
-      await softDeleteRows("categories", uid, idsNotIn(expenseCategoriesRef.current, defaults));
-      applyExpenseCategories(defaults, uid);
-    } else if (type === "incomeCategories") {
-      // Keep the categories that income entries still use, without their targets.
-      const inUse = new Set(incomeRef.current.map((item) => item.category_id));
-      const used = incomeCategoriesRef.current.filter((item) => inUse.has(item.id)).map((item) => ({ ...item, target_amount: 0 }));
-      const next = used.length > 0 ? used : createDefaultIncomeCategories();
-      await saveIncomeCategories(uid, next);
-      await softDeleteRows("income_categories", uid, idsNotIn(incomeCategoriesRef.current, next));
-      applyIncomeCategories(next, uid);
-    }
+    else if (type === "expenseCategories" || type === "incomeCategories") await resetCategories(type === "expenseCategories" ? "expense" : "income", uid);
+    else if (type === "deleteExpenseCategories" || type === "deleteIncomeCategories") await deleteCategories(type === "deleteExpenseCategories" ? "expense" : "income", uid);
   };
 
   const shareBudget = async () => { throw new Error("Shared budgets are disabled. Each Google account only sees its own data."); };
