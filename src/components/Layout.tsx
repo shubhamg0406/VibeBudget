@@ -59,7 +59,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDoc
                 <h1 className="text-2xl font-bold">{title}</h1>
                 <div className="flex items-center gap-1">
                   {user && onOpenAssistant && (
-                    <button onClick={onOpenAssistant} aria-label="Open AI assistant" title="Ask the AI assistant" className="flex h-11 w-11 items-center justify-center rounded-full text-fintech-accent hover:bg-[var(--app-hover)]"><Sparkles aria-hidden size={21} /></button>
+                    <button onClick={onOpenAssistant} aria-label="Ask the AI assistant" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full font-semibold text-fintech-accent hover:bg-[var(--app-hover)] lg:px-3.5"><Sparkles aria-hidden size={21} /><span className="hidden lg:inline">Ask</span></button>
                   )}
                   <button onClick={() => setShowProfileMenu((value) => !value)} aria-label="Your account" aria-expanded={showProfileMenu} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--app-hover)]">
                     {user?.photoURL ? <img src={user.photoURL} alt="" className="h-8 w-8 rounded-full object-cover" /> : <User aria-hidden size={21} className="text-fintech-muted" />}
