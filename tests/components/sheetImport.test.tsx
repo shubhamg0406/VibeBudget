@@ -432,8 +432,107 @@ describe("undo and failures", () => {
     expect(await summary()).not.toEqual(before);
     await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending,at}', '\"2025-01-01T00:00:00Z\"')");
     await open();
-    await waitFor(async () => expect(await summary()).toEqual(before), { timeout: 5000 });
-    await waitFor(async () => expect((await config()).pending).toBeNull());
+    // Clearing the journal is the last step, so everything has to be back by then.
+    await waitFor(async () => expect((await config()).pending).toBeNull(), { timeout: 5000 });
+    expect(await summary()).toEqual(before);
+  });
+});
+
+/** Lets a request through, but holds its answer until `release`. */
+const holdAnswer = (matches: (method: string, url: string) => boolean) => {
+  const inner = globalThis.fetch; let release!: () => void; let arrive!: () => void; let used = false;
+  const released = new Promise<void>((resolve) => { release = resolve; }); const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+  vi.stubGlobal("fetch", async (input: any, init?: RequestInit) => {
+    const answer = await inner(input, init);
+    if (!used && matches(init?.method || "GET", String(input?.url || input))) { used = true; arrive(); await released; }
+    return answer;
+  });
+  return { arrived, release };
+};
+
+describe("what is really stored", () => {
+  const cacheKey = `vb_transactions_cache:${user.id}`; const syncKey = `vb_tx_sync_v2:${user.id}`;
+
+  it("an answer that arrives after the saved copy was cleared does not bring it back", async () => {
+    const view = await open(); await importNow();
+    const late = holdAnswer((method, url) => method === "GET" && url.includes("/transactions?"));
+    const reload = app.refreshTransactionsNow(); await late.arrived; view.unmount();
+    await local.db.exec("delete from public.transactions; delete from public.income; update public.users set google_sheets_config = null;");
+    localStorage.removeItem(cacheKey); localStorage.removeItem(syncKey);
+    late.release(); await reload;
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+    await open(); expect((await importNow()).added).toBe(6); expect(await summary()).toHaveLength(4);
+  });
+
+  it("imports what was cleared on another device, even when this browser still has a copy", async () => {
+    await open(); await importNow();
+    // That device's clock is an hour behind, so its change does not look recent.
+    await local.db.query("update public.transactions set deleted = true, source_id = null, updated_at = now() - interval '1 hour'");
+    await app.refreshTransactionsNow(); expect(app.transactions).toHaveLength(4);
+    expect((await importNow()).added).toBe(4); expect(await summary()).toHaveLength(4);
+  });
+
+  it("an edit here never puts older entries under another window's newer state", async () => {
+    await open(); await importNow();
+    localStorage.setItem(cacheKey, "[]"); localStorage.setItem(syncKey, JSON.stringify({ cursor: "2099-01-01T00:00:00.000Z", fullSyncAt: Date.now() }));
+    await run(() => app.addTransaction({ date: "2025-01-02", vendor: "Kiosk", amount: 2, category_id: "", category_name: "Coffee", notes: "" }));
+    expect(localStorage.getItem(cacheKey)).toBe("[]");
+  });
+
+  it("takes an import back and says so when the database holds less than planned", async () => {
+    await open(); const { plan: made, next } = await run(() => plan());
+    const lost = made.transactions[0].id;
+    await local.db.exec(`create or replace function public.lose_row() returns trigger language plpgsql as $$ begin if new.id = '${lost}' then new.deleted := true; end if; return new; end $$; create trigger lose_row before update on public.transactions for each row execute function public.lose_row();`);
+    try { await expect(run(() => app.importSheet(made, next))).rejects.toThrow(/Nothing was imported: 3 of 4 expenses were stored/); }
+    finally { await local.db.exec("drop trigger lose_row on public.transactions; drop function public.lose_row();"); }
+    expect(await summary()).toEqual([]); expect((await config()).pending).toBeNull(); expect(app.lastImport).toBeFalsy();
+    await importNow(); expect(await summary()).toHaveLength(4);
+  });
+
+  it("does not say everything is up to date when stored rows went missing since the review", async () => {
+    await open(); await importNow(); const { plan: made, next } = await run(() => plan());
+    await local.db.query("update public.transactions set deleted = true, source_id = null");
+    await expect(run(() => app.importSheet(made, next))).rejects.toThrow(/0 of 4 expenses were stored/);
+  });
+});
+
+describe("two windows", () => {
+  const minutes = (count: number) => new Date(Date.now() - count * 60_000).toISOString();
+
+  it("a long import keeps renewing its time, so another window leaves it alone", async () => {
+    await open(); let now = Date.now(); const clock = vi.spyOn(Date, "now").mockImplementation(() => now); const times: string[] = [];
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: any, init?: RequestInit) => {
+      const url = String(input?.url || input);
+      // Every write of entries takes 50 seconds, so the whole import takes longer than two minutes.
+      if (init?.method !== "GET" && /\/(transactions|income)\?/.test(url)) now += 50_000;
+      if (url.includes("/users?") && init?.method === "PATCH") { const at = JSON.parse(String(init.body)).google_sheets_config?.pending?.at; if (at) times.push(at); }
+      return inner(input, init);
+    });
+    const start = now; await importNow(); clock.mockRestore();
+    expect(now - start).toBeGreaterThan(120_000); expect(times.length).toBeGreaterThan(2);
+    times.slice(1).forEach((at, index) => expect(Date.parse(at) - Date.parse(times[index])).toBeLessThan(120_000));
+    expect(await summary()).toHaveLength(4);
+  });
+
+  it("reads the time from the database before taking an import back", async () => {
+    await open(); await importNow(); const before = await summary(); const { undo } = await config();
+    // This window has not heard that the other one is still importing.
+    await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending}', $1)", [JSON.stringify({ ...undo, at: minutes(0) })]);
+    sheet = ownersLayout({ expenses: [...BASE, E("2025-01-09", "New Shop", 1)] });
+    await expect(importNow()).rejects.toThrow("Another import is still running");
+    expect(await summary()).toEqual(before);
+  });
+
+  it("stops without a trace when another window took the import back while this one slept", async () => {
+    await open(); const { plan: made, next } = await run(() => plan());
+    const slow = holdAnswer((method, url) => method === "POST" && url.includes("/income?")); const importing = run(() => app.importSheet(made, next)).then(() => "done", (error: Error) => error.message);
+    await slow.arrived;
+    await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending}', 'null')");
+    slow.release();
+    expect(await importing).toMatch(/another window took this import back/);
+    expect(await summary()).toEqual([]); expect(await count("transactions", "source_id is not null")).toBe(0);
+    await importNow(); expect(await summary()).toHaveLength(4);
   });
 });
 

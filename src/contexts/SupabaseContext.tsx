@@ -7,7 +7,7 @@ import {
   PlaidCategoryMapping, PlaidConnection, PlaidCredentials, Preferences, RecurringRule, TellerCategoryMapping, TellerConnection, TellerCredentials,
   Transaction, UpcomingRecurringInstance,
 } from "../types";
-import { applyPlan, loadDeletedSheetRows, revertImport } from "../sheets/apply";
+import { applyPlan, checkStored, loadDeletedSheetRows, PENDING_LIMIT_MS, revertImport } from "../sheets/apply";
 import { readWorkbook } from "../sheets/detect";
 import { loadGoogleSheet, loadSharedSheet, SheetAccessError } from "../sheets/load";
 import { getConnection, hasChanges, needsReview, nextConnection, planImport, portableState, sheetTag, type Budget, type SheetPlan } from "../sheets/plan";
@@ -26,7 +26,7 @@ import { mapPlaidCategory, mapPlaidIncomeCategory } from "../utils/plaidCategory
 import { mapTellerCategory, mapTellerIncomeCategory } from "../utils/tellerCategoryMap";
 import { apiJson } from "../lib/api";
 import {
-  clearTransactionsCache, deleteOtherCategories, hasAnyRow, loadDeletedImports, loadTable, moveAllToCategory, patchRows, readTransactionsCache, renameCategoryOnRows,
+  clearTransactionsCache, deleteOtherCategories, hasAnyRow, loadDeletedImports, loadSheetState, loadTable, moveAllToCategory, patchRows, readTransactionsCache, renameCategoryOnRows,
   requireUserId, saveExpenseCategories, saveIncome, saveIncomeCategories, saveRecurringRules, saveTransactions,
   softDeleteRows, syncTransactions, wipeTable, writeTransactionsCache,
 } from "../lib/budgetDb";
@@ -180,7 +180,7 @@ export interface FirebaseContextType {
   signIn: () => Promise<void>; logout: () => Promise<void>;
   addTransaction: (data: Omit<Transaction, "id">) => Promise<void>;
   updateTransaction: (id: string, data: Partial<Transaction>) => Promise<void>;
-  deleteTransaction: (id: string) => Promise<void>; refreshTransactionsNow: () => Promise<number>;
+  deleteTransaction: (id: string) => Promise<void>; refreshTransactionsNow: (options?: { complete?: boolean }) => Promise<number>;
   addIncome: (data: Omit<Income, "id">) => Promise<void>;
   updateIncome: (id: string, data: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
@@ -679,9 +679,9 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   };
 
-  const refreshTransactionsNow = useCallback(async (): Promise<number> => {
+  const refreshTransactionsNow = useCallback(async ({ complete = false } = {}): Promise<number> => {
     const uid = await requireUserId();
-    const [rows, incomeRows] = await Promise.all([syncTransactions(uid), loadTable<Income>("income", uid)]);
+    const [rows, incomeRows] = await Promise.all([syncTransactions(uid, { complete }), loadTable<Income>("income", uid)]);
     applyTransactions(migrateTransactions(rows)); applyIncome(migrateIncomeRecords(incomeRows));
     return rows.length;
   }, [applyIncome, applyTransactions]);
@@ -697,11 +697,11 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return loadGoogleSheet(token, spreadsheetId);
   };
 
-  /** Another device may have changed the budget, so comparisons always start from what is stored. */
+  /** Another device may have changed the budget, so comparisons always start from a complete read of the database, never from the saved copy. */
   const reloadBudget = useCallback(async (): Promise<Budget> => {
     const uid = await requireUserId();
     const [, expense, incomeCats] = await Promise.all([
-      refreshTransactionsNow(), loadCategories("expense", uid), loadCategories("income", uid),
+      refreshTransactionsNow({ complete: true }), loadCategories("expense", uid), loadCategories("income", uid),
     ]);
     if (expense) applyExpenseCategories(expense);
     if (incomeCats) applyIncomeCategories(incomeCats);
@@ -715,13 +715,16 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const recoverImport = useCallback(async () => {
-    const pending = sheetsConfigRef.current?.pending;
+    const uid = await requireUserId();
+    // Another window renews the time while its import runs, and this one may not have heard of it.
+    const state = await loadSheetState(uid);
+    applyProfile({ googleSheetsConfig: state });
+    const pending = state?.pending;
     if (!pending) return;
-    // A fresh one may still be running in another window.
-    if (Date.now() - new Date(pending.at).getTime() < 2 * 60_000) throw new Error("Another import is still running. Please try again in two minutes.");
-    await revertImport(await requireUserId(), pending, sheetsConfigRef.current, saveSheetState);
+    if (Date.now() - new Date(pending.at).getTime() < PENDING_LIMIT_MS) throw new Error("Another import is still running. Please try again in two minutes.");
+    await revertImport(uid, pending, sheetsConfigRef.current, saveSheetState);
     await reloadBudget();
-  }, [reloadBudget, saveSheetState]);
+  }, [applyProfile, reloadBudget, saveSheetState]);
 
   /** Kinds chosen on the review, or read from the sheet. The entries are in by now, so a failure here must not look like a failed import. */
   const saveKinds = async (plan: SheetPlan) => {
@@ -736,7 +739,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const uid = await requireUserId();
       await recoverImport();
       // Nothing new: keep the last real import as the one that can be undone.
-      if (!hasChanges(plan)) { if (connection) await saveSheetState({ connection }); await saveKinds(plan); return; }
+      if (!hasChanges(plan)) { await checkStored(uid, plan); if (connection) await saveSheetState({ connection }); await saveKinds(plan); return; }
       // The starting categories may exist only on screen so far.
       await saveExpenseCategories(uid, expenseCategoriesRef.current, true);
       await saveIncomeCategories(uid, incomeCategoriesRef.current, true);
@@ -759,12 +762,13 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const undoLastImport = async () => {
-    const journal = sheetsConfigRef.current?.undo;
-    if (!journal) throw new Error("There is no import to undo.");
     if (syncInFlightRef.current) throw new Error("An import is already running.");
     syncInFlightRef.current = true;
     try {
       const uid = await requireUserId();
+      await recoverImport();
+      const journal = sheetsConfigRef.current?.undo;
+      if (!journal) throw new Error("There is no import to undo.");
       // Kept as pending while it runs, so an undo that is cut off is finished later.
       await saveSheetState({ pending: { ...journal, at: getIsoNow() }, undo: null });
       await revertImport(uid, journal, sheetsConfigRef.current, saveSheetState);
@@ -778,7 +782,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const pendingImport = googleSheetsConfig?.pending;
   useEffect(() => {
     if (!dataReady || !pendingImport || syncInFlightRef.current) return;
-    const wait = Math.max(0, 2 * 60_000 + 1000 - (Date.now() - new Date(pendingImport.at).getTime()));
+    const wait = Math.max(0, PENDING_LIMIT_MS + 1000 - (Date.now() - new Date(pendingImport.at).getTime()));
     const timer = window.setTimeout(() => {
       if (!syncInFlightRef.current && sheetsConfigRef.current?.pending) void recoverImport().catch((error) => console.error("Failed to take back an unfinished import", error));
     }, wait);
