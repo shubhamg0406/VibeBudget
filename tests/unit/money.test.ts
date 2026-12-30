@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Income, Preferences, RecurringRule, Transaction } from "../../src/types";
 import { suggestKind, renameKind, kindOf } from "../../src/utils/categoryKinds";
 import {
-  addTotals, baselinesFor, byMonth, compareCategories, createLedger, dueThisMonth, entriesLink, findPatterns, forecastMonth, formatMoney, matchesFilter, monthRange,
+  addTotals, baselinesFor, byMonth, compareCategories, createLedger, dueThisMonth, entriesLink, findPatterns, forecastMonth, formatMoney, lastMonths, matchesFilter, monthRange,
   needsAttention, readFilter, sameDaysOf, savingsRate, stillToSpend, totalsIn, yearByMonth,
 } from "../../src/utils/money";
 
@@ -131,8 +131,40 @@ describe("the forecast", () => {
   it("uses the app's own recurring entries, in their currency, once", () => {
     const hosting = rule({ vendor: "Hosting", amount: 10, original_currency: "USD", category_name: "Travel", day_of_month: 20, last_generated_month: "2026-11" });
     const ledger = book([...history, ...PAST.map((key): Row => [`${key}-20`, "Hosting", 10, "Travel", "USD"])], [], { rules: [hosting] });
-    expect(dueThisMonth(ledger, "2026-12-05").filter((item) => item.name === "Hosting")).toEqual([{ name: "Hosting", flow: "spent", category: "Travel", amount: 13.7, date: "2026-12-20" }]);
+    expect(dueThisMonth(ledger, "2026-12-05").filter((item) => item.name === "Hosting")).toEqual([{ id: "spent|hosting", guess: false, name: "Hosting", flow: "spent", category: "Travel", amount: 13.7, date: "2026-12-20" }]);
     expect(dueThisMonth(book(history, [], { rules: [{ ...hosting, last_generated_month: "2026-12" }] }), "2026-12-05").some((item) => item.name === "Hosting")).toBe(false);
+  });
+});
+
+describe("guessing what is regular", () => {
+  const history = PAST.flatMap(month);
+  const power = (days: string[], amounts: number[], extra: Partial<Preferences> = {}) =>
+    book([...history, ...days.map((date, index): Row => [date, "City Power", amounts[index], "Travel"])], [], { preferences: extra });
+  const due = (ledger: ReturnType<typeof book>, today: string) => dueThisMonth(ledger, today).filter((item) => item.name === "City Power");
+
+  it("accepts days and amounts that move a little, and marks the result as a guess", () => {
+    expect(due(power(["2026-09-12", "2026-10-15", "2026-11-14"], [98, 110, 104]), "2026-12-05")).toEqual([{ id: "spent|city power", name: "City Power", flow: "spent", category: "Travel", amount: 104, date: "2026-12-14", guess: true }]);
+  });
+  it("does not guess from irregular days, very different amounts, or a month without one", () => {
+    expect(due(power(["2026-09-02", "2026-10-15", "2026-11-26"], [100, 100, 100]), "2026-12-05")).toEqual([]);
+    expect(due(power(["2026-09-14", "2026-10-14", "2026-11-14"], [40, 100, 100]), "2026-12-05")).toEqual([]);
+    expect(due(power(["2026-09-14", "2026-11-14"], [100, 100]), "2026-12-05")).toEqual([]);
+  });
+  it("stops expecting a cancelled bill", () => {
+    const days = ["2026-08-14", "2026-09-14", "2026-10-14", "2026-11-14"]; const ledger = power(days, [100, 100, 100, 100]);
+    // A few days late is possible. After ten days it was probably cancelled, and the money is free again.
+    expect(due(ledger, "2026-12-20")).toHaveLength(1); expect(due(ledger, "2026-12-25")).toEqual([]);
+    expect(due(power(days.slice(0, 3), [100, 100, 100]), "2026-12-05")).toEqual([]);
+    const weekly = power(["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"], [30, 30, 30, 30, 30, 30]);
+    expect(due(weekly, "2026-11-10").length).toBeGreaterThan(0); expect(due(weekly, "2026-12-05")).toEqual([]);
+  });
+  it("follows a new price", () => {
+    expect(due(power(["2026-09-14", "2026-10-14", "2026-11-14"], [100, 120, 120]), "2026-12-05")[0].amount).toBe(120);
+  });
+  it("forgets a guess that the person says is not regular", () => {
+    const days = ["2026-09-14", "2026-10-14", "2026-11-14"]; const amounts = [100, 100, 100];
+    const before = stillToSpend(power(days, amounts), "2026-12-05")!; const after = stillToSpend(power(days, amounts, { notRegular: ["spent|city power"] }), "2026-12-05")!;
+    expect(after.billsDue).toBe(before.billsDue - 100); expect(after.left).toBe(before.left + 100);
   });
 });
 
@@ -162,6 +194,11 @@ describe("comparisons", () => {
     expect(baselinesFor(ledger, { type: "year", year: 2025 }, "year", "2026-03-05")).toEqual([]);
     // Entries that began in July say nothing about the whole year.
     expect(baselinesFor(book([["2025-07-01", "Market", 10], ["2026-02-10", "Market", 30]]), { type: "year", year: 2026 }, "year", "2026-12-05")).toEqual([]);
+    // Whole months are compared with whole months.
+    const long = book([["2025-01-01", "Market", 10], ...PAST.map((key): Row => [`${key}-08`, "Market", 5]), ["2025-09-10", "Market", 5]]); const last = lastMonths("2026-12-18", 3);
+    expect(last).toEqual({ start: "2026-09-01", end: "2026-11-30" });
+    expect(baselinesFor(long, { type: "custom", ...last }, "before", "2026-12-18")).toEqual([{ start: "2026-06-01", end: "2026-08-31" }]);
+    expect(baselinesFor(long, { type: "custom", ...last }, "year", "2026-12-18")).toEqual([{ start: "2025-09-01", end: "2025-11-30" }]);
     expect(baselinesFor(ledger, { type: "custom", start: "2026-02-08", end: "2026-02-14" }, "before", "2026-03-05")).toEqual([]);
     expect(baselinesFor(ledger, { type: "custom", start: "2026-02-08", end: "2026-02-14" }, "year", "2026-03-05")).toEqual([{ start: "2025-02-08", end: "2025-02-14" }]);
     expect(baselinesFor(book([["2026-01-01", "Market", 10], ["2026-02-10", "Market", 30]]), { type: "month", month: "2026-02" }, "usual", "2026-03-05")).toEqual([]);

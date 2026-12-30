@@ -46,12 +46,12 @@ At most three things, largest first: a category over its budget, or spending wel
 
 ### What's coming up?
 
-- Regular bills and income still expected this month. They come from your recurring rules, and from bills that repeat every month in your entries.
+- Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
 - The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate.
 
 ### Categories
 
-Categories that need a look, with the rest folded. Change budgets in Settings, Categories.
+The five categories closest to their budget, with the rest folded. Bills that came as planned, such as rent, go last. Change budgets in Settings, Categories.
 
 ---
 
@@ -134,7 +134,7 @@ Each transaction row shows:
 
 ## Reports
 
-Pick a **month**, a **year** or any **dates**. The address holds the period, so a report can be bookmarked.
+Pick a **month**, a **year** or any **dates**, with quick choices for the last 3, 6 or 12 full months. The address holds the period, so a report can be bookmarked.
 
 - **Made, Spent, Invested, Left over**, the savings rate (Made - Spent) / Made, and the average spending per day.
 - **Year**: every month with its four amounts, and totals that add up. Tap a month to open it.

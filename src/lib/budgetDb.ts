@@ -1,4 +1,5 @@
 import type { ExpenseCategory, ImportSource, Income, IncomeCategory, RecurringRule, Transaction } from "../types";
+import type { SheetState } from "../sheets/types";
 import { fetchAllRows } from "../utils/fetchAllRows";
 import { supabase } from "./supabase";
 
@@ -60,12 +61,16 @@ const recurringRuleRow = (item: RecurringRule) => ({
   created_at: item.created_at || now(),
 });
 
-const upsert = async (table: BudgetTable, uid: string, rows: Array<Record<string, unknown>>, ignoreDuplicates = false) => {
+/** Runs after each batch of a long write, for example to show that it is still going. */
+type AfterBatch = () => Promise<void>;
+
+const upsert = async (table: BudgetTable, uid: string, rows: Array<Record<string, unknown>>, ignoreDuplicates = false, afterBatch?: AfterBatch) => {
   const updated_at = now();
   for (const part of chunk(rows, WRITE_CHUNK)) {
     const { error } = await supabase.from(table).upsert(
       part.map((row) => ({ ...row, user_id: uid, updated_at })), { onConflict: "id,user_id", ignoreDuplicates });
     check(error);
+    await afterBatch?.();
   }
 };
 
@@ -78,8 +83,8 @@ export const saveIncome = (uid: string, items: Income[], ignoreDuplicates = fals
 export const saveRecurringRules = (uid: string, items: RecurringRule[]) => upsert("recurring_rules", uid, items.map(recurringRuleRow));
 
 /** Writes rows that stay hidden until `patchBatch` shows them, so a cut-off import never shows half of itself. */
-export const stageTransactions = (uid: string, items: Transaction[]) => upsert("transactions", uid, items.map((item) => ({ ...transactionRow(item), deleted: true })));
-export const stageIncome = (uid: string, items: Income[]) => upsert("income", uid, items.map((item) => ({ ...incomeRow(item), deleted: true })));
+export const stageTransactions = (uid: string, items: Transaction[], afterBatch?: AfterBatch) => upsert("transactions", uid, items.map((item) => ({ ...transactionRow(item), deleted: true })), false, afterBatch);
+export const stageIncome = (uid: string, items: Income[], afterBatch?: AfterBatch) => upsert("income", uid, items.map((item) => ({ ...incomeRow(item), deleted: true })), false, afterBatch);
 
 /** Changes every row of one import in a single step. */
 export const patchBatch = async (table: "transactions" | "income", uid: string, batchId: string, patch: Record<string, unknown>) => {
@@ -88,12 +93,13 @@ export const patchBatch = async (table: "transactions" | "income", uid: string, 
 };
 
 /** Changes only the given columns, so an edit cannot overwrite newer values with a stale copy. */
-export const patchRows = async (table: BudgetTable, uid: string, ids: string[], patch: Record<string, unknown>) => {
+export const patchRows = async (table: BudgetTable, uid: string, ids: string[], patch: Record<string, unknown>, afterBatch?: AfterBatch) => {
   // supabase-js drops undefined, which would leave a cleared field unchanged.
   const values = Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value === undefined ? null : value]));
   for (const part of chunk(ids, ID_CHUNK)) {
     const { error } = await supabase.from(table).update({ ...values, updated_at: now() }).eq("user_id", uid).in("id", part);
     check(error);
+    await afterBatch?.();
   }
 };
 
@@ -135,6 +141,17 @@ export const hasAnyRow = async (table: BudgetTable, uid: string) => {
 
 export const loadTable = <T,>(table: BudgetTable, uid: string): Promise<T[]> =>
   fetchAllRows<T>(() => supabase.from(table).select("*").eq("user_id", uid).eq("deleted", false));
+
+/** Ids of every live entry, read from the database. */
+export const listLiveIds = async (table: "transactions" | "income", uid: string) =>
+  new Set((await fetchAllRows<{ id: string }>(() => supabase.from(table).select("id").eq("user_id", uid).eq("deleted", false))).map((row) => row.id));
+
+/** What is stored about the sheet now, also by another window. */
+export const loadSheetState = async (uid: string) => {
+  const { data, error } = await supabase.from("users").select("google_sheets_config").eq("id", uid).maybeSingle();
+  check(error);
+  return (data?.google_sheets_config as SheetState | null | undefined) || null;
+};
 
 /** Ids of rows from one sheet that were deleted in the app. */
 export const listDeletedIds = async (table: "transactions" | "income", uid: string, sourceId: string) =>
@@ -180,27 +197,38 @@ export const clearTransactionsCache = (uid: string) => {
   localStorage.removeItem(`vb_tx_last_sync:${uid}`);
 };
 
+/** The sync state that belongs to the entries in this window. Another window may have saved a newer one. */
+let ownState: string | null = null;
+
 export const readTransactionsCache = (uid: string): Transaction[] => {
+  ownState = localStorage.getItem(`${SYNC_PREFIX}:${uid}`);
   // Caches written before v2 can be cut off at 1,000 rows. Do not show them.
   if (!localStorage.getItem(`${SYNC_PREFIX}:${uid}`)) return [];
   const cached = readJson<Transaction[]>(`${CACHE_PREFIX}:${uid}`);
   return Array.isArray(cached) ? cached : [];
 };
 
-export const writeTransactionsCache = (uid: string, items: Transaction[], sync?: SyncState) => {
-  const state = sync || readJson<SyncState>(`${SYNC_PREFIX}:${uid}`);
+const saveCache = (uid: string, items: Transaction[], state: string) => {
   try {
-    if (!state) return;
     localStorage.setItem(`${CACHE_PREFIX}:${uid}`, JSON.stringify(items));
-    localStorage.setItem(`${SYNC_PREFIX}:${uid}`, JSON.stringify(state));
+    localStorage.setItem(`${SYNC_PREFIX}:${uid}`, state);
+    ownState = state;
   } catch {
     clearTransactionsCache(uid); // Storage is full: load everything next time.
   }
 };
 
-export const syncTransactions = async (uid: string): Promise<Transaction[]> => {
+/** Keeps an edit made here. Older entries never replace what another window saved with a newer state. */
+export const writeTransactionsCache = (uid: string, items: Transaction[]) => {
+  const state = localStorage.getItem(`${SYNC_PREFIX}:${uid}`);
+  if (state && state === ownState) saveCache(uid, items, state);
+};
+
+/** `complete` reads every row from the database. Anything that decides what to save needs that: the cache can be out of date. */
+export const syncTransactions = async (uid: string, { complete = false } = {}): Promise<Transaction[]> => {
+  const stateBefore = localStorage.getItem(`${SYNC_PREFIX}:${uid}`);
   const state = readJson<SyncState>(`${SYNC_PREFIX}:${uid}`);
-  const cached = readTransactionsCache(uid);
+  const cached = complete || !state ? [] : readJson<Transaction[]>(`${CACHE_PREFIX}:${uid}`) || [];
   const isIncremental = Boolean(state && cached.length > 0 && Date.now() - state.fullSyncAt < FULL_SYNC_INTERVAL_MS);
 
   let rows: Transaction[];
@@ -219,7 +247,9 @@ export const syncTransactions = async (uid: string): Promise<Transaction[]> => {
     const time = item.updated_at ? new Date(item.updated_at).toISOString() : "";
     return time > latest ? time : latest;
   }, isIncremental ? state!.cursor : "");
-  if (cursor) writeTransactionsCache(uid, rows, { cursor, fullSyncAt: isIncremental ? state!.fullSyncAt : Date.now() });
+  // The cache was cleared or renewed while this was loading, for example by signing out. An answer from before that must not come back.
+  if (localStorage.getItem(`${SYNC_PREFIX}:${uid}`) !== stateBefore) return rows;
+  if (cursor) saveCache(uid, rows, JSON.stringify({ cursor, fullSyncAt: isIncremental ? state!.fullSyncAt : Date.now() } satisfies SyncState));
   else clearTransactionsCache(uid);
   return rows;
 };
