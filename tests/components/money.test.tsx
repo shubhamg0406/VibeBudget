@@ -104,6 +104,29 @@ describe("Home", () => {
   });
 });
 
+describe("Home and Reports", () => {
+  // One category with a regular food box, everyday shopping, a refund, and a wine box that usually comes on the 20th.
+  const mixed = { ...seed, expenseCategories: seed.expenseCategories.map((category: any) => ({ ...category, target_amount: 0 })), transactions: [
+    ...months.flatMap((month, index) => [out(`${month}-03`, "Food box", 200 + index, "Groceries"), out(`${month}-09`, "Market", [60, 180, 110, 60, 200][index], "Groceries"), out(`${month}-20`, "Wine club", 80, "Groceries")]),
+    out("2026-06-03", "Food box", 190, "Groceries"), out("2026-06-09", "Market", 300, "Groceries"), out("2026-06-10", "Market", -40, "Groceries"), out("2026-06-11", "Wine club", 80, "Groceries"),
+  ] };
+
+  it("show the same amount for a category", () => {
+    const home = show(<Home />, "/", mixed);
+    const onHome = section("Needs a look").getByText(/^Groceries is/).textContent!.match(/\$[\d,]+/)![0]; home.unmount();
+    show(<Reports />, "/reports", mixed);
+    expect(screen.getByRole("button", { name: /^Groceries/ })).toHaveTextContent(`${onHome} more`); expect(onHome).toBe("$218");
+  });
+
+  it("say each thing once, and leave out what is zero", () => {
+    const home = show(<Home />, "/", { ...mixed, transactions: mixed.transactions.filter((entry) => entry.vendor === "Market") });
+    expect(section("Coming up").getByText(/of everyday spending/)).toHaveTextContent(/so far and \$/); expect(document.body).not.toHaveTextContent("in bills to come"); home.unmount();
+    const reports = show(<Reports />, "/reports");
+    expect(screen.getAllByText("Left over so far")).toHaveLength(1); expect(screen.getByText("Savings rate").nextSibling).toHaveTextContent("46%"); reports.unmount();
+    show(<Reports />, "/reports", { ...seed, income: [] }); expect(screen.queryByText("Savings rate")).toBeNull();
+  });
+});
+
 describe("Reports", () => {
   it("adds up a year, month by month", () => {
     show(<Reports />, "/reports?year=2026");

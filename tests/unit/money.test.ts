@@ -222,6 +222,45 @@ describe("what needs attention", () => {
     const [item] = needsAttention(book([...past, ["2026-12-03", "Grill", 150, "Eating out"], ["2026-12-04", "Bistro", 110, "Eating out"]]), "2026-12-05");
     expect(item).toMatchObject({ title: "Eating out is $60 over its budget", tone: "problem", amount: 60, cause: "Mostly $150 at Grill on 3 Dec" });
   });
+  it("shows the same amounts as Reports, with bills and everyday entries in one category", () => {
+    const today = "2026-12-12"; const reports = (ledger: ReturnType<typeof book>) => compareCategories(ledger, monthRange("2026-12"), "spent", baselinesFor(ledger, { type: "month", month: "2026-12" }, "usual", today));
+    const change = (ledger: ReturnType<typeof book>) => reports(ledger).find((item) => item.name === "Groceries")!.change;
+    const agree = (ledger: ReturnType<typeof book>) => {
+      const items = needsAttention(ledger, today).filter((item) => item.id.startsWith("category:"));
+      for (const item of items) {
+        const category = reports(ledger).find((other) => `category:${other.key}` === item.id)!;
+        expect(item.amount).toBe(item.tone === "problem" ? Math.round((category.amount - category.target) * 100) / 100 : category.change);
+        expect(item.title).toContain(formatMoney(item.amount, "CAD", 0));
+      }
+      return items;
+    };
+    // A food box on the 3rd that counts as a bill, a market visit on the 9th that differs, and one box on the 20th.
+    const visits = [60, 180, 110, 60, 200];
+    const past = PAST.flatMap((key, index): Row[] => [[`${key}-03`, "Food box", 200 + index], [`${key}-09`, "Market", visits[index]], [`${key}-20`, "Wine club", 80]]);
+    const has = (ledger: ReturnType<typeof book>, shop: string) => findPatterns(ledger, "2026-12").some((pattern) => pattern.shop === shop);
+
+    // Without the bill the change would be 150; the whole category is 138 above usual.
+    const mixed = book([...past, ["2026-12-03", "Food box", 190], ["2026-12-09", "Market", 260]], [], { targets: false }); expect(has(mixed, "food box")).toBe(true); expect(has(mixed, "market")).toBe(false);
+    expect(agree(mixed)).toMatchObject([{ title: "Groceries is $138 more than usual by now", cause: "Mostly Market: $260, usually $110 by now" }]);
+
+    // A refund takes the same off both.
+    const refund = book([...past, ["2026-12-03", "Food box", 202], ["2026-12-09", "Market", 260], ["2026-12-10", "Market", -70]], [], { targets: false });
+    expect(agree(refund)).toHaveLength(1); expect(agree(refund)[0].amount).toBe(change(refund));
+
+    // A bill that was paid early changes the amount on both, and is no reason to mention the category.
+    const early = [...past, ["2026-12-03", "Food box", 202], ["2026-12-11", "Wine club", 80]] as Row[];
+    expect(agree(book([...early, ["2026-12-09", "Market", 110]], [], { targets: false }))).toEqual([]);
+    const both = book([...early, ["2026-12-09", "Market", 260]], [], { targets: false }); expect(agree(both)).toHaveLength(1); expect(agree(both)[0].amount).toBe(change(both));
+
+    // Over budget: the whole amount over, also when bills are most of it.
+    const [over] = agree(book([...past, ["2026-12-03", "Food box", 700], ["2026-12-09", "Market", 40]])); expect(over).toMatchObject({ amount: 140, title: "Groceries is $140 over its budget" });
+  });
+  it("names a shop only when it is most of the extra spending", () => {
+    // The usual 120 at Market is the largest entry, but not the reason.
+    const past = PAST.flatMap((key, index): Row[] => [[`${key}-0${index + 2}`, "Market", 100 + index * 10], [`${key}-08`, `Shop ${index}`, 20]]);
+    const [item] = needsAttention(book([...past, ["2026-12-04", "Market", 120], ["2026-12-05", "Kiosk", 22], ["2026-12-06", "Deli", 22], ["2026-12-07", "Bakery", 22]], [], { targets: false }), "2026-12-09");
+    expect(item).toMatchObject({ title: "Groceries is $46 more than usual by now", cause: "$186 so far, usually $140 by now" });
+  });
   it("ignores anything under 20 dollars or 5%", () => {
     expect(needsAttention(book([...past, ["2026-12-03", "Grill", 219, "Eating out"]]), "2026-12-31").filter((item) => item.tone === "problem")).toEqual([]);
     expect(needsAttention(book([["2026-12-03", "Bus", 3.35, "Travel"], ["2026-12-03", "Bus", 3.35, "Travel"], ["2026-12-01", "Market", 625]]), "2026-12-31")).toEqual([]);

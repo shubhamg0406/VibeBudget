@@ -67,6 +67,9 @@ export const Home: React.FC = () => {
   const billsToCome = due.filter((item) => item.flow === "spent").reduce((total, item) => total + item.amount, 0);
   const { expected } = forecast; const budgetGap = spendable ? spendable.budget - expected.spent : 0;
 
+  const everydayToCome = Math.round(expected.spent) - Math.round(totals.spent) - Math.round(billsToCome);
+  const stillExpected = [`${whole(totals.spent)} so far`, ...(Math.round(billsToCome) > 0 ? [`${whole(billsToCome)} in bills to come`] : []), ...(everydayToCome > 0 ? [`${whole(everydayToCome)} of everyday spending`] : [])];
+
   const row = (category: typeof shown[number]) => {
     const left = category.target - category.amount; const isOver = category.target > 0 && left < 0;
     return (
@@ -140,7 +143,7 @@ export const Home: React.FC = () => {
             {forecast.known ? (
               <div className="px-4 py-3">
                 <p className="flex items-baseline justify-between gap-3"><span>Expected spending</span><strong>{whole(expected.spent)}</strong></p>
-                <p className="text-sm text-fintech-muted">{spendable && <><span className={budgetGap < 0 ? "font-semibold text-fintech-danger" : ""}>{whole(Math.abs(budgetGap))} {budgetGap < 0 ? "over" : "under"} budget.</span> </>}{whole(totals.spent)} so far, {whole(billsToCome)} in bills to come and {whole(Math.round(expected.spent) - Math.round(totals.spent) - Math.round(billsToCome))} of everyday spending, based on your last {forecast.fullMonths} full months.</p>
+                <p className="text-sm text-fintech-muted">{spendable && <><span className={budgetGap < 0 ? "font-semibold text-fintech-danger" : ""}>{whole(Math.abs(budgetGap))} {budgetGap < 0 ? "over" : "under"} budget.</span> </>}{listNames(stillExpected)}, based on your last {forecast.fullMonths} full months.</p>
               </div>
             ) : <p className="px-4 py-3 text-sm text-fintech-muted">A month-end estimate needs two full months of entries. You have {forecast.fullMonths === 0 ? "none" : "one"} so far.</p>}
           </Section>

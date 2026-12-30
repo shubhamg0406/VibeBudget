@@ -218,11 +218,11 @@ export const Reports: React.FC = () => {
       </div>
 
       <section>
-        <h2 className="text-sm text-fintech-muted">{isRunning ? "Left over so far" : "Left over"}</h2>
+        <h2><LegendItem color={COLORS.leftOver}>{isRunning ? "Left over so far" : "Left over"}</LegendItem></h2>
         <p className={`text-4xl font-bold leading-tight tracking-tight sm:text-5xl sm:leading-tight ${totals.leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</p>
-        <div className="mt-4"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} /></div>
+        <div className="mt-4"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={rate} /></div>
         {(rate !== null && rate >= 0 || totals.spent > 0) && <p className="mt-1 text-sm text-fintech-muted">
-          {rate !== null && rate >= 0 && `Savings rate ${Math.round(rate)}%: the share of what you made that you did not spend. `}
+          {rate !== null && rate >= 0 && "The savings rate is the share of what you made that you did not spend. "}
           {totals.spent > 0 && `${money(totals.spent / days, 0)} spent a day on average${isRunning ? " so far" : ""}.`}
         </p>}
       </section>
