@@ -4,7 +4,7 @@ import { resolveAiConfig, type ServerAiKey } from "./aiConfig.js";
 import { getSupabaseAdmin, HttpError, requireUser, sendError, type ApiRequest, type AuthenticatedUser } from "./http.js";
 import { enforceAiQuota } from "./rateLimit.js";
 import { fetchAllRows } from "../utils/fetchAllRows.js";
-import { byMonth, compareCategories, createLedger, formatMoney, monthRange, totalsIn, totalsOf, type Entry, type Range, type Totals } from "../utils/money.js";
+import { byMonth, compareCategories, createLedger, formatMoney, monthRange, stillToSpend, totalsIn, totalsOf, usualSpending, type Entry, type Range, type Spendable, type Totals, type UsualSpending } from "../utils/money.js";
 import { listMonthsInclusive } from "../utils/recurring.js";
 import type { Income, Preferences, Transaction } from "../types.js";
 
@@ -17,6 +17,8 @@ export interface BudgetSummary {
   totals: Totals; thisMonth: Totals;
   /** This month against its monthly budget. */
   categories: Array<{ name: string; flow: "spent" | "invested"; amount: number; budget: number }>;
+  /** Only the categories that have a budget. */
+  budget: Spendable | null; usual: UsualSpending | null;
   topShops: Array<{ name: string; total: number }>;
   months: Array<Totals & { month: string }>;
   /** Newest first. */
@@ -45,6 +47,7 @@ export const buildBudgetSummary = (data: BudgetData, now: Date): BudgetSummary =
   return {
     totals: totalsOf(entries), thisMonth: totalsIn(ledger, month),
     categories: (["spent", "invested"] as const).flatMap((flow) => compareCategories(ledger, month, flow, []).map((item) => ({ name: item.name, flow, amount: item.amount, budget: item.target }))),
+    budget: stillToSpend(ledger, today), usual: usualSpending(ledger, today),
     topShops: [...shops.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)).slice(0, 5),
     months: byMonth(ledger, listMonthsInclusive(first.slice(0, 7), last.slice(0, 7))),
     entries: [...entries].reverse().map((entry) => ({ ...entry, notes: notes.get(entry.id) || "" })),
@@ -61,6 +64,7 @@ export const buildSystemPrompt = (summary: BudgetSummary, now: Date) => {
   const line = ({ made, spent, invested, leftOver }: Totals) => `Made ${money(made)} | Spent ${money(spent)} | Invested ${money(invested)} | Left over ${money(leftOver)}`;
   const list = (rows: string[], empty: string) => (rows.length > 0 ? rows.join("\n") : empty);
   const out = summary.entries.filter((entry) => entry.flow !== "made"); const income = summary.entries.filter((entry) => entry.flow === "made");
+  const { budget, usual } = summary; const gap = budget ? budget.budget - budget.spent : 0;
   return [
     "You are a friendly, sharp personal finance assistant for VibeBudget.",
     "Answer accurately and concisely, using only the budget data below. Never invent transactions or amounts. If the data does not cover a question, say so.",
@@ -68,6 +72,8 @@ export const buildSystemPrompt = (summary: BudgetSummary, now: Date) => {
     `Today's date is ${now.toISOString().slice(0, 10)}. All amounts are in ${summary.currency}.`,
     "", `This month so far: ${line(summary.thisMonth)}`,
     `Everything from ${summary.range.start} to ${summary.range.end}: ${line(summary.totals)}`,
+    ...(budget ? [`Budget this month: ${money(budget.spent)} spent of ${money(budget.budget)}, ${money(Math.abs(gap))} ${gap < 0 ? "over" : "left before bills that are still to come"}. This counts only the ${budget.categories === 1 ? "one category" : `${budget.categories} categories`} with a budget. Another ${money(budget.elsewhere)} was spent in categories without a budget. Never compare all spending with this budget.`] : ["No budgets are set."]),
+    ...(usual ? [`Usual spending: ${money(usual.byNow)} by this day of the month, ${money(usual.month)} in a whole month.${budget && usual.isMostlyWithoutBudget ? " The budgets cover less than half of that, so judge the month by usual spending first, not by the budget." : ""}`] : []),
     "", "Categories this month, with their monthly budget",
     list(summary.categories.map((item) => `- ${item.name}${item.flow === "invested" ? " (invested)" : ""}: ${money(item.amount)}${item.budget > 0 ? ` of ${money(item.budget)}` : ", no budget"}`), "- No categories"),
     "", "Shops with the most spending, all time", list(summary.topShops.map((shop) => `- ${shop.name}: ${money(shop.total)}`), "- None"),

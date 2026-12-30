@@ -5,9 +5,10 @@ import { useFirebase } from "../contexts/FirebaseContext";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import { categoryKey } from "../utils/categoryKinds";
-import { compareCategories, dueThisMonth, entriesLink, findPatterns, forecastMonth, monthRange, needsAttention, patternId, settledCategories, shortDate, stillToSpend, totalsIn } from "../utils/money";
+import { compareCategories, dueThisMonth, entriesLink, findPatterns, forecastMonth, monthRange, needsAttention, patternId, settledCategories, shortDate, stillToSpend, suggestBudgets, totalsIn, usualSpending } from "../utils/money";
 import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { Bar, panel, plural, Section, SplitBar } from "./money/parts";
+import { SuggestBudgets } from "./SuggestBudgets";
 
 const rowClass = "flex min-h-[52px] items-center gap-3 px-4 py-2.5";
 const textButton = "font-semibold text-fintech-accent";
@@ -20,14 +21,15 @@ export const Home: React.FC = () => {
   const navigate = useNavigate();
   const { preferences, updatePreferences } = useFirebase();
   const [openDue, setOpenDue] = useState<string | null>(null); const [showIgnored, setShowIgnored] = useState(false); const [error, setError] = useState("");
+  const [isSuggesting, setIsSuggesting] = useState(false); const [savedBudgets, setSavedBudgets] = useState(0);
   const [showAllDue, setShowAllDue] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const today = getTodayStr(); const month = today.slice(0, 7); const range = monthRange(month);
   const data = useMemo(() => {
     const patterns = findPatterns(ledger, month); const due = dueThisMonth(ledger, today, patterns);
-    return { totals: totalsIn(ledger, range), due, spendable: stillToSpend(ledger, today, due), attention: needsAttention(ledger, today, patterns), forecast: forecastMonth(ledger, today), settled: settledCategories(ledger, today, patterns), categories: compareCategories(ledger, range, "spent", []) };
+    return { totals: totalsIn(ledger, range), due, spendable: stillToSpend(ledger, today, due), usual: usualSpending(ledger, today), suggestions: suggestBudgets(ledger, today), attention: needsAttention(ledger, today, patterns), forecast: forecastMonth(ledger, today), settled: settledCategories(ledger, today, patterns), categories: compareCategories(ledger, range, "spent", []) };
   }, [ledger, today]);
-  const { totals, due, spendable, attention, forecast, categories, settled } = data;
+  const { totals, due, spendable, usual, suggestions, attention, forecast, categories, settled } = data;
   const whole = (value: number) => money(value, 0);
 
   if (ledger.entries.length === 0) return (
@@ -42,10 +44,20 @@ export const Home: React.FC = () => {
   );
 
   const over = spendable ? spendable.spent - spendable.budget : 0;
-  const answer = !spendable ? null
-    : over > 0 ? { label: "Over your budget", value: whole(over), bad: true, detail: `You spent ${whole(spendable.spent)} of a ${whole(spendable.budget)} budget.${spendable.billsDue > 0 ? ` Bills of ${whole(spendable.billsDue)} are still to come.` : ""}` }
-      : spendable.left < 0 ? { label: "Left to spend", value: "Nothing", bad: true, detail: `${whole(spendable.budget - spendable.spent)} of your ${whole(spendable.budget)} budget is left, but bills of ${whole(spendable.billsDue)} are still to come. That is ${whole(-spendable.left)} too much.` }
-        : { label: "Left to spend", value: whole(spendable.left), bad: false, detail: `About ${whole(spendable.perDay)} a day for ${spendable.daysLeft === 1 ? "today" : `the next ${spendable.daysLeft} days`}.${spendable.billsDue > 0 ? ` ${whole(spendable.billsDue)} is set aside for bills still to come.` : ""}` };
+  // With budgets for only some categories, say which spending they are about.
+  const scope = !spendable?.isPartial ? "" : spendable.categories === 1 ? "in the one category with a budget" : `in the ${spendable.categories} categories with a budget`;
+  const inScope = scope && ` ${scope}`;
+  const elsewhere = spendable && Math.abs(spendable.elsewhere) >= 0.5 ? `${whole(spendable.elsewhere)} spent in categories without a budget.` : "";
+  // Budgets for less than half of the usual spending say little about the month, so its spending comes first.
+  const aboveUsual = usual ? totals.spent - usual.byNow : 0;
+  const answer = usual && (usual.isMostlyWithoutBudget || !spendable) ? {
+    label: "Spent so far", value: whole(totals.spent), bad: false,
+    detail: `${Math.abs(aboveUsual) < Math.max(ledger.minimum, usual.byNow * 0.05) ? "About as much as usual by this day." : `${whole(Math.abs(aboveUsual))} ${aboveUsual > 0 ? "more" : "less"} than usual by this day.`} A usual month is ${whole(usual.month)}.`,
+    budget: spendable ? `${whole(Math.abs(over))} ${over > 0 ? "over" : "left of"} the ${whole(spendable.budget)} budget${inScope}. ${elsewhere}` : "",
+  } : !spendable ? null
+    : over > 0 ? { label: "Over your budget", value: whole(over), bad: true, detail: `You spent ${whole(spendable.spent)} of a ${whole(spendable.budget)} budget${inScope}.${spendable.billsDue > 0 ? ` Bills of ${whole(spendable.billsDue)} are still to come.` : ""}` }
+      : spendable.left < 0 ? { label: "Left to spend", value: "Nothing", bad: true, detail: `${whole(spendable.budget - spendable.spent)} of your ${whole(spendable.budget)} budget${inScope} is left, but bills of ${whole(spendable.billsDue)} are still to come. That is ${whole(-spendable.left)} too much.` }
+        : { label: "Left to spend", value: whole(spendable.left), bad: false, detail: `${scope ? `For the ${spendable.categories === 1 ? "one category" : `${spendable.categories} categories`} with a budget, about` : "About"} ${whole(spendable.perDay)} a day for ${spendable.daysLeft === 1 ? "today" : `the next ${spendable.daysLeft} days`}.${spendable.billsDue > 0 ? ` ${whole(spendable.billsDue)} is set aside for bills still to come.` : ""}` };
 
   const shown = categories.filter((category) => category.target > 0 || Math.abs(category.amount) >= 0.005);
   // Closest to its budget first. A category with nothing but bills that came as planned, such as rent, needs no watching.
@@ -65,7 +77,7 @@ export const Home: React.FC = () => {
 
   const listedDue = showAllDue ? due : due.slice(0, 4);
   const billsToCome = due.filter((item) => item.flow === "spent").reduce((total, item) => total + item.amount, 0);
-  const { expected } = forecast; const budgetGap = spendable ? spendable.budget - expected.spent : 0;
+  const { expected } = forecast; const budgetGap = spendable ? spendable.budget - forecast.expectedInBudget : 0;
 
   const everydayToCome = Math.round(expected.spent) - Math.round(totals.spent) - Math.round(billsToCome);
   const stillExpected = [`${whole(totals.spent)} so far`, ...(Math.round(billsToCome) > 0 ? [`${whole(billsToCome)} in bills to come`] : []), ...(everydayToCome > 0 ? [`${whole(everydayToCome)} of everyday spending`] : [])];
@@ -101,13 +113,22 @@ export const Home: React.FC = () => {
         {answer ? <>
           <p className={`-mt-3 text-[2.75rem] font-bold leading-tight tracking-tight sm:text-5xl sm:leading-tight ${answer.bad ? "text-fintech-danger" : ""}`}>{answer.value}</p>
           <p className="text-sm text-fintech-muted">{answer.detail}</p>
+          {"budget" in answer ? <>
+            {answer.budget && <p className="text-sm text-fintech-muted">{answer.budget}</p>}
+            {!isSuggesting && (suggestions.length > 0
+              ? <button onClick={() => { setSavedBudgets(0); setIsSuggesting(true); }} className={`${textButton} text-left`}>Set budgets from what you usually spend</button>
+              : <Link to="/settings/categories" className={`${textButton} flex min-h-11 items-center`}>Set budgets for your categories</Link>)}
+          </> : elsewhere && <p className="text-sm text-fintech-muted">{elsewhere}</p>}
         </> : <>
           <p className="text-xl font-bold">Set a monthly budget to see this</p>
           <button onClick={() => navigate("/settings/categories")} className={textButton}>Set budgets for your categories</button>
         </>}
         <div className="mt-5"><SplitBar totals={totals} range={range} money={whole} isRunning /></div>
-        {forecast.known && <p className="mt-2">Expected at month end: <strong className="whitespace-nowrap">{expected.leftOver < 0 ? `${whole(-expected.leftOver)} short` : `${whole(expected.leftOver)} left over`}</strong></p>}
+        {forecast.known && <p className="mt-2">Expected at month end: <strong>{expected.leftOver < 0 ? expected.spent <= expected.made ? `${whole(-expected.leftOver)} more invested than was left` : `${whole(-expected.leftOver)} short` : `${whole(expected.leftOver)} left over`}</strong></p>}
+        {savedBudgets > 0 && <p role="status" className="mt-2 text-sm font-semibold text-fintech-accent">{plural(savedBudgets, "budget")} saved.</p>}
       </section>
+
+      {isSuggesting && <SuggestBudgets suggestions={suggestions} money={whole} onClose={(saved) => { setSavedBudgets(saved); setIsSuggesting(false); }} />}
 
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 lg:items-start">
         <div className="space-y-6">
@@ -143,7 +164,7 @@ export const Home: React.FC = () => {
             {forecast.known ? (
               <div className="px-4 py-3">
                 <p className="flex items-baseline justify-between gap-3"><span>Expected spending</span><strong>{whole(expected.spent)}</strong></p>
-                <p className="text-sm text-fintech-muted">{spendable && <><span className={budgetGap < 0 ? "font-semibold text-fintech-danger" : ""}>{whole(Math.abs(budgetGap))} {budgetGap < 0 ? "over" : "under"} budget.</span> </>}{listNames(stillExpected)}, based on your last {forecast.fullMonths} full months.</p>
+                <p className="text-sm text-fintech-muted">{spendable && <><span className={budgetGap < 0 ? "font-semibold text-fintech-danger" : ""}>{whole(Math.abs(budgetGap))} {budgetGap < 0 ? "over" : "under"} budget{inScope}.</span> </>}{listNames(stillExpected)}, based on your last {forecast.fullMonths} full months.</p>
               </div>
             ) : <p className="px-4 py-3 text-sm text-fintech-muted">A month-end estimate needs two full months of entries. You have {forecast.fullMonths === 0 ? "none" : "one"} so far.</p>}
           </Section>
