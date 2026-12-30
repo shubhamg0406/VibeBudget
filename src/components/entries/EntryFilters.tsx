@@ -24,7 +24,7 @@ export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQue
   return (
     <>
       {/* The only part that stays in view while scrolling. */}
-      <div className="sticky top-0 z-20 bg-[var(--app-bg)] py-1">
+      <div className="sticky top-0 z-20 bg-[var(--app-shell)] py-1">
         <div className="relative">
         <Search aria-hidden size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fintech-muted" />
         <input type="search" aria-label="Search entries" placeholder="Search shop, note or amount" value={query} onChange={(event) => onQuery(event.target.value)} enterKeyHint="search" autoComplete="off"

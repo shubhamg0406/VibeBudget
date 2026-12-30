@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router-dom";
 import { BulkAddModal } from "../../src/components/BulkAddModal";
 import { forgetPositions } from "../../src/components/entries/EntryList";
+import { clearStatus } from "../../src/components/entries/StatusBar";
 import { TransactionsView } from "../../src/components/TransactionsView";
 import { useFirebase } from "../../src/contexts/SupabaseContext";
 import * as extraction from "../../src/utils/documentExtraction";
@@ -25,13 +27,13 @@ const open = (route = "/transactions", data: object = {}) => { (window as any)._
 const row = (name: RegExp) => screen.getByRole("button", { name });
 const address = () => screen.getByTestId("address").textContent;
 
-beforeEach(() => { localStorage.clear(); forgetPositions(); window.innerWidth = 1280; });
+beforeEach(() => { localStorage.clear(); forgetPositions(); clearStatus(); window.innerWidth = 1280; });
 
 describe("the list", () => {
   it("shows days with their spending, and tells income, refunds and investments apart", () => {
     open(); const day = within(screen.getByRole("heading", { name: "Monday, Jun 15" }).closest("section")!);
     expect(day.getByText("$58.60 spent")).toBeInTheDocument(); expect(day.getByText("+$4,500.00")).toHaveClass("text-fintech-success"); expect(day.getByText("+$12.60")).toHaveClass("text-fintech-success");
-    expect(day.getByText("$500.00")).toHaveClass("text-fintech-import"); expect(day.getByText("Groceries · refund")).toBeInTheDocument();
+    expect(day.getByText("$500.00")).toHaveClass("text-fintech-import"); expect(day.getByText("Groceries, refund")).toBeInTheDocument();
   });
   it("keeps only the rows on screen on the page, with 10,000 entries", () => {
     open("/transactions", { transactions: Array.from({ length: 10_000 }, (_, index) => spend(String(index), `Shop ${index}`, 5, "Fun", { date: `20${10 + (index % 15)}-03-04` })), income: [] });
@@ -47,7 +49,7 @@ describe("the list", () => {
 describe("search and filters", () => {
   it("search everything in one field, and put it in the address", async () => {
     open(); fireEvent.change(screen.getByLabelText("Search entries"), { target: { value: "matinee 20" } });
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Shown entries" })).getByText("1 entry, $20.00 in total")).toBeInTheDocument()); expect(screen.queryByText("Fund Co")).not.toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Shown entries" })).getByText("1 of 5 entries, $20.00")).toBeInTheDocument()); expect(screen.queryByText("Fund Co")).not.toBeInTheDocument();
     await waitFor(() => expect(address()).toBe("?q=matinee+20")); fireEvent.click(screen.getByRole("button", { name: "Show all" })); expect(address()).toBe(""); expect(screen.getByLabelText("Search entries")).toHaveValue(""); expect(await screen.findByText("Fund Co")).toBeInTheDocument();
   });
   it("read and write the address", () => {
@@ -58,6 +60,11 @@ describe("search and filters", () => {
   it("sort and limit by amount under More", () => {
     open(); fireEvent.click(screen.getByRole("button", { name: "More" })); fireEvent.change(screen.getByLabelText("Amount from"), { target: { value: "15" } }); fireEvent.change(screen.getByLabelText("Order"), { target: { value: "smallest" } }); fireEvent.click(screen.getByRole("button", { name: "Show 4 entries" }));
     expect(address()).toBe("?min=15&sort=smallest"); expect(document.querySelector("[data-index='0']")).toHaveTextContent("Film House"); expect(document.querySelector("[data-index='0']")).toHaveTextContent("May 3, 2026"); expect(screen.getByRole("button", { name: "More (2)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Smallest first" })); expect(address()).toBe("?min=15"); fireEvent.click(screen.getByRole("button", { name: "Remove From $15" })); expect(address()).toBe(""); expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
+  });
+  it("say in words what no control shows: a shop from a link and chosen dates", () => {
+    open("/transactions?shop=corner+market&start=2026-06-10&end=2026-06-20"); expect(screen.getByText("2 of 5 entries, $58.60", { selector: "section p" })).toBeInTheDocument(); expect(screen.getByLabelText("Period")).toHaveDisplayValue("Chosen dates");
+    expect(within(screen.getByRole("group", { name: "More filters" })).getAllByRole("button")).toHaveLength(2); fireEvent.click(screen.getByRole("button", { name: "Remove Jun 10 to Jun 20, 2026" })); expect(address()).toBe("?shop=corner+market"); expect(screen.getByLabelText("Category")).toHaveDisplayValue("Category");
   });
   it("say so when nothing matches", async () => { open("/transactions?q=zebra"); expect(screen.getByRole("heading", { name: "Nothing found" })).toBeInTheDocument(); });
 });
@@ -67,6 +74,13 @@ describe("changes", () => {
     open(); fireEvent.click(row(/Film House/)); const dialog = within(screen.getByRole("dialog", { name: "Edit expense" })); expect(dialog.getByLabelText("Notes")).toHaveValue("Matinee"); fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("Deleted Film House.")).toBeInTheDocument(); expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); expect(screen.getByText("4 entries")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Undo" })); expect(await screen.findByText("Film House is back.")).toBeInTheDocument(); expect(row(/Film House/)).toBeInTheDocument();
+  });
+  it("keep Undo after going to another page, and take it with the keyboard", async () => {
+    const Pages = () => { const [isHere, setIsHere] = useState(true); return <><button onClick={() => setIsHere(!isHere)}>Switch page</button>{isHere && <Page />}</>; };
+    (window as any).__VIBEBUDGET_TEST_STATE__ = seed; renderWithProviders(<SupabaseProvider><Pages /></SupabaseProvider>, { route: "/transactions" });
+    fireEvent.click(row(/Film House/)); fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })); await screen.findByText("Deleted Film House."); await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus());
+    fireEvent.click(screen.getByText("Switch page")); expect(screen.queryByText("Deleted Film House.")).not.toBeInTheDocument(); fireEvent.click(screen.getByText("Switch page")); expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", metaKey: true }); expect(await screen.findByText("Film House is back.")).toBeInTheDocument(); expect(row(/Film House/)).toBeInTheDocument();
   });
   it("select a range, change the category of all, and undo it", async () => {
     open("/transactions?flow=spent"); fireEvent.click(screen.getByRole("button", { name: "Select" })); const boxes = screen.getAllByRole("checkbox"); fireEvent.click(boxes[0]); fireEvent.click(boxes[2], { shiftKey: true });

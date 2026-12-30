@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateAmount } from "../../src/components/entries/amount";
 import { buildRows, dayLabel, dayOfIndex, filterRows, groupDays, layoutDays, periodLabel, periodOf, periodRange, readListFilter, visibleSlices, writeListFilter } from "../../src/components/entries/rows";
-import { findShop, learnShops, matchShops } from "../../src/components/entries/suggest";
+import { automaticIds, findShop, learnShops, matchShops } from "../../src/components/entries/suggest";
 import { createLedger, entriesLink } from "../../src/utils/money";
 import { makeExpenseCategory, makeIncome, makeIncomeCategory, makePreferences, makeTransaction } from "../utils/fixtures";
 
@@ -18,7 +18,7 @@ const names = (rows: ReturnType<typeof make>) => rows.map((row) => row.name);
 
 describe("amounts", () => {
   it.each([["12.50", 12.5], ["12,50", 12.5], ["1,500", 1500], ["1,234.56", 1234.56], ["1.234,56", 1234.56], ["1,00,000", 100000], ["$ 8", 8], ["010", 10], [".5", 0.5], ["-12.6", -12.6],
-    ["=100+20", 120], ["18(1.12)", 20.16], ["2*(3+4)-1", 13], ["10/4", 2.5], ["1.005", 1.01], ["0", 0]])("reads %s", (text, value) => expect(evaluateAmount(text)).toBe(value));
+    ["=100+20", 120], ["18(1.12)", 20.16], ["2*(3+4)-1", 13], ["10/4", 2.5], ["12.40+3.15", 15.55], ["84÷2", 42], ["20−4.5", 15.5], ["10/3*3", 10], ["1.005", 1.01], ["0", 0]])("reads %s", (text, value) => expect(evaluateAmount(text)).toBe(value));
   it.each(["", "=", "abc", "12..5", "1+", "(2", "5/0", "2)", "alert(1)"])("does not guess at %s", (text) => expect(evaluateAmount(text)).toBeNull());
 });
 
@@ -92,8 +92,13 @@ describe("suggestions", () => {
   ];
   const { entries } = createLedger({ transactions: list, income, expenseCategories: [], incomeCategories: [], preferences: makePreferences() });
   const shops = learnShops(entries, "expense", "2026-06-15", (key) => key !== "gone");
-  it("put often and recent shops first, and one shop once", () => { expect(shops[0]).toMatchObject({ name: "CORNER MARKET #12", category: "Groceries" }); expect(shops.at(-1)?.name).toBe("Old Mill"); expect(shops).toHaveLength(4); });
-  it("take the usual category, the latest of a tie, and never one that is gone", () => { expect(findShop(shops, " corner market ")?.category).toBe("Groceries"); expect(findShop(shops, "Paper Moon")?.category).toBe("Gifts"); expect(findShop(shops, "Lost Shop")?.category).toBeNull(); expect(findShop(shops, "")).toBeUndefined(); });
+  it("put often and recent shops first, and one shop once", () => { expect(shops[0]).toMatchObject({ name: "CORNER MARKET #12", category: "Gifts" }); expect(shops.at(-1)?.name).toBe("Old Mill"); expect(shops).toHaveLength(4); });
+  it("take the latest category, and never one that is gone", () => { expect(findShop(shops, " corner market ")?.category).toBe("Gifts"); expect(findShop(shops, "Paper Moon")?.category).toBe("Gifts"); expect(findShop(shops, "Lost Shop")?.category).toBeNull(); expect(findShop(shops, "")).toBeUndefined(); });
+  it("prefer the latest category a person chose over a newer one from a bank, a scan or a repeat", () => {
+    const own = [spend("1", "2026-01-01", "Paper Moon", 5, "Gifts"), spend("2", "2026-02-01", "Paper Moon", 5, "Eating out"), spend("3", "2026-03-01", "Paper Moon", 5, "Groceries", { import_source: "plaid" }), spend("4", "2026-04-01", "Paper Moon", 5, "Investments", { is_recurring_instance: true }), spend("5", "2026-04-01", "Bank Only", 5, "Gifts", { import_source: "plaid" })];
+    const learned = learnShops(createLedger({ transactions: own, income: [], expenseCategories: [], incomeCategories: [], preferences: makePreferences() }).entries, "expense", "2026-06-15", () => true, automaticIds(own));
+    expect(findShop(learned, "Paper Moon")?.category).toBe("Eating out"); expect(findShop(learned, "Bank Only")?.category).toBe("Gifts");
+  });
   it("match the start of a name, then of a word", () => { expect(matchShops(shops, "m").map((shop) => shop.name)).toEqual(["CORNER MARKET #12", "Paper Moon", "Old Mill"]); expect(matchShops(shops, "old mill")).toEqual([]); });
   it("keep income apart", () => expect(learnShops(entries, "income", "2026-06-15", () => true).map((shop) => shop.name)).toEqual(["Example Employer"]));
 });

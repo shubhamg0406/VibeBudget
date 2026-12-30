@@ -140,7 +140,7 @@ describe("the entries behind a number", () => {
   const list = (route: string) => show(<TransactionsView transactions={seed.transactions} income={seed.income} expenseCategories={seed.expenseCategories} incomeCategories={seed.incomeCategories} onRefresh={() => {}} />, route);
   it("add up to that number, and can be left again", () => {
     list("/transactions?flow=spent&start=2026-06-01&end=2026-06-30");
-    expect(within(screen.getByRole("region", { name: "Shown entries" })).getByText("3 entries, $1,610.00 in total")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Shown entries" })).getByText(/^3 of \d+ entries, \$1,610\.00$/)).toBeInTheDocument();
     expect(screen.queryByText("Fund Co")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(address().search).toBe("");
