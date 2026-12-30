@@ -58,6 +58,8 @@ export interface SheetPlan {
   tag: string; title: string; isFirstImport: boolean;
   transactions: Transaction[]; income: Income[];
   hide: { transactions: string[]; income: string[] };
+  /** Rows of the sheet that should be stored already. The import checks that they are. */
+  stored: { transactions: string[]; income: string[] };
   newCategories: { expense: ExpenseCategory[]; income: IncomeCategory[] };
   targets: Array<{ kind: EntryKind; category: ExpenseCategory; oldTarget: number }>;
   categoryMap: SheetConnection["categoryMap"];
@@ -155,7 +157,7 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
   const existing = { expense: budget.transactions.map((item) => ({ id: item.id, date: item.date, name: item.vendor, amount: item.amount, category: item.category_name, notes: item.notes || "", source: item.import_source, sourceId: item.source_id, currency: item.currency })),
     income: budget.income.map((item) => ({ id: item.id, date: item.date, name: item.source, amount: item.amount, category: item.category, notes: item.notes || "", source: item.import_source, sourceId: item.source_id, currency: item.currency })) };
   const plan: SheetPlan = {
-    tag, title: reading.title, isFirstImport, transactions: [], income: [], hide: { transactions: [], income: [] }, newCategories: created, targets, categoryMap,
+    tag, title: reading.title, isFirstImport, transactions: [], income: [], hide: { transactions: [], income: [] }, stored: { transactions: [], income: [] }, newCategories: created, targets, categoryMap,
     added: 0, changed: 0, removed: 0, unchanged: 0, changes: { added: [], changed: [], removed: [] }, lookalikes: 0, deletedInApp: 0, linked: 0, olderUnmatched: 0, warnings: [], unusedCategories: { expense: [], income: [] }, deleteCategories: { expense: [], income: [] },
   };
   const sheetRows = withIds(reading.entries, tag);
@@ -171,7 +173,7 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
     const rows = sheetRows.filter(({ entry }) => entry.kind === kind);
     const rowIds = new Set(rows.map(({ id }) => id));
     let waiting = rows.filter(({ id }) => {
-      if (ownIds.has(id)) { plan.unchanged += 1; return false; }
+      if (ownIds.has(id)) { plan.unchanged += 1; plan.stored[kind === "expense" ? "transactions" : "income"].push(id); return false; }
       if (!isFirstImport && deletedIds.has(id)) { plan.deletedInApp += 1; return false; }
       return true;
     });
