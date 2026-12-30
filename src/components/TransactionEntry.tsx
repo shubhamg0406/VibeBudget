@@ -86,8 +86,8 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
   const typeSign = (sign: string) => {
     const input = amountRef.current; if (!input) return;
     const at = input.selectionStart ?? input.value.length; input.focus(); input.setRangeText(sign, at, input.selectionEnd ?? at, "end");
-    const cursor = input.selectionStart; change({ amount: input.value });
-    requestAnimationFrame(() => input.setSelectionRange(cursor, cursor));
+    // The field already shows this, so the cursor stays behind the sign.
+    change({ amount: input.value });
   };
 
   const save = async (event: React.FormEvent) => {
@@ -169,7 +169,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
           <div className="flex items-end justify-between gap-3">
             <label htmlFor={`${id}-amount`} className={label}>Amount</label>
             {/* A phone's number pad has no signs. */}
-            <div role="group" aria-label="Add up amounts" className="mb-1 hidden gap-1.5 pointer-coarse:flex">
+            <div role="group" aria-label="Signs for a sum" className="mb-1 hidden gap-1.5 pointer-coarse:flex">
               {([["+", "Plus"], ["−", "Minus"], ["÷", "Divided by"]] as const).map(([sign, name]) => <button key={sign} type="button" aria-label={name} onMouseDown={(event) => event.preventDefault()} onClick={() => typeSign(sign)} className="h-11 w-11 rounded-xl border border-[var(--app-border-strong)] text-lg font-semibold text-fintech-muted">{sign}</button>)}
             </div>
           </div>

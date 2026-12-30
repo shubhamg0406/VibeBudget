@@ -53,7 +53,7 @@ describe("search and filters", () => {
     await waitFor(() => expect(address()).toBe("?q=matinee+20")); fireEvent.click(screen.getByRole("button", { name: "Show all" })); expect(address()).toBe(""); expect(screen.getByLabelText("Search entries")).toHaveValue(""); expect(await screen.findByText("Fund Co")).toBeInTheDocument();
   });
   it("read and write the address", () => {
-    open("/transactions?flow=spent&category=groceries&start=2026-06-01&end=2026-06-30"); expect(screen.getByRole("button", { name: "Spending" })).toHaveAttribute("aria-pressed", "true"); expect(screen.getByLabelText("Category")).toHaveValue("Groceries"); expect(screen.getByLabelText("Period")).toHaveDisplayValue("June 2026");
+    open("/transactions?flow=spent&category=groceries&start=2026-06-01&end=2026-06-30"); expect(screen.getByRole("button", { name: "Spending" })).toHaveAttribute("aria-pressed", "true"); expect(screen.getByLabelText("Category")).toHaveValue("Groceries"); expect(screen.getByRole("button", { name: "Remove June 2026" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Invested" })); expect(address()).toBe("?flow=invested&start=2026-06-01&end=2026-06-30"); expect(row(/Fund Co/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Period"), { target: { value: "" } }); expect(address()).toBe("?flow=invested");
   });
@@ -90,7 +90,7 @@ describe("changes", () => {
   });
   it("delete everything that is shown, and nothing else", async () => {
     open("/transactions?category=Groceries"); fireEvent.click(screen.getByRole("button", { name: "Select" })); fireEvent.click(screen.getByRole("button", { name: "Select all 2" })); fireEvent.click(within(screen.getByRole("region", { name: "Selected entries" })).getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText("Deleted 2 entries.")).toBeInTheDocument(); expect(screen.getByText("3 entries")).toBeInTheDocument();
+    expect(await screen.findByText("Deleted 2 entries.")).toBeInTheDocument(); expect(screen.getByText("0 of 3 entries", { selector: "section p" })).toBeInTheDocument();
   });
   it("do not mix expenses and income in one category", () => { open(); fireEvent.click(screen.getByRole("button", { name: "Select" })); fireEvent.click(screen.getByRole("button", { name: /^Select all/ })); expect(screen.queryByLabelText("Change category")).not.toBeInTheDocument(); expect(screen.getByText(/only expenses or only income/)).toBeInTheDocument(); });
   it("offer to show a new entry that the filter hides", async () => {

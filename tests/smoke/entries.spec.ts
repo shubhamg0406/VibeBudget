@@ -82,3 +82,20 @@ for (const width of [360, 390, 1280]) test(`fits, reads and can be tapped at ${w
   await rows(page).nth(1).click(); await page.getByRole("button", { name: "Delete" }).click(); await expect(page.getByRole("button", { name: "Undo" })).toBeVisible(); await check("main");
   if (width > 1000) { await page.getByRole("button", { name: "Select" }).click(); await rows(page).first().click(); await check("main"); }
 });
+
+test("while scrolling on a phone, only the search stays in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await open(page, 200, "/transactions?flow=spent&min=5"); const search = page.getByLabel("Search entries");
+  await expect(page.getByRole("button", { name: "Remove From $5" })).toBeInViewport(); await page.evaluate(() => { document.querySelector("main")!.scrollTop = 3000; });
+  await expect(search).toBeInViewport(); await expect(page.getByLabel("Category")).not.toBeInViewport(); await expect(page.getByRole("button", { name: "Show all" })).not.toBeInViewport();
+  expect(await search.evaluate((input) => { const box = input.getBoundingClientRect(); return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === input; })).toBe(true);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
+  test("small sums work without signs on the number pad", async ({ page }) => {
+    await open(page, 8); await page.getByRole("button", { name: "Add", exact: true }).tap(); const amount = page.getByLabel("Amount", { exact: true }); await page.keyboard.type("12.40");
+    await page.getByRole("button", { name: "Plus" }).tap(); await expect(amount).toBeFocused(); await page.keyboard.type("3.15"); await expect(page.getByText("= $15.55")).toBeVisible();
+    await page.getByRole("button", { name: "City Bus", exact: true }).tap(); await page.getByRole("button", { name: "Save", exact: true }).tap(); await expect(page.getByText("Added City Bus, $15.55.")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
