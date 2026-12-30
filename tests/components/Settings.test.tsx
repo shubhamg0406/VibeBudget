@@ -81,6 +81,22 @@ describe("the Google Sheet screen", () => {
     expect(readSheet).toHaveBeenLastCalledWith("1AbCdEfGhIjKlMnOpQrStUvWxYz012345", "google");
   });
 
+  it("names the connected sheet before the first check, with a way to use another one", async () => {
+    const readSheet = vi.fn(async () => ({ ...ownSheet(), title: "[RETIRED] Example budget" }));
+    const seed = { googleSheetsConfig: { spreadsheetId: "sheet-retired", spreadsheetTitle: "[RETIRED] Example budget" } };
+    const first = renderWithProviders(<App />, { route: "/settings/google-sheet?review", seed, firebase: { readSheet, googleSheetsConnected: true } });
+    expect(screen.getByText("[RETIRED] Example budget")).toBeInTheDocument(); expect(readSheet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Check my sheet" }));
+    // The review says it again, also above a question.
+    expect(await screen.findByText("Your sheet")).toBeInTheDocument(); expect(screen.getByText("[RETIRED] Example budget")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use a different sheet" }));
+    expect(screen.getByLabelText(/paste the link/i)).toBeInTheDocument();
+    first.unmount();
+    renderWithProviders(<App />, { route: "/settings/google-sheet", seed, firebase: { readSheet, googleSheetsConnected: true } });
+    fireEvent.click(screen.getByRole("button", { name: "Use a different sheet" }));
+    expect(screen.getByLabelText(/paste the link/i)).toBeInTheDocument();
+  });
+
   it("refuses something that is not a sheet link", async () => {
     openSettings("Google Sheet");
     fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: "https://example.com" } });

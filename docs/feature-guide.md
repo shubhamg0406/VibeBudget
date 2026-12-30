@@ -321,6 +321,7 @@ After that, **Refresh** (here or under Transactions) brings in new and edited ro
 
 - A refresh that needs a look shows the new, edited and removed rows, with old and new values.
 - Entries from the older sheet import are linked to their rows, not copied. If some match no row, you choose to keep or remove them.
+- Moving to a newer copy of your sheet: tap **Use a different sheet** and choose it. Rows that both sheets hold are matched, not added again. Entries that only the earlier sheet had stay.
 - Refreshing twice changes nothing. Two identical purchases on one day stay two entries.
 - Only entries that came from this sheet are edited or removed. Entries from a bank, a file or your own hand are never touched.
 - Rows that look the same as entries from elsewhere are counted, and you choose whether to add them.

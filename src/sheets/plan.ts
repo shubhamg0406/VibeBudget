@@ -42,6 +42,8 @@ export interface PlanInput {
   normalizeName?: (name: string) => string;
   /** Set when the sheet's amounts are not in the main currency. */
   currency?: string;
+  /** This is not the sheet that was connected before, for example a newer copy of it. */
+  isNewSheet?: boolean;
   /** Take out entries of the older version that match no row. */
   removeOlder?: boolean;
 }
@@ -60,7 +62,7 @@ export interface SheetPlan {
   /** The entries behind those counts, with old and new values. */
   changes: { added: EntryChange[]; changed: EntryChange[]; removed: EntryChange[] };
   lookalikes: number; deletedInApp: number;
-  /** Entries of the older Google Sheets version that are linked to their row, and those that match none. */
+  /** Entries of an earlier sheet or of the older Google Sheets version that now follow their row here, and older ones that match none. */
   linked: number; olderUnmatched: number;
   /** Reasons to stop and ask before removing entries. */
   warnings: string[];
@@ -87,9 +89,10 @@ const PAIR_BY: Array<(item: EntryValues) => string> = [
   (item) => [item.date, Number(item.amount).toFixed(2)].join("\u0001"), (item) => [key(item.name), Number(item.amount).toFixed(2), key(item.category)].join("\u0001"),
 ];
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
-const pairUp = <T extends EntryValues, R extends { entry: SheetEntry }>(before: T[], after: R[]): Map<R, T> => {
+const pairUp = <T extends EntryValues, R extends { entry: SheetEntry }>(before: T[], after: R[], sameDay = false): Map<R, T> => {
   const pairs = new Map<R, T>(); const used = new Set<T>();
-  for (const by of PAIR_BY) {
+  // Between two sheets only the same day counts: rent in December and in January are two entries.
+  for (const by of sameDay ? PAIR_BY.slice(0, 3) : PAIR_BY) {
     const waiting = new Map<string, R[]>();
     for (const row of after) if (!pairs.has(row)) { const id = by(row.entry); waiting.set(id, [...(waiting.get(id) || []), row]); }
     for (const item of before) {
@@ -102,7 +105,7 @@ const pairUp = <T extends EntryValues, R extends { entry: SheetEntry }>(before: 
 };
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
-export const planImport = ({ reading, budget, switches, addLookalikes, source, deletedIds = new Set(), connection, normalizeName = clean, currency, removeOlder }: PlanInput): SheetPlan => {
+export const planImport = ({ reading, budget, switches, addLookalikes, source, deletedIds = new Set(), connection, normalizeName = clean, currency, removeOlder, isNewSheet }: PlanInput): SheetPlan => {
   const tag = source === "csv" ? fileTag(reading) : sheetTag(reading.spreadsheetId);
   const isSheet = source === "google_sheet";
   const isFirstImport = !isSheet || !connection?.lastRefreshAt;
@@ -156,7 +159,8 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
     const ownIds = new Set(own.map((item) => item.id));
     const byLooks = (items: Existing[]) => { const found = new Map<string, Existing[]>(); for (const item of items) { const same = looks(kind, item.date, item.name, item.amount); found.set(same, [...(found.get(same) || []), item]); } return found; };
     const older = new Set(isSheet ? existing[kind].filter((item) => !isOwn(item.id) && isOlder(item)) : []);
-    const others = byLooks(existing[kind].filter((item) => !isOwn(item.id) && !older.has(item)));
+    // Entries of another Google Sheet. At the first import of this one, those it holds too move over to it.
+    const moving = new Set(isSheet && isFirstImport ? existing[kind].filter((item) => !isOwn(item.id) && item.id.startsWith("gs-")) : []);
     const rows = sheetRows.filter(({ entry }) => entry.kind === kind);
     const rowIds = new Set(rows.map(({ id }) => id));
     let waiting = rows.filter(({ id }) => {
@@ -172,15 +176,32 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
     };
     const categoryOf = (entry: SheetEntry) => findOrCreate(kind, clean(entry.category) || FALLBACK[kind]);
 
-    // ── Entries of the older version take over the id of their row, so there is never a second copy ──
+    // ── Entries of an earlier sheet or version take over the id of their row, so there is never a second copy ──
+    /** `keepApp`: the app's values win. Otherwise the sheet's do, and the review shows what that changes. */
+    const link = (id: string, entry: SheetEntry, match: Existing, keepApp: boolean) => {
+      older.delete(match); moving.delete(match); hide.push(match.id); plan.linked += 1;
+      if (keepApp) { save(id, match, find(kind, match.category) || findOrCreate(kind, match.category || FALLBACK[kind])); return; }
+      const after = save(id, { ...entry, notes: entry.notes || match.notes, currency: entry.currency || match.currency }, categoryOf(entry));
+      plan.changed += 1; plan.changes.changed.push({ kind, before: plain(match), after });
+    };
+    const differs = (entry: SheetEntry, match: Existing) => key(normalizeName(entry.category)) !== key(match.category) || (entry.notes !== "" && key(entry.notes) !== key(match.notes));
+    if (moving.size > 0) {
+      const linkedBefore = plan.linked;
+      const days = rows.map(({ entry }) => entry.date).sort();
+      const shared = [...moving].filter((item) => item.date >= days[0] && item.date <= days[days.length - 1]).length;
+      // The same row in both sheets, even when the entry was edited in the app since.
+      const byRow = new Map<string, Existing[]>();
+      for (const item of moving) { const row = item.id.split("-").slice(2).join("-"); byRow.set(row, [...(byRow.get(row) || []), item]); }
+      waiting = waiting.filter(({ id, entry }) => { const match = byRow.get(id.slice(tag.length + 1))?.shift(); if (match) link(id, entry, match, true); return !match; });
+      const same = byLooks([...moving]);
+      waiting = waiting.filter(({ id, entry }) => { const match = same.get(looks(kind, entry.date, entry.name, entry.amount))?.shift(); if (match) link(id, entry, match, !differs(entry, match)); return !match; });
+      // Closest matches only when this is clearly a copy of that sheet.
+      if (plan.linked - linkedBefore >= shared / 2) {
+        const pairs = pairUp([...moving], waiting, true);
+        waiting = waiting.filter((row) => { const match = pairs.get(row); if (match) link(row.id, row.entry, match, false); return !match; });
+      }
+    }
     if (older.size > 0) {
-      /** `edited`: the app's values win. Otherwise the sheet's do, and the review shows what that changes. */
-      const link = (id: string, entry: SheetEntry, match: Existing, keepApp: boolean) => {
-        older.delete(match); hide.push(match.id); plan.linked += 1;
-        if (keepApp) { save(id, match, find(kind, match.category) || findOrCreate(kind, match.category || FALLBACK[kind])); return; }
-        const after = save(id, { ...entry, notes: entry.notes || match.notes, currency: entry.currency || match.currency }, categoryOf(entry));
-        plan.changed += 1; plan.changes.changed.push({ kind, before: plain(match), after });
-      };
       const byOlderId = new Map<string, Existing[]>();
       for (const item of older) { const id = (item.sourceId || "").replace(/^(sheet-\w+-\w+)-\d+$/, "$1"); if (/^sheet-/.test(id)) byOlderId.set(id, [...(byOlderId.get(id) || []), item]); }
       waiting = waiting.filter(({ id, entry }) => {
@@ -194,12 +215,11 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
         if (!match) return true;
         // Still exactly as the older version saved it, so a difference comes from the sheet.
         const untouched = (match.sourceId || "").startsWith(olderId(kind, match));
-        const differs = key(normalizeName(entry.category)) !== key(match.category) || (entry.notes !== "" && key(entry.notes) !== key(match.notes));
-        link(id, entry, match, !(untouched && differs));
+        link(id, entry, match, !(untouched && differs(entry, match)));
         return false;
       });
       if (isFirstImport) {
-        const pairs = pairUp([...older], waiting);
+        const pairs = pairUp([...older], waiting, isNewSheet);
         waiting = waiting.filter((row) => { const match = pairs.get(row); if (match) link(row.id, row.entry, match, false); return !match; });
       }
       plan.olderUnmatched += older.size;
@@ -207,6 +227,8 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
     }
 
     // ── New rows, and rows that left the sheet ──
+    const linked = new Set(hide);
+    const others = byLooks(existing[kind].filter((item) => !isOwn(item.id) && !older.has(item) && !linked.has(item.id)));
     const fresh = waiting.filter(({ entry }) => {
       const same = others.get(looks(kind, entry.date, entry.name, entry.amount));
       if (!same?.length) return true;

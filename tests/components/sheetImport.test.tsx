@@ -195,6 +195,71 @@ describe("the first import over the older version", () => {
     expect(await importNow()).toMatchObject({ linked: made.linked, added: made.added, changed: 1 });
   });
 
+  describe.each(["the older version", "this version"])("moving to a newer copy of a retired sheet that %s imported", (version) => {
+    const RETIRED = "sheet-retired";
+    type Row = [date: string, shop: string, amount: number, category: string];
+    const dated = (index: number) => `2026-0${1 + (index % 3)}-${String(1 + (index % 28)).padStart(2, "0")}`;
+    const shared: Row[] = Array.from({ length: 40 }, (_, index) => [dated(index), `Shop ${index % 7}`, 5 + index, index % 2 ? "Groceries" : "Coffee"]);
+    const pair: Row[] = [["2026-01-15", "Bean Bar", 4, "Coffee"], ["2026-01-15", "Bean Bar", 4, "Coffee"]];
+    const retired: Row[] = [...shared, ...pair, ["2026-03-01", "Landlord", 900, "Home"], ["2026-02-20", "Corner Shop", 30, "Groceries"], ["2026-02-21", "Bus", 3, "Travel"]];
+    const newer: Row[] = [...shared, ...pair,
+      ["2026-04-01", "Landlord", 900, "Home"], // Only the next month's rent is here: another entry, not the same one.
+      ["2026-02-20", "Corner Shop", 33, "Groceries"], // Corrected in the newer sheet.
+      ["2026-04-02", "New Shop", 8, "Coffee"]];
+    const layout = (rows: Row[], extra = {}) => ownersLayout({ expenses: rows.map((row) => E(...row)), ...extra });
+    const connect = (id: string) => run(async () => {
+      const connection = { ...getConnection({ spreadsheetId: id })! };
+      const reading = readWorkbook({ ...await app.readSheet(id, "google"), id });
+      const { budget, deletedIds } = await app.prepareSheetImport(id);
+      const made = planImport({ reading, budget, deletedIds, connection, isNewSheet: true, switches: ALL_SWITCHES, addLookalikes: false, source: "google_sheet" });
+      await app.importSheet(made, nextConnection(connection, reading, made));
+      return made;
+    });
+    const start = async () => {
+      sheet = layout(retired); await open();
+      if (version === "this version") { await connect(RETIRED); return; }
+      await seed("expense", retired.map(([date, name, amount, category]) => ({ date, name, amount, category })));
+      await seed("income", [{ date: "2024-04-15", name: "Acme Co", amount: 2100, category: "Salary" }, { date: "2024-04-20", name: "Neighbour", amount: 60, category: "Garden jobs", notes: "hedge" }]);
+      await run(() => app.prepareSheetImport());
+    };
+
+    it("matches the shared rows, adds only new ones, and follows the newer sheet from then on", async () => {
+      await start();
+      const edited = app.transactions.find((item) => item.date === shared[3][0] && item.vendor === shared[3][1])!;
+      await run(() => app.updateTransaction(edited.id, { ...edited, category_name: "Treats", notes: "mine" }));
+      const before = await summary(); expect(before).toHaveLength(45);
+      sheet = layout(newer);
+      const made = await connect(SHEET);
+      expect(made).toMatchObject({ isFirstImport: true, linked: 45, added: 2, changed: 1, removed: 0, lookalikes: 0 });
+      expect(made.changes.changed).toEqual([expect.objectContaining({ before: expect.objectContaining({ amount: 30 }), after: expect.objectContaining({ amount: 33 }) })]);
+      // The two that only the retired sheet had stay: 45 + 2 new.
+      const after = await summary();
+      expect(after).toEqual([...before.filter((row) => !row.includes("Corner Shop 30")), "2026-02-20 Corner Shop 33 Groceries", "2026-04-01 Landlord 900 Home", "2026-04-02 New Shop 8 Coffee"].sort());
+      expect(after).toContain(`${shared[3][0]} ${shared[3][1]} ${shared[3][2]} Treats`);
+      expect(await count("income", "not deleted")).toBe(2);
+      expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+      // A later correction changes the entry instead of adding a second one.
+      sheet = layout(newer.map((row, index) => (index === 10 ? [row[0], row[1], 99, row[3]] : row)));
+      expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 1 });
+      expect(await summary()).toHaveLength(after.length);
+    });
+
+    it("can be undone", async () => {
+      await start(); const before = await live("transactions"); sheet = layout(newer);
+      await connect(SHEET); await run(() => app.undoLastImport());
+      expect((await live("transactions")).map(({ id, source_id }) => [id, source_id])).toEqual(before.map(({ id, source_id }) => [id, source_id]));
+      expect(await connect(SHEET)).toMatchObject({ linked: 45, added: 2, changed: 1 });
+    });
+  });
+
+  it("does not take a row of an unrelated sheet for a changed one", async () => {
+    sheet = ownersLayout({ expenses: [E("2025-01-02", "Bakery", 4), E("2025-01-02", "Kiosk", 7), E("2025-01-05", "Florist", 12)] });
+    await open(); await importNow();
+    const other = { ...ownersLayout({ expenses: [E("2025-01-02", "Garage", 7), E("2025-01-05", "Cinema", 30)] }), id: "sheet-other" };
+    const { budget } = await run(() => app.prepareSheetImport("sheet-other"));
+    expect(planImport({ reading: readWorkbook(other), budget, isNewSheet: true, switches: { ...ALL_SWITCHES, income: false }, addLookalikes: false, source: "google_sheet" })).toMatchObject({ added: 2, changed: 0, linked: 0 });
+  });
+
   it("asks what to do with old entries that match no row", async () => {
     await open(); await seed("expense", [{ date: "2024-06-01", name: "Gone Shop", amount: 7, category: "Coffee" }]);
     const { plan: kept } = await run(() => plan());

@@ -86,8 +86,8 @@ export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes
 
   const source = (
     <div className={`${card} flex items-center justify-between gap-3 px-4 py-3`}>
-      <div className="min-w-0"><p className="text-xs text-fintech-muted">Your {noun}</p><p className="truncate text-[15px] font-semibold">{reading.title}</p></div>
-      <button onClick={onChangeSheet} disabled={busy} className="shrink-0 text-sm font-semibold text-fintech-accent">Change</button>
+      <div className="min-w-0"><p className="text-xs text-fintech-muted">Your {noun}</p><p className="break-words text-[15px] font-semibold">{reading.title}</p></div>
+      <button onClick={onChangeSheet} disabled={busy} className="shrink-0 text-sm font-semibold text-fintech-accent">Use a different {noun}</button>
     </div>
   );
   if (nothingFound) return <div className="space-y-4">{source}
@@ -95,7 +95,7 @@ export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes
     {changes.warnings.map((problem) => <Notice key={problem} tone="warning">{problem}</Notice>)}
     <button onClick={onChangeSheet} className={`${secondaryButton} w-full`}>Pick another {noun}</button>
   </div>;
-  if (questions.length > 0) return <SheetQuestion key={`${questions[0].list?.id}:${questions[0].field}`} question={questions[0]} left={questions.length} corrections={corrections} base={currency.base} onCorrect={onCorrect} onCurrency={onCurrency} />;
+  if (questions.length > 0) return <div className="space-y-4">{isFirstImport && source}<SheetQuestion key={`${questions[0].list?.id}:${questions[0].field}`} question={questions[0]} left={questions.length} corrections={corrections} base={currency.base} onCorrect={onCorrect} onCurrency={onCurrency} /></div>;
 
   const found = (
     <div className={`${isFirstImport ? card : "border-t border-[var(--app-border)]"} divide-y divide-[var(--app-border)]`}>
@@ -125,13 +125,13 @@ export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes
     <div className="space-y-4">
       {isFirstImport && source}
       {changes.warnings.map((problem) => <Notice key={problem} tone="warning">{problem}</Notice>)}
-      {changes.linked > 0 && <Notice>{plural(changes.linked, "entry", "entries")} from the older sheet import {changes.linked === 1 ? "is" : "are"} already in the app. {changes.linked === 1 ? "It stays" : "They stay"} and will follow the sheet from now on. No copies are made.</Notice>}
+      {changes.linked > 0 && <Notice>{plural(changes.linked, "entry", "entries")} from your earlier sheet import {changes.linked === 1 ? "is" : "are"} already in the app. {changes.linked === 1 ? "It stays" : "They stay"} and will follow the sheet from now on. No copies are made.</Notice>}
       {!isFirstImport && upToDate && <Notice tone="success">Already up to date.</Notice>}
       {isFile && upToDate && <Notice tone="success">Everything in this file is already in the app.</Notice>}
       <ChangeList plan={changes} base={currency.base} hideAdded={isFirstImport && changes.linked === 0} />
 
       {changes.olderUnmatched > 0 && <Choice name="older" value={removeOlder} disabled={busy} onChange={onRemoveOlder} options={["Keep them", "Remove them"]}
-        title={`${plural(changes.olderUnmatched, "older entry", "older entries")} ${changes.olderUnmatched === 1 ? "is" : "are"} no longer in the sheet`} detail="They came from the older sheet import, but match no row now." />}
+        title={`${plural(changes.olderUnmatched, "older entry", "older entries")} ${changes.olderUnmatched === 1 ? "is" : "are"} not in this sheet`} detail="They came from an earlier sheet import, but match no row here." />}
       {changes.lookalikes > 0 && <Choice name="lookalikes" value={addLookalikes} disabled={busy} onChange={onAddLookalikes} options={["Keep one of each (recommended)", "Add them again"]}
         title={`${plural(changes.lookalikes, "row looks", "rows look")} the same as entries you already have`} detail="You added those by hand, from a file or from a bank." />}
 
