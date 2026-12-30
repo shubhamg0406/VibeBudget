@@ -98,7 +98,19 @@ export interface LocalSupabase {
   close: () => Promise<void>;
 }
 
+/**
+ * There is no live-update server here. A real socket would keep failing and trying again, also while the
+ * test's browser is being taken down, which fails the whole run. This one just stays unanswered.
+ */
+class QuietSocket {
+  readyState = 0; onclose: ((event: object) => void) | null = null;
+  constructor(readonly url: string) {}
+  send() {}
+  close() { this.readyState = 3; this.onclose?.({ code: 1000, reason: "", wasClean: true }); }
+}
+
 export const startLocalSupabase = async (options: { port?: number; migrations?: (file: string) => boolean } = {}): Promise<LocalSupabase> => {
+  if (typeof window !== "undefined") Object.assign(globalThis, { WebSocket: QuietSocket });
   const db = new PGlite({ parsers: { 1700: Number } }); // PostgREST sends numeric columns as JSON numbers.
   await db.exec(BOOTSTRAP_SQL);
   // Deliberately no default privileges: since 30 Oct 2026 new tables need explicit GRANTs.
