@@ -58,7 +58,7 @@ test("boots in mock mode, navigates core views, and can add an expense", async (
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible();
+  await expect(page.getByText("Left to spend").first()).toBeVisible();
   await page.getByRole("button", { name: "Entries" }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
 

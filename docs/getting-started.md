@@ -100,9 +100,9 @@ If you transact in multiple currencies:
 
 Home answers three questions about this month:
 
-- **How much can I still spend?** With an amount per day, and regular bills still to come set aside.
-- **What needs attention?** At most three things, each with its cause. Tap one to see the entries.
-- **What's coming up?** Regular bills and income, and the expected result at month end once you have two full months of entries.
+- **Left to spend**: With an amount per day, and regular bills still to come set aside.
+- **Needs a look**: At most three things, each with its cause. Tap one to see the entries.
+- **Coming up**: Regular bills and income, and the expected result at month end once you have two full months of entries.
 
 ---
 

@@ -6,26 +6,17 @@ Complete reference for every view, panel, and setting in VibeBudget.
 
 ## Navigation
 
-The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mobile. Four main destinations:
+The app has a sidebar on desktop (1024 px and wider) and a menu at the bottom on phones: **Home**, **Entries**, **Add**, **Reports** and **Settings**. Add works from every page. Entries was called Transactions before, and its address is still `/transactions`.
 
-| Nav Item | Icon | View |
-|----------|------|------|
-| Home | House | Home |
-| Transactions | List | Transactions |
-| Reports | Bar chart | Reports |
-| Settings | Gear | Settings |
-
-Additional access points in the header toolbar:
-- **Search bar** (desktop): context-sensitive search for the current view.
-- **Profile avatar**: opens the profile menu — shows your name and email, Sign Out button.
-- **Docs link** (sidebar bottom): opens the built-in documentation viewer.
-- **AI assistant button** (sparkle, top right): opens the AI chat panel.
+At the top right of every page:
+- **AI assistant** (the sparkle) opens the chat.
+- **Your account** shows your name and email, Docs, and Log out. On desktop, Docs and Log out are also at the bottom of the sidebar.
 
 ---
 
 ## Home
 
-Home is always about the current month. Every number on Home, Reports and Transactions, and in the assistant's answers, comes from the same calculations.
+Home is always about the current month. Every number on Home, Reports and Entries, and in the assistant's answers, comes from the same calculations.
 
 **Made - Spent - Invested = Left over.** Left over is not a bank balance: the app does not know your bank balances. Amounts in other currencies are converted with your exchange rates.
 
@@ -36,15 +27,15 @@ Every expense category counts as **Spending** or **Invested** (investments and s
 - The first time, the kind comes from a Type column in your sheet's budget (Investment or Savings), or else from the category's name. The import review shows this once.
 - Change it any time in Settings, Categories. A refresh of the sheet never overwrites your choice.
 
-### How much can I still spend?
+### Left to spend
 
 The budgets of your spending categories, minus what you spent, minus regular bills still to come this month. The amount per day divides it by the days left, today included. Tap Made, Spent or Invested to see the entries.
 
-### What needs attention?
+### Needs a look
 
 At most three things, largest first: a category over its budget, or spending well above your usual by this day of the month. Each line says what caused it and opens the entries. Bills paid as planned never appear, nor anything under 5% or about $20.
 
-### What's coming up?
+### Coming up
 
 - Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
 - The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate.
@@ -102,7 +93,7 @@ Toggle sort order by clicking column headers or the sort button:
 ### Recurring Transactions
 
 - Transactions with recurring rules show a **Repeat** badge on the row.
-- Upcoming recurring transactions appear on Home under "What's coming up?" when they are due this month.
+- Upcoming recurring transactions appear on Home under "Coming up" when they are due this month.
 - Manage recurring rules via the recurring rules panel.
 
 ### Duplicate Detection
@@ -136,14 +127,15 @@ Each transaction row shows:
 
 Pick a **month**, a **year** or any **dates**, with quick choices for the last 3, 6 or 12 full months. The address holds the period, so a report can be bookmarked.
 
-- **Made, Spent, Invested, Left over**, the savings rate (Made - Spent) / Made, and the average spending per day.
-- **Year**: every month with its four amounts, and totals that add up. Tap a month to open it.
+- **Left over**, with a bar of what you spent, invested and kept. When more went out than you made, a line in the bar marks what you made.
+- What you made, the savings rate (Made - Spent) / Made, and the average spending per day.
+- **Month by month**, for a year or several whole months: every month with its four amounts, and totals that add up. Tap a month to open it.
 - **What you spent it on**: categories, largest first. The dark line marks what you compare with: your usual month, the month before, or the same month last year. A month that is still running is compared with the same days of earlier months. Open a category for its shops, its last twelve months and its budget.
-- **Month by month**: bars for the last twelve months. Tap one to open that month.
+- **Where each month went**: a bar for each month. Tap one to open that month.
 - **Where it came from**: income by category, with targets.
 - **What you invested**: the categories that count as Invested.
 
-Every amount opens its entries in Transactions, already filtered. "Show all" there removes the filter.
+Every amount opens its entries under Entries, already filtered. "Show all" there removes the filter.
 
 The addresses of the earlier Stats and Monthly pages open Reports.
 
@@ -211,7 +203,7 @@ Reads your sheet and never changes it. Any layout works: separate tabs, one list
 3. Check the review screen: how many expenses, income entries, categories and targets were found, a few sample rows, and what was skipped and why. Switch off what you don't want.
 4. Tap **Import**. Nothing is saved before that.
 
-After that, **Refresh** (here or under Transactions) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
+After that, **Refresh** (here or under Entries) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
 
 - A refresh that needs a look shows the new, edited and removed rows, with old and new values.
 - Entries from the older sheet import are linked to their rows, not copied. If some match no row, you choose to keep or remove them.

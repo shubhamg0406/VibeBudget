@@ -7,18 +7,19 @@ export const panel = "rounded-2xl border border-[var(--app-border)] bg-[var(--ap
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
 export const Section: React.FC<{ title: string; note?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }> = ({ title, note, action, children }) => (
-  <section className={`${panel} px-4 py-4`}>
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0"><h2 className="text-base font-bold">{title}</h2>{note && <p className="text-[13px] text-fintech-muted">{note}</p>}</div>
+  <section>
+    <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
+      <div className="min-w-0"><h2 className="text-[17px] font-bold">{title}</h2>{note && <p className="text-sm text-fintech-muted">{note}</p>}</div>
       {action}
     </div>
-    {children}
+    <div className={`${panel} divide-y divide-[var(--app-border)] overflow-hidden`}>{children}</div>
   </section>
 );
 
 /** The colours of the equation, set in index.css. */
 export const COLORS = { made: "var(--app-made)", spent: "var(--app-spent)", invested: "var(--app-invested)", leftOver: "var(--app-left-over)" };
 
+const quiet = "underline decoration-[var(--app-border-strong)] underline-offset-4 hover:decoration-current";
 const NAMES: Record<Flow, string> = { made: "Made", spent: "Spent", invested: "Invested" };
 
 /** Made - Spent - Invested = Left over. The first three open their entries. Below zero is no problem yet while income may still come. */
@@ -41,10 +42,45 @@ export const Equation: React.FC<{ totals: Totals; range?: Range; money: (value: 
   );
 };
 
+export const LegendItem: React.FC<{ color: string; children: React.ReactNode }> = ({ color, children }) => (
+  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-fintech-muted"><span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />{children}</span>
+);
+
+/**
+ * Where the money that was made went. The whole bar is what was made. When more went out, the whole bar is
+ * what went out, and a line shows how far the income reached, so nothing is cut off.
+ */
+export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: number) => string; isRunning?: boolean }> = ({ totals, range, money, isRunning }) => {
+  const { made, leftOver } = totals; const spent = Math.max(0, totals.spent); const invested = Math.max(0, totals.invested);
+  const whole = Math.max(made, spent + invested, 0.01); const tooMuch = spent + invested - Math.max(0, made) >= 0.005;
+  const part = (value: number) => `${(value / whole) * 100}%`;
+  const soFar = isRunning ? " so far" : "";
+  const link = (flow: Flow) => <Link to={entriesLink({ flow, ...range })} className={quiet}>{money(totals[flow])}</Link>;
+  return (
+    <div>
+      <div aria-hidden className="relative">
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-md bg-[var(--app-track)]">
+          {spent > 0 && <span data-part="spent" style={{ width: part(spent), background: COLORS.spent }} />}
+          {invested > 0 && <span data-part="invested" style={{ width: part(invested), background: COLORS.invested }} />}
+          {leftOver > 0 && <span data-part="left-over" className="flex-1" style={{ background: COLORS.leftOver }} />}
+        </div>
+        {tooMuch && made > 0 && <span data-made-line className="absolute -top-1.5 h-6 w-[3px] -translate-x-1/2 rounded-full bg-[var(--app-text)] ring-2 ring-[var(--app-shell)]" style={{ left: part(made) }} />}
+      </div>
+      <dl className="mt-3 grid max-w-xl grid-cols-[auto_auto_auto] justify-between gap-x-2 sm:grid-cols-3 sm:justify-normal">
+        {(["spent", "invested"] as const).map((flow) => <div key={flow} className="min-w-0"><dt><LegendItem color={COLORS[flow]}>{NAMES[flow]}</LegendItem></dt><dd className="flex min-h-11 items-start font-bold sm:text-lg">{link(flow)}</dd></div>)}
+        <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar}</LegendItem></dt><dd className={`font-bold sm:text-lg ${leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
+      </dl>
+      <p className="text-sm text-fintech-muted">
+        {made > 0 ? <>You made <Link to={entriesLink({ flow: "made", ...range })} className={`font-semibold text-[var(--app-text)] ${quiet}`}>{money(made)}</Link>{soFar}.{tooMuch && <> The line in the bar marks it: {money(spent + invested - made)} more went out.</>}</> : `No income was entered for this time${isRunning ? " yet" : ""}.`}
+      </p>
+    </div>
+  );
+};
+
 /** A share of a whole, with an optional mark for what is usual. */
 export const Bar: React.FC<{ percent: number; over?: boolean; mark?: number | null; tone?: "spent" | "invested" | "made" }> = ({ percent, over, mark, tone = "spent" }) => (
-  <div aria-hidden className="relative h-2 rounded-full bg-[var(--app-track)]">
+  <div aria-hidden className="relative h-1.5 rounded-full bg-[var(--app-track)]">
     <div data-bar className={`h-full rounded-full ${over ? "bg-fintech-danger" : ""}`} style={{ width: barWidth(percent, 2), ...(over ? {} : { background: COLORS[tone] }) }} />
-    {mark !== undefined && mark !== null && mark > 0 && <span className="absolute -top-1 h-4 w-0.5 rounded bg-[var(--app-text)]" style={{ left: `calc(${Math.min(100, mark)}% - 1px)` }} />}
+    {mark !== undefined && mark !== null && mark > 0 && <span className="absolute -top-1 h-3.5 w-0.5 rounded bg-[var(--app-text)]" style={{ left: `calc(${Math.min(100, mark)}% - 1px)` }} />}
   </div>
 );
