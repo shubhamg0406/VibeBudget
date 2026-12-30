@@ -75,7 +75,7 @@ for (const width of [360, 390, 1280]) test(`fits, reads and can be tapped at ${w
     }, where);
     expect(problems, where).toEqual([]);
   };
-  await check("main"); await page.getByRole("button", { name: "Show all" }).click(); await expect(page.getByRole("region", { name: "Totals" })).toBeAttached(); await check("main");
+  await check("main"); await page.getByRole("button", { name: "Show all" }).click(); await expect(width > 1000 ? page.getByRole("complementary", { name: "Summary of the list" }).getByText("Left over") : page.getByRole("region", { name: "Totals" })).toBeAttached(); await check("main");
   await page.getByRole("button", { name: /^More/ }).click(); await check("dialog"); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: /^More/ }).click(); await page.getByLabel(/Repeat monthly/).check(); await page.getByRole("button", { name: "Save", exact: true }).click(); await check("dialog"); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Scan receipt" }).click(); await check("dialog"); await page.keyboard.press("Escape");
