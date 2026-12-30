@@ -173,7 +173,7 @@ const LineRow: React.FC<{ line: Line; names: string[]; currency: string; showFil
       <div className="flex items-center gap-3">
         <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
           <input type="checkbox" checked={line.isUsed} onChange={(event) => onChange({ isUsed: event.target.checked })} className="h-5 !min-h-5 w-5 shrink-0 accent-[var(--color-fintech-accent)]" />
-          <span className="min-w-0"><span className="block truncate text-base font-medium">{name}</span>{(line.notes || (showFile && line.file)) && <span className="block truncate text-sm text-fintech-muted">{[line.notes, showFile && line.file].filter(Boolean).join(" · ")}</span>}</span>
+          <span className="min-w-0"><span className="block truncate text-base font-medium">{name}</span>{(line.notes || (showFile && line.file)) && <span className="block truncate text-sm text-fintech-muted">{[line.notes, showFile && line.file].filter(Boolean).join(", ")}</span>}</span>
         </label>
         <span className="shrink-0 text-base font-semibold tabular-nums">{amount === null ? "?" : formatMoney(amount, currency)}</span>
       </div>
