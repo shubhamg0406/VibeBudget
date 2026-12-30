@@ -1,7 +1,7 @@
 import React, { useId, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 
-export const field = "min-h-12 w-full rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-input)] px-3.5 text-base text-[var(--app-text)]";
+export const field = "min-h-12 w-full rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-input)] px-3.5 text-base text-[var(--app-text)] [&[type=date]]:normal-nums";
 export const primaryButton = "min-h-12 rounded-xl bg-fintech-accent px-5 text-base font-semibold text-white disabled:opacity-60";
 export const quietButton = "min-h-12 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-4 text-[15px] font-semibold disabled:opacity-60";
 export const dangerButton = "min-h-12 rounded-xl border border-fintech-danger/40 bg-[var(--app-panel)] px-4 text-[15px] font-semibold text-fintech-danger disabled:opacity-60";

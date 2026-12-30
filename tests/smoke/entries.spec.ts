@@ -93,7 +93,9 @@ test("while scrolling on a phone, only the search stays in view", async ({ page 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
   test("small sums work without signs on the number pad", async ({ page }) => {
-    await open(page, 8); await page.getByRole("button", { name: "Add", exact: true }).tap(); const amount = page.getByLabel("Amount", { exact: true }); await page.keyboard.type("12.40");
+    await open(page, 8); await page.getByRole("button", { name: "Add", exact: true }).tap(); const amount = page.getByLabel("Amount", { exact: true });
+    const plus = page.getByRole("button", { name: "Plus" }); await expect(plus).toBeHidden(); const before = await amount.boundingBox(); await page.keyboard.type("12.40"); await expect(plus).toBeVisible(); expect(await amount.boundingBox()).toEqual(before);
+    const sign = (await plus.boundingBox())!; expect(before!.y - sign.y - sign.height).toBeGreaterThanOrEqual(12);
     await page.getByRole("button", { name: "Plus" }).tap(); await expect(amount).toBeFocused(); await page.keyboard.type("3.15"); await expect(page.getByText("= $15.55")).toBeVisible();
     await page.getByRole("button", { name: "City Bus", exact: true }).tap(); await page.getByRole("button", { name: "Save", exact: true }).tap(); await expect(page.getByText("Added City Bus, $15.55.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

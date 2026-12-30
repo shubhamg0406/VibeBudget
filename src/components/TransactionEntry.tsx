@@ -166,10 +166,10 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
         )}
 
         <div>
-          <div className="flex items-end justify-between gap-3">
+          <div className="flex items-end justify-between gap-3 pointer-coarse:-mt-2 pointer-coarse:mb-1">
             <label htmlFor={`${id}-amount`} className={label}>Amount</label>
-            {/* A phone's number pad has no signs. */}
-            <div role="group" aria-label="Signs for a sum" className="mb-1 hidden gap-1.5 pointer-coarse:flex">
+            {/* A phone's number pad has no signs. They come with the first digit; their room is always there, so nothing moves. */}
+            <div role="group" aria-label="Signs for a sum" className={`mb-2 hidden gap-1.5 pointer-coarse:flex ${/\d/.test(draft.amount) ? "" : "invisible"}`}>
               {([["+", "Plus"], ["−", "Minus"], ["÷", "Divided by"]] as const).map(([sign, name]) => <button key={sign} type="button" aria-label={name} onMouseDown={(event) => event.preventDefault()} onClick={() => typeSign(sign)} className="h-11 w-11 rounded-xl border border-[var(--app-border-strong)] text-lg font-semibold text-fintech-muted">{sign}</button>)}
             </div>
           </div>
