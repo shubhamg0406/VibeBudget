@@ -1,5 +1,7 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Repeat } from "lucide-react";
+import { CategoryIcon } from "../common/CategoryIcon";
+import { panel } from "../money/parts";
 import { formatMoney } from "../../utils/money";
 import { dayLabel, dayOfIndex, layoutDays, shortDay, visibleSlices, type Day, type Row, type Sizes, type Slice } from "./rows";
 
@@ -102,11 +104,11 @@ export const EntryList: React.FC<EntryListProps> = ({ days, today, baseCurrency,
           <section key={day.date ?? index} aria-labelledby={day.date === null ? undefined : id} className="absolute inset-x-0" style={{ top: layout.tops[index] }}>
             {day.date !== null && (
               <div className="flex items-end justify-between gap-3 px-1 pb-2 text-sm text-fintech-muted" style={{ height: head }}>
-                <h3 id={id} className="font-semibold">{dayLabel(day.date, today)}</h3>
+                <h3 id={id} className="font-sans font-semibold">{dayLabel(day.date, today)}</h3>
                 {day.hasSpending && day.spent !== 0 && <span className="tabular-nums">{formatMoney(Math.abs(day.spent), baseCurrency)} {day.spent > 0 ? "spent" : "back"}</span>}
               </div>
             )}
-            <ul aria-label={day.date === null ? "Entries by amount" : undefined} aria-labelledby={day.date === null ? undefined : id} className="relative overflow-clip rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)]" style={{ height: day.rows.length * sizes.row }}>
+            <ul aria-label={day.date === null ? "Entries by amount" : undefined} aria-labelledby={day.date === null ? undefined : id} className={`relative overflow-clip ${panel}`} style={{ height: day.rows.length * sizes.row }}>
               {parts.flatMap(({ from, to }) => day.rows.slice(from, to).map((row, offset) => (
                 <li key={row.key} aria-posinset={from + offset + 1} aria-setsize={day.rows.length} className={`absolute inset-x-0 ${from + offset > 0 ? "border-t border-[var(--app-border)]" : ""}`} style={{ top: (from + offset) * sizes.row, height: sizes.row }}>
                   <EntryRow row={row} index={day.first + from + offset} baseCurrency={baseCurrency} showDate={day.date === null} onOpen={onOpen} isSelected={selection?.keys.has(row.key)} toggle={selection?.toggle} />
@@ -130,6 +132,7 @@ export const EntryRow = memo<EntryRowProps>(({ row, index, baseCurrency, showDat
   const sign = isBack ? "+" : row.type === "income" ? "-" : "";
   const content = (
     <>
+      <CategoryIcon name={row.category} flow={row.flow} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-base font-medium"><span className="truncate">{row.name}</span>{row.raw.is_recurring_instance && <Repeat size={14} aria-label="repeats monthly" className="shrink-0 text-fintech-muted" />}</span>
         <span className="block truncate text-sm text-fintech-muted">{details}</span>
@@ -140,11 +143,11 @@ export const EntryRow = memo<EntryRowProps>(({ row, index, baseCurrency, showDat
       </span>
     </>
   );
-  const shared = "flex h-full w-full items-center gap-3 px-4 text-left hover:bg-[var(--app-ghost)] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-fintech-accent";
+  const shared = "flex h-full w-full items-center gap-3 px-3 text-left sm:px-4 hover:bg-[var(--app-ghost)] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-fintech-accent";
   if (!toggle) return <button type="button" data-index={index} onClick={() => onOpen(row)} className={`${shared} scroll-mb-32 scroll-mt-20 active:!scale-100`}>{content}</button>;
   return (
-    <button type="button" role="checkbox" aria-checked={Boolean(isSelected)} data-index={index} onClick={(event) => toggle(row, index, event.shiftKey)} className={`${shared} scroll-mb-32 scroll-mt-20 select-none active:!scale-100 ${isSelected ? "bg-fintech-accent/8" : ""}`}>
-      <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-sm font-bold leading-none ${isSelected ? "border-fintech-accent bg-fintech-accent text-white" : "border-[var(--app-text-muted)]"}`}>{isSelected && "✓"}</span>
+    <button type="button" role="checkbox" aria-checked={Boolean(isSelected)} data-index={index} onClick={(event) => toggle(row, index, event.shiftKey)} className={`${shared} scroll-mb-32 scroll-mt-20 select-none active:!scale-100 ${isSelected ? "bg-[var(--app-accent-soft)]" : ""}`}>
+      <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-sm font-bold leading-none ${isSelected ? "border-fintech-accent bg-fintech-accent text-[var(--app-panel)]" : "border-[var(--app-text-muted)]"}`}>{isSelected && "✓"}</span>
       {content}
     </button>
   );

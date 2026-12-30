@@ -49,10 +49,10 @@ export const StatusBar: React.FC = () => {
 
   return (
     // Always on the page, so that screen readers notice the new text.
-    <div role="status" className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--mobile-nav-offset)+8px)] z-[85] flex justify-center lg:bottom-6 lg:left-60">
+    <div role="status" className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--mobile-nav-offset)+8px)] z-[85] flex justify-center lg:bottom-6 lg:left-[212px]">
       {status && (
         <div onPointerEnter={(event) => { if (event.pointerType === "mouse") setIsPointed(true); }} onPointerLeave={() => setIsPointed(false)} onKeyUp={() => setIsFocused(true)} onBlur={() => setIsFocused(false)}
-          className="pointer-events-auto flex min-h-13 w-full max-w-md items-center gap-1 rounded-xl bg-[var(--app-text)] py-1 pl-4 pr-1 text-[15px] text-white shadow-xl">
+          className="pointer-events-auto flex min-h-13 w-full max-w-md items-center gap-1 rounded-xl bg-[var(--app-text)] py-1 pl-4 pr-1 text-[15px] text-[var(--app-panel)] shadow-xl">
           <span className="min-w-0 flex-1 break-words py-1.5">{status.text}</span>
           {status.action && <button ref={action} type="button" onClick={status.action.run} className="min-h-11 shrink-0 rounded-lg px-3 font-bold underline underline-offset-4">{status.action.label}</button>}
           <button type="button" onClick={clearStatus} aria-label="Dismiss" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"><X size={18} /></button>

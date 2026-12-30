@@ -2,7 +2,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { useMoney } from "../hooks/useMoney";
 import type { Income, Transaction } from "../types";
-import { categoryKey } from "../utils/categoryKinds";
+import { categoryKey, kindOf } from "../utils/categoryKinds";
+import { CategoryIcon } from "./common/CategoryIcon";
 import { getCategoryDropdownNames } from "../utils/categoryOptions";
 import { convertToBaseCurrency, CURRENCIES, getCurrencySymbol } from "../utils/currencyUtils";
 import { getTodayStr } from "../utils/dateUtils";
@@ -71,6 +72,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
   const names = useMemo(() => getCategoryDropdownNames(type, expenseCategories, incomeCategories), [type, expenseCategories, incomeCategories]);
   // The same name in other capitals is the same category. One that no longer exists stays selectable.
   const selected = names.find((name) => categoryKey(name) === categoryKey(category)) || category;
+  const categoryFlow = !isExpense ? "made" : kindOf(selected, preferences?.categoryKinds) === "invested" ? "invested" : "spent";
   const options = selected && !names.includes(selected) ? [selected, ...names] : names;
   const usual = draft.shop.trim() || entry ? [] : shops.slice(0, 4);
 
@@ -174,10 +176,10 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
             </div>
           </div>
           <div className="relative">
-            <span aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-2xl font-bold text-fintech-muted">{getCurrencySymbol(draft.currency)}</span>
+            <span aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 font-display text-2xl font-semibold text-fintech-muted">{getCurrencySymbol(draft.currency)}</span>
             <input id={`${id}-amount`} ref={amountRef} data-autofocus={!entry || undefined} value={draft.amount} onChange={(event) => change({ amount: event.target.value })} inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="0.00" {...invalid("amount")}
               onKeyDown={(event) => { if (event.key === "Enter" && !draft.shop.trim()) { event.preventDefault(); shopRef.current?.focus(); } }}
-              className={`${field} min-h-16 !text-3xl font-bold tabular-nums ${getCurrencySymbol(draft.currency).length > 1 ? "!pl-14" : "!pl-10"}`} />
+              className={`${field} min-h-16 !text-3xl font-display font-semibold tabular-nums ${getCurrencySymbol(draft.currency).length > 1 ? "!pl-14" : "!pl-10"}`} />
           </div>
           {(isSum || (isForeign && amount !== null)) && amount !== null && (
             <p aria-live="polite" className="mt-1.5 text-sm text-fintech-muted">
@@ -203,10 +205,13 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
           {names.length === 0
             ? <input id={`${id}-category`} ref={categoryRef} value={category} onChange={(event) => change({ category: { ...draft.category, [type]: event.target.value } })} placeholder={`Type one, or leave empty for ${FALLBACK_CATEGORY[type]}`} className={field} {...invalid("category")} />
             : (
-              <select id={`${id}-category`} ref={categoryRef} value={selected} onChange={(event) => change({ category: { ...draft.category, [type]: event.target.value } })} className={field} {...invalid("category")}>
+              <div className="relative">
+              {selected && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2"><CategoryIcon name={selected} flow={categoryFlow} size={32} /></span>}
+              <select id={`${id}-category`} ref={categoryRef} value={selected} onChange={(event) => change({ category: { ...draft.category, [type]: event.target.value } })} className={`${field} ${selected ? "!pl-12" : ""}`} {...invalid("category")}>
                 <option value="" disabled>Choose a category</option>
                 {options.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
+              </div>
             )}
           {draft.category[type] === null && suggested && <p className="mt-1.5 text-sm text-fintech-muted">Chosen from your earlier entries.</p>}
           {error("category")}

@@ -1,8 +1,8 @@
 import React, { useId, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 
-export const field = "min-h-12 w-full rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-input)] px-3.5 text-base text-[var(--app-text)] [&[type=date]]:normal-nums";
-export const primaryButton = "min-h-12 rounded-xl bg-fintech-accent px-5 text-base font-semibold text-white disabled:opacity-60";
+export const field = "min-h-12 w-full rounded-xl border border-[var(--app-field-border)] bg-[var(--app-input)] px-3.5 text-base text-[var(--app-text)] [&[type=date]]:normal-nums";
+export const primaryButton = "min-h-12 rounded-xl bg-fintech-accent px-5 text-base font-semibold text-[var(--app-panel)] disabled:opacity-60";
 export const quietButton = "min-h-12 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-4 text-[15px] font-semibold disabled:opacity-60";
 export const dangerButton = "min-h-12 rounded-xl border border-fintech-danger/40 bg-[var(--app-panel)] px-4 text-[15px] font-semibold text-fintech-danger disabled:opacity-60";
 
@@ -42,10 +42,10 @@ export const Dialog: React.FC<DialogProps> = ({ title, onClose, children, size =
       data-keep-open
       onCancel={(event) => { if (event.target === ref.current) { event.preventDefault(); onClose(); } }}
       onPointerDown={(event) => { if (event.target === ref.current) onClose(); }}
-      className={`m-auto max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-0 text-[var(--app-text)] shadow-2xl backdrop:bg-black/40 open:flex ${size === "large" ? "max-w-4xl" : "max-w-[460px]"}`}
+      className={`m-auto max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-0 text-[var(--app-text)] shadow-2xl backdrop:bg-[var(--app-overlay)] open:flex ${size === "large" ? "max-w-4xl" : "max-w-[460px]"}`}
     >
       <div className="flex shrink-0 items-center justify-between gap-3 pl-5 pr-2 pt-2">
-        <h2 id={titleId} className="min-w-0 text-lg font-bold">{title}</h2>
+        <h2 id={titleId} className="min-w-0 text-xl font-semibold">{title}</h2>
         <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-fintech-muted hover:bg-[var(--app-ghost)]"><X size={20} /></button>
       </div>
       {children}

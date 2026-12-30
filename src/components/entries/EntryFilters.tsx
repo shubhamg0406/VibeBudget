@@ -8,13 +8,15 @@ import { FLOW_NAMES, PERIODS, periodLabel, periodOf, periodRange, type ListFilte
 interface EntryFiltersProps {
   filter: ListFilter; query: string; onQuery: (query: string) => void; onChange: (part: Partial<ListFilter>) => void; onClear: () => void;
   categories: Array<{ key: string; name: string }>; today: string; count: number; money: (value: number) => string;
+  /** Shown at the end of the filters on a wide screen. */
+  actions?: React.ReactNode;
 }
 
 const base = "min-h-11 rounded-xl border px-3 text-[15px] font-semibold";
-const on = "border-fintech-accent/40 bg-fintech-accent/10 text-fintech-accent"; const off = "border-[var(--app-border-strong)] bg-[var(--app-panel)] hover:bg-[var(--app-ghost)]";
+const on = "border-fintech-accent/40 bg-[var(--app-accent-soft)] text-fintech-accent"; const off = "border-[var(--app-border-strong)] bg-[var(--app-panel)] hover:bg-[var(--app-ghost)]";
 const SORT_NAMES: Record<Sort, string> = { newest: "Newest first", oldest: "Oldest first", largest: "Largest first", smallest: "Smallest first" };
 
-export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQuery, onChange, onClear, categories, today, count, money }) => {
+export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQuery, onChange, onClear, categories, today, count, money, actions }) => {
   const [isOpen, setIsOpen] = useState(false); const id = useId();
   const period = periodOf(filter, today); const hasPeriod = Boolean(filter.start || filter.end);
   const chips = hiddenFilters(filter, today, money); const more = chips.filter((chip) => chip.key !== "shop").length;
@@ -33,20 +35,20 @@ export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQue
         {query && <button type="button" aria-label="Clear the search" onClick={() => onQuery("")} className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-lg text-fintech-muted"><X size={18} /></button>}
         </div>
       </div>
-      <div className="flex flex-col gap-2 lg:flex-row">
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap">
         <div role="group" aria-label="Type" className="flex gap-1.5 sm:gap-2">
           {([undefined, "spent", "made", "invested"] as Array<Flow | undefined>).map((flow) => (
             <button key={flow || "all"} type="button" aria-pressed={filter.flow === flow} onClick={() => onChange({ flow })} className={`${base} flex-auto lg:flex-none ${filter.flow === flow ? on : off}`}>{flow ? FLOW_NAMES[flow] : "All"}</button>
           ))}
         </div>
         <div className="flex min-w-0 gap-1.5 sm:gap-2">
-          <select aria-label="Period" value={period || (hasPeriod ? "custom" : "")} className={`${base} min-w-0 flex-1 truncate !rounded-xl lg:w-44 lg:flex-none ${hasPeriod ? `!border-fintech-accent/40 !bg-fintech-accent/10 !text-fintech-accent` : off}`}
+          <select aria-label="Period" value={period || (hasPeriod ? "custom" : "")} className={`${base} min-w-0 flex-1 truncate !rounded-xl max-sm:!pl-2 max-sm:!pr-0 lg:w-44 lg:flex-none ${hasPeriod ? `!border-fintech-accent/40 !bg-[var(--app-accent-soft)] !text-fintech-accent` : off}`}
             onChange={(event) => { const { value } = event.target; if (value === "custom") setIsOpen(true); else onChange(value ? periodRange(value as PeriodId, today) : { start: undefined, end: undefined }); }}>
             <option value="">All time</option>
             {PERIODS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             <option value="custom">{hasPeriod && !period ? "Chosen dates" : "Choose dates…"}</option>
           </select>
-          <select aria-label="Category" value={category} onChange={(event) => onChange({ category: event.target.value || undefined })} className={`${base} min-w-0 flex-1 truncate !rounded-xl lg:w-48 lg:flex-none ${category ? `!border-fintech-accent/40 !bg-fintech-accent/10 !text-fintech-accent` : off}`}>
+          <select aria-label="Category" value={category} onChange={(event) => onChange({ category: event.target.value || undefined })} className={`${base} min-w-0 flex-1 truncate !rounded-xl max-sm:!pl-2 max-sm:!pr-0 lg:w-48 lg:flex-none ${category ? `!border-fintech-accent/40 !bg-[var(--app-accent-soft)] !text-fintech-accent` : off}`}>
             {/* Closed, a phone has room for one word. */}
             <option value="">{category ? "All categories" : "Category"}</option>
             {category && !categories.some((item) => item.name === category) && <option value={category}>{category}</option>}
@@ -54,6 +56,7 @@ export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQue
           </select>
           <button type="button" onClick={() => setIsOpen(true)} className={`${base} shrink-0 ${more ? on : off}`}>More{more > 0 && <span> ({more})</span>}</button>
         </div>
+        {actions && <div className="ml-auto flex items-center gap-5">{actions}</div>}
       </div>
       {chips.length > 0 && (
         <div role="group" aria-label="More filters" className="flex flex-wrap gap-2">

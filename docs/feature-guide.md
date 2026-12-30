@@ -82,6 +82,7 @@ If you close the form before saving, what you typed is there again next time, on
 - **All, Spending, Income, Invested**, the period and the category are one tap away.
 - **More** has dates, amounts and the order: newest, oldest, largest or smallest first. Each of these shows as a button below the filters. Tap it to remove it.
 - One line says how many entries are shown and what they add up to. **Show all** removes every filter.
+- On a wide screen, a summary beside the list shows what was spent, made and invested in it, and its largest categories. Tap one to filter by it.
 - Filters are part of the address, so you can bookmark a filtered list.
 
 With a keyboard, the arrow keys, Page Up, Page Down, Home and End move through the list, and Enter opens an entry.

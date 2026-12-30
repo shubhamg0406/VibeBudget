@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
 import { totalsOf, type Flow } from "../../utils/money";
-import { COLORS, panel } from "../money/parts";
+import { COLORS, panel, plural } from "../money/parts";
+import { CategoryIcon, categoryLook } from "../common/CategoryIcon";
 import { barWidth } from "../../utils/barWidth";
-import { topOf, type ListFilter, type Row } from "./rows";
+import { isFiltered, topOf, type ListFilter, type Row } from "./rows";
 
 const FLOWS: Array<[Flow, string]> = [["spent", "Spent"], ["made", "Income"], ["invested", "Invested"]];
 const TOP_TITLES: Record<Flow, string> = { spent: "Most spent on", made: "Most came from", invested: "Most invested in" };
@@ -23,7 +24,8 @@ export const ListSummary: React.FC<{ rows: Row[]; filter: ListFilter; onChange: 
   return (
     <aside aria-label="Summary of the list" className="sticky top-16 max-h-[calc(100dvh-5rem)] space-y-3 self-start overflow-y-auto">
       <section className={`${panel} p-3`}>
-        <h2 className="px-2 pb-1 text-[17px] font-bold">In this list</h2>
+        <h2 className="px-2 pb-1 text-lg font-semibold leading-snug">In this list</h2>
+        {!isFiltered(filter) && <p className="px-2 text-sm text-fintech-muted">{plural(rows.length, "entry", "entries")}</p>}
         {listed.map(([id, name]) => (
           <button key={id} type="button" aria-pressed={filter.flow === id} onClick={() => onChange({ flow: filter.flow === id ? undefined : id })} className={`${row} ${filter.flow === id ? on : ""}`}>
             <span className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ background: COLORS[id] }} />{name}</span><span className="font-bold tabular-nums">{money(totals[id])}</span>
@@ -33,14 +35,15 @@ export const ListSummary: React.FC<{ rows: Row[]; filter: ListFilter; onChange: 
       </section>
       {top.length > 0 && (
         <section className={`${panel} p-3`}>
-          <h2 className="px-2 pb-1 text-[17px] font-bold">{by === "shop" ? "Shops" : TOP_TITLES[flow]}</h2>
+          <h2 className="px-2 pb-1 text-lg font-semibold leading-snug">{by === "shop" ? "Shops" : TOP_TITLES[flow]}</h2>
           {top.slice(0, SHOWN).map((item) => {
             const isOn = by === "shop" && Boolean(filter.shop);
             return (
               <button key={item.key} type="button" aria-pressed={isOn} onClick={() => onChange(by === "shop" ? { shop: isOn ? undefined : item.name } : { flow, category: item.name })} className={`${row} ${isOn ? on : ""} py-1.5`}>
+                {by === "category" && <CategoryIcon name={item.name} flow={flow} size={32} />}
                 <span className="min-w-0 flex-1">
                   <span className="flex justify-between gap-3"><span className="truncate">{item.name}</span><span className="shrink-0 font-semibold tabular-nums">{money(item.amount)}</span></span>
-                  <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-[var(--app-track)]"><span className="block h-full rounded-full" style={{ width: barWidth((Math.max(0, item.amount) / Math.max(0.01, most)) * 100, 2), background: COLORS[flow] }} /></span>
+                  <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-[var(--app-track)]"><span className="block h-full rounded-full" style={{ width: barWidth((Math.max(0, item.amount) / Math.max(0.01, most)) * 100, 2), background: by === "category" ? categoryLook(item.name, flow).ink : COLORS[flow] }} /></span>
                 </span>
               </button>
             );

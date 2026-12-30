@@ -109,16 +109,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
   });
 
   const countText = `${shown.length.toLocaleString("en")} of ${entriesText(rows.length)}${flows.length === 1 ? `, ${money(totals[flows[0]])}` : ""}`;
+  // With the summary beside the list, these fit next to the filters and the summary says how many entries there are.
+  const isCompact = hasSummary && rows.length > 0;
+  const actions = (
+    <>
+      {isDesktop && rows.length > 0 && <button type="button" aria-pressed={isSelecting} onClick={() => (isSelecting ? stopSelecting() : setIsSelecting(true))} className={linkButton}>{isSelecting ? "Stop selecting" : "Select"}</button>}
+      <Repeating />
+      <button type="button" onClick={() => setIsScanning(true)} className={linkButton}><ScanLine aria-hidden size={17} />Scan receipt</button>
+    </>
+  );
   return (
     <div className="space-y-3 pb-24">
-      <div className="flex flex-wrap items-center gap-x-5">
-        <p className="mr-auto text-sm text-fintech-muted">{rows.length > 0 && !filtered && entriesText(rows.length)}</p>
-        {isDesktop && rows.length > 0 && <button type="button" aria-pressed={isSelecting} onClick={() => (isSelecting ? stopSelecting() : setIsSelecting(true))} className={linkButton}>{isSelecting ? "Stop selecting" : "Select"}</button>}
-        <Repeating />
-        <button type="button" onClick={() => setIsScanning(true)} className={linkButton}><ScanLine aria-hidden size={17} />Scan receipt</button>
-      </div>
+      {!isCompact && <div className="flex flex-wrap items-center gap-x-5"><p className="mr-auto text-sm text-fintech-muted">{rows.length > 0 && !filtered && entriesText(rows.length)}</p>{actions}</div>}
 
-      {rows.length > 0 && <EntryFilters filter={active} query={query} onQuery={onQuery} onChange={change} onClear={clearFilter} categories={categories} today={today} count={shown.length} money={(value) => money(value, value % 1 ? 2 : 0)} />}
+      {rows.length > 0 && <EntryFilters filter={active} query={query} onQuery={onQuery} onChange={change} onClear={clearFilter} categories={categories} today={today} count={shown.length} money={(value) => money(value, value % 1 ? 2 : 0)} actions={isCompact && actions} />}
 
       {filtered && (
         <section aria-label="Shown entries" className="flex min-h-11 items-center justify-between gap-3">
@@ -135,7 +139,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
 
       {rows.length === 0 ? (
         <section className={`${panel} px-5 py-8 text-center`}>
-          <h2 className="text-lg font-bold">No entries yet</h2>
+          <h2 className="text-xl font-semibold">No entries yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-[15px] text-fintech-muted">Add what you spend and what you make. You can also bring in a list you already have.</p>
           <div className="mx-auto mt-5 flex max-w-xs flex-col gap-3">
             <button type="button" onClick={() => setIsAdding(true)} className={primaryButton}>Add your first entry</button>
@@ -144,7 +148,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
           </div>
         </section>
       ) : shown.length === 0 ? (
-        <section className="px-4 py-12 text-center"><h2 className="text-lg font-bold">Nothing found</h2><p className="mt-1 text-[15px] text-fintech-muted">Try another word, or show all entries.</p></section>
+        <section className="px-4 py-12 text-center"><h2 className="text-xl font-semibold">Nothing found</h2><p className="mt-1 text-[15px] text-fintech-muted">Try another word, or show all entries.</p></section>
       ) : (
         <div className={hasSummary ? "grid grid-cols-[minmax(0,1fr)_clamp(290px,32%,380px)] gap-6" : undefined}>
           <EntryList key="list" days={days} today={today} baseCurrency={baseCurrency} address={writeListFilter({ ...filter, q: undefined })} returning={isBack || !isFiltered(filter)} onOpen={setEditing} selection={selection} />
@@ -155,7 +159,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
       {!filtered && !hasSummary && shown.length > 0 && <section aria-label="Totals" className={`${panel} px-4 py-3`}><p className="text-sm text-fintech-muted">All {entriesText(shown.length)}</p><Equation totals={totals} money={money} /></section>}
 
       {isSelecting && (
-        <section aria-label="Selected entries" className="fixed bottom-6 left-60 right-0 z-50 flex justify-center px-6">
+        <section aria-label="Selected entries" className="fixed bottom-6 left-[212px] right-0 z-50 flex justify-center px-6">
           <div className="flex w-full max-w-4xl flex-wrap items-center gap-3 rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-4 py-3 shadow-xl">
             <p role="status" className="mr-auto text-[15px] font-semibold">{picked.length === 0 ? "Pick entries. Hold Shift to pick a range." : `${entriesText(picked.length)} selected`}</p>
             {picked.length < shown.length && <button type="button" onClick={() => setSelected(new Set(order.map((row) => row.key)))} className={linkButton}>Select all {shown.length.toLocaleString("en")}</button>}
