@@ -55,7 +55,7 @@ const SECTIONS: DocSection[] = [
     icon: BookOpen,
     children: [
       { id: "dashboard", label: "Home & Reports" },
-      { id: "transactions", label: "Transactions & Income" },
+      { id: "transactions", label: "Entries" },
       { id: "settings", label: "Settings" },
       { id: "integrations-guide", label: "Integrations" },
       { id: "imports", label: "Imports" },
@@ -125,7 +125,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
           <h3 className="text-sm font-bold">Core Features</h3>
           <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />How much you can still spend, and what needs attention</li>
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Transaction ledger with search, filters, and sorting</li>
+            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />All entries by day, with one search and filters</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Category-level spending and income analysis</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Multi-currency support with exchange rates</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />CSV/Excel import/export</li>
@@ -385,18 +385,20 @@ const CONTENTS: Record<string, React.ReactNode> = {
 
   "transactions": (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Transactions & Income</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Entries</h1>
       <p className="text-sm text-fintech-muted">
-        A unified ledger for both expense and income records.
+        Everything you spent, made or invested, by day.
       </p>
 
       <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Features</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Quick add/edit/delete entries</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Search + advanced filters (type, category, amount, date)</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Sort by date or amount</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Multi-currency support with base currency conversion</li>
+        <h3 className="text-sm font-bold">What you can do</h3>
+        <ul className="mt-3 space-y-2 text-sm text-fintech-muted">
+          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Add takes an amount, a shop and Save. The category comes from what you chose for that shop before.</li>
+          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />The amount can be a small sum, such as 12.40+3.15.</li>
+          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />One search looks in shop, note, category and amount. Filters can be bookmarked.</li>
+          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Undo brings a deleted entry back. On a wide screen you can change or delete several at once.</li>
+          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Notes, other currencies, refunds and monthly repeats are under More.</li>
+          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Scan receipt reads a photo or PDF, and you check each line before it is added.</li>
         </ul>
       </div>
     </div>

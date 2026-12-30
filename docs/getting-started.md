@@ -50,23 +50,14 @@ You can change all of it later in Settings.
 
 ---
 
-## 4. Add Transactions
+## 4. Add Entries
 
-After sign-in (and completing or skipping onboarding), you can add transactions any time:
+- **By hand**: open **Entries** and tap **Add**. Type the amount, pick the shop, check the category and save. The date is today unless you change it.
+- **From a receipt**: use **Scan receipt** in Entries. It needs an AI provider.
+- **From a file or a Google Sheet**: use Settings → Import a file, or Settings → Google Sheet.
+- **From a bank**: connect Plaid or Teller in Settings → Bank.
 
-- **On mobile**: tap the `+` FAB button (bottom-right) in the Transactions view.
-- **On desktop**: click the `+` button in the Transactions view.
-- **Bulk add**: use the Bulk Add option to add multiple rows at once.
-- **Import**: use Settings → Import a file, or Settings → Google Sheet.
-- **Bank feeds**: connect Plaid or Teller in Settings → Bank.
-
-Each transaction has:
-- **Date** — when it occurred.
-- **Vendor / Source** — where money was spent or where income came from.
-- **Amount** — the value. Multi-currency supported; choose a non-base currency if needed.
-- **Category** — expense or income category.
-- **Notes** — optional free-text note.
-- **Type** — expense or income (set when adding; determines which ledger it appears in).
+Notes, another currency, refunds and monthly repeats are under **More** in the form.
 
 ---
 

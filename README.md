@@ -15,7 +15,7 @@ Built for people who want one clear financial command center: fast daily logging
 1. Open https://vibebudget-chi.vercel.app and sign in with Google.
 2. Complete the onboarding wizard: set your currency, configure budget categories, add your first transaction.
 3. Open **Home** to see how much you can still spend, what needs attention, and what is coming up.
-4. Use the **Transactions** view to add, edit, search, and filter all records.
+4. Use **Entries** to add, edit, search and filter everything.
 5. Use **Reports** to see what you made, spent, invested and had left over in any month, year or dates.
 6. Ask the **AI Chat** (sparkle button, top right) anything about your finances.
 
@@ -73,21 +73,20 @@ Always about the current month, and one equation: **Made - Spent - Invested = Le
 - **Categories**: the five closest to their budget, with the rest folded.
 - **Getting started**: steps for a new, empty app.
 
-### Transactions
+### Entries
 
-Unified ledger for all expense and income records.
+Everything you spent, made or invested, by day, with what each day cost.
 
-- **Quick add**: `+` button (FAB on mobile) opens the add transaction form. Choose expense or income. Enter date, vendor/source, amount, category, optional notes and currency.
-- **Bulk add**: add multiple rows at once.
-- **Edit / Delete**: tap any row to open inline edit or delete.
-- **Search**: full-text search across vendor, category, and notes.
-- **Filters**: filter by type (all/expense/income), category, amount range, date range.
-- **Sort**: by date or amount, ascending or descending.
-- **Recurring transactions**: rules generate recurring instances. Badge shown on recurring rows.
-- **Duplicate detection**: panel identifies likely duplicates across import sources.
-- **OCR import**: scan a receipt or document to import transactions.
+- **Add**: amount, shop, category and date (today). The category is suggested from that shop's earlier entries. The amount can be a small sum, such as `12.40+3.15`. Notes, currency, refunds and monthly repeats are under **More**.
+- **Search**: one field for shop, note, category and amount.
+- **Filters**: type, period and category, and under **More** dates, amounts and order. They are part of the address, so a filtered list can be bookmarked.
+- **Edit and delete**: tap an entry. After a delete, **Undo** brings the same entry back.
+- **Select** (wide screens): change the category of several entries, or delete them.
+- **Repeating**: entries that come back every month, to pause or stop.
+- **Scan receipt**: read a photo or PDF, check the lines, then add them.
+- **Duplicates**: a line appears when expenses are the same in every detail, and only then.
 - **Sheet refresh**: when a Google Sheet is connected, bring in its new and edited rows.
-- **Multi-currency**: original currency and base-currency converted amount shown.
+- **Other currencies**: an entry shows its own amount and about what it is in your main currency.
 
 ### Reports
 

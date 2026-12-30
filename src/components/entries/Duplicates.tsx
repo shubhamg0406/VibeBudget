@@ -33,7 +33,7 @@ export const Duplicates: React.FC<{ groups: Transaction[][]; baseCurrency: strin
               <li key={item.id} className="border-t border-[var(--app-border)] first:border-t-0">
                 <label className="flex min-h-15 cursor-pointer items-center gap-3 px-3.5 py-2">
                   <input type="checkbox" checked={isChecked} onChange={() => setKept((current) => { const next = new Set(current); if (!next.delete(item.id)) next.add(item.id); return next; })} className="h-5 !min-h-5 w-5 shrink-0 accent-[var(--color-fintech-accent)]" />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-base font-medium">{item.vendor}</span><span className="block truncate text-sm text-fintech-muted">{shortDay(item.date)} · {item.category_name} · {group.length} times</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-base font-medium">{item.vendor}</span><span className="block truncate text-sm text-fintech-muted">{shortDay(item.date)}, {item.category_name}, {group.length} times</span></span>
                   <span className="shrink-0 font-semibold tabular-nums">{formatMoney(item.amount, item.currency || baseCurrency)}</span>
                 </label>
               </li>

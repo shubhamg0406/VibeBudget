@@ -11,7 +11,7 @@ The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mob
 | Nav Item | Icon | View |
 |----------|------|------|
 | Home | House | Home |
-| Transactions | List | Transactions |
+| Entries | List | Entries |
 | Reports | Bar chart | Reports |
 | Settings | Gear | Settings |
 
@@ -25,7 +25,7 @@ Additional access points in the header toolbar:
 
 ## Home
 
-Home is always about the current month. Every number on Home, Reports and Transactions, and in the assistant's answers, comes from the same calculations.
+Home is always about the current month. Every number on Home, Reports and Entries, and in the assistant's answers, comes from the same calculations.
 
 **Made - Spent - Invested = Left over.** Left over is not a bank balance: the app does not know your bank balances. Amounts in other currencies are converted with your exchange rates.
 
@@ -55,80 +55,61 @@ The five categories closest to their budget, with the rest folded. Bills that ca
 
 ---
 
-## Transactions
+## Entries
 
-All expense and income records in a unified, searchable, filterable ledger.
+Everything you spent, made or invested, by day. Each day shows what you spent. Income and refunds are green with a plus, and invested money is blue.
 
-### Adding a Transaction
+### Adding an Entry
 
-**Single add**:
-1. Click the `+` FAB button (mobile: bottom-right float; desktop: top of Transactions view).
-2. Choose **Expense** or **Income**.
-3. Fill in the form:
-   - **Date**: defaults to today. Pick any date.
-   - **Vendor** (expense) or **Source** (income): free text.
-   - **Amount**: numeric. For formula support, prefix with `=` (e.g., `=15.99+3.00`).
-   - **Currency**: defaults to your base currency. Change if the transaction was in another currency.
-   - **Category**: choose from your configured categories.
-   - **Notes**: optional free text.
-4. Save.
+1. Tap **Add**. The amount comes first, and on a phone the number pad opens.
+2. Type the amount. A small sum works too, such as `12.40+3.15` or `84/2`: you see the result, and only the result is saved. Phones have buttons for +, − and ÷.
+3. Pick a shop you use often, or type a name.
+4. Check the category. It is already chosen when you used this shop before: the latest category you chose for it. One you pick yourself is never replaced.
+5. Tap **Save**. The date is today unless you change it.
 
-**Bulk add**: click the bulk add option to enter multiple rows in a table-style form.
+Switch to **Income** at the top. Under **More**:
+- **Notes** and **Currency**.
+- **This is a refund**: money that came back. It lowers what you spent.
+- **Repeat monthly**: adds the entry every month, on the day you choose, until a date if you set one.
+
+If you close the form before saving, what you typed is there again next time, on the same device.
 
 ### Editing and Deleting
 
-- Tap or click any transaction row to open the edit form.
-- Change any field and save.
-- Delete button removes the record (with confirmation on mobile).
-- Recurring instances show a recurring badge; editing them updates that specific instance only.
+- Tap an entry to change or delete it.
+- A delete happens at once, and **Undo** brings the same entry back. Undo stays for 30 seconds, and Ctrl+Z or Cmd+Z does the same.
+- An entry that repeats every month asks whether to delete only this one, or to stop repeating too.
+- On a wide screen, **Select** lets you pick several entries, then change their category or delete them. Hold Shift to pick a range. Undo works here too.
 
 ### Search and Filters
 
-- **Search bar**: full-text search across vendor/source, category name, and notes. Results update in real time.
-- **Filter button** (funnel icon): opens filter controls:
-  - **Type**: All, Expense, Income.
-  - **Category**: filter to a single category.
-  - **Amount range**: min and max amount.
-  - **Date range**: start and end date.
-- Multiple filters combine with AND logic.
-- Active filters shown as dismissible pills.
+- **Search** looks in shop, note, category and amount. Several words must all match.
+- **All, Spending, Income, Invested**, the period and the category are one tap away.
+- **More** has dates, amounts and the order: newest, oldest, largest or smallest first. Each of these shows as a button below the filters. Tap it to remove it.
+- One line says how many entries are shown and what they add up to. **Show all** removes every filter.
+- Filters are part of the address, so you can bookmark a filtered list.
 
-### Sort
+With a keyboard, the arrow keys, Page Up, Page Down, Home and End move through the list, and Enter opens an entry.
 
-Toggle sort order by clicking column headers or the sort button:
-- Sort by **date** (newest first by default, toggle to oldest first).
-- Sort by **amount** (highest to lowest, toggle to lowest to highest).
+### Repeating Entries
 
-### Recurring Transactions
+**Repeating** appears once an entry repeats. It shows what comes in the next 30 days, and lets you pause or stop each one. Entries already added stay.
 
-- Transactions with recurring rules show a **Repeat** badge on the row.
-- Upcoming recurring transactions appear on Home under "What's coming up?" when they are due this month.
-- Manage recurring rules via the recurring rules panel.
+### Duplicates
 
-### Duplicate Detection
+When two expenses are the same in every detail, a line above the list says so. **Review** lists them. One of each stays, and you untick those you made on purpose.
 
-Click the **duplicate detection** icon to open the Duplicate Detection panel:
-- Scans all transactions for likely duplicates based on date, amount, and vendor similarity.
-- Shows candidate pairs with a confidence indicator.
-- Options: mark as duplicate (keep one, delete the other), dismiss (keep both).
+### Scanning a Receipt
 
-### OCR / Document Import
-
-Click the **scan** icon (receipt with camera) to open document OCR:
-- Upload a receipt, invoice, or statement image.
-- AI extracts transaction details (vendor, amount, date, category suggestion).
-- Review and confirm before committing.
-- Requires an AI provider configured in Settings → Advanced → AI assistant.
+**Scan receipt** reads photos and PDF files. Check each line, correct what is wrong, untick what you don't want, and add the rest. It works for income too. It needs an AI provider: see Settings → Advanced → AI assistant.
 
 ### Sheet Refresh
 
-When a Google Sheet is connected, **Refresh** brings in new and edited rows. If something needs a look first, the review screen opens.
+When a Google Sheet is connected, **Refresh** brings in new and edited rows. If something needs a look first, the review screen opens. An entry you deleted stays away, and one you brought back is not added twice.
 
-### Multi-Currency Display
+### Other Currencies
 
-Each transaction row shows:
-- Original amount in the transaction's currency.
-- Converted amount in your base currency (using the exchange rate for that currency).
+An entry in another currency shows its own amount, and below it about what that is in your main currency.
 
 ---
 
@@ -143,7 +124,7 @@ Pick a **month**, a **year** or any **dates**, with quick choices for the last 3
 - **Where it came from**: income by category, with targets.
 - **What you invested**: the categories that count as Invested.
 
-Every amount opens its entries in Transactions, already filtered. "Show all" there removes the filter.
+Every amount opens its list in Entries, already filtered. "Show all" there removes the filter.
 
 The addresses of the earlier Stats and Monthly pages open Reports.
 
@@ -211,7 +192,7 @@ Reads your sheet and never changes it. Any layout works: separate tabs, one list
 3. Check the review screen: how many expenses, income entries, categories and targets were found, a few sample rows, and what was skipped and why. Switch off what you don't want.
 4. Tap **Import**. Nothing is saved before that.
 
-After that, **Refresh** (here or under Transactions) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
+After that, **Refresh** (here or under Entries) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
 
 - A refresh that needs a look shows the new, edited and removed rows, with old and new values.
 - Entries from the older sheet import are linked to their rows, not copied. If some match no row, you choose to keep or remove them.
