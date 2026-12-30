@@ -100,4 +100,17 @@ describe("importPipeline", () => {
     expect(batch.records.some((record) => record.kind === "expense")).toBe(true);
     expect(batch.records.some((record) => record.kind === "expenseCategory")).toBe(true);
   });
+
+  it("restores refunds, zero amounts and the backup's own categories on a new account", () => {
+    const entry = (id: string, amount: unknown) => ({ id, date: "2026-04-11", vendor: `Shop ${id}`, amount, category_id: "cat-hobby", category_name: "Model Trains", notes: "" });
+    const batch = previewImportBatch({
+      source: "manual_backup",
+      payload: { expenseCategories: [{ id: "cat-hobby", name: "Model Trains", target_amount: 50 }], incomeCategories: [], transactions: [entry("a", -5), entry("b", 0), entry("c", undefined)], income: [] },
+      existing: { transactions: [], income: [], expenseCategories: [], incomeCategories: [] },
+    });
+    const entries = batch.records.filter((record) => record.kind === "expense");
+    expect(entries.map((record) => [record.amount, record.category, record.status])).toEqual([
+      [-5, "Model Trains", "new"], [0, "Model Trains", "new"], [0, "Model Trains", "invalid"],
+    ]);
+  });
 });
