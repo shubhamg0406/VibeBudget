@@ -52,7 +52,7 @@ You can change all of it later in Settings.
 
 ## 4. Add Entries
 
-- **By hand**: open **Entries** and tap **Add**. Type the amount, pick the shop, check the category and save. The date is today unless you change it.
+- **By hand**: tap **Add** in the menu, on any page. Type the amount, pick the shop, check the category and save. The date is today unless you change it.
 - **From a receipt**: use **Scan receipt** in Entries. It needs an AI provider.
 - **From a file or a Google Sheet**: use Settings → Import a file, or Settings → Google Sheet.
 - **From a bank**: connect Plaid or Teller in Settings → Bank.
