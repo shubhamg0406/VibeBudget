@@ -1,638 +1,260 @@
-import React, { useMemo, useState } from "react";
-import { ExpenseCategory, Income, IncomeCategory, Transaction } from "../types";
-import { Plus, Search, Calendar, DollarSign, Tag, FileText, User } from "lucide-react";
-import { getTodayStr, formatDisplayDate } from "../utils/dateUtils";
-import { TransactionIcon } from "./TransactionIcon";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFirebase } from "../contexts/FirebaseContext";
-import { CURRENCIES, getCurrencySymbol } from "../utils/currencyUtils";
-import { FALLBACK_CATEGORY } from "../utils/startingCategories";
+import { useMoney } from "../hooks/useMoney";
+import type { Income, Transaction } from "../types";
+import { categoryKey } from "../utils/categoryKinds";
 import { getCategoryDropdownNames } from "../utils/categoryOptions";
+import { convertToBaseCurrency, CURRENCIES, getCurrencySymbol } from "../utils/currencyUtils";
+import { getTodayStr } from "../utils/dateUtils";
+import { formatMoney } from "../utils/money";
+import { addMonthsToKey } from "../utils/recurring";
+import { FALLBACK_CATEGORY } from "../utils/startingCategories";
+import { evaluateAmount } from "./entries/amount";
+import { dangerButton, field, primaryButton, quietButton } from "./entries/Dialog";
+import { keepDraft, readDraft, type Draft } from "./entries/draft";
+import type { EntryType } from "./entries/rows";
+import { ShopField } from "./entries/ShopField";
+import { findShop, learnShops } from "./entries/suggest";
 
-const evaluateMath = (input: string): number | null => {
-  try {
-    let expr = input.trim();
-    if (expr.startsWith('=')) {
-      expr = expr.substring(1);
-    }
-    if (!expr) return null;
-
-    // Replace implicit multiplication like 18(1.12) with 18*(1.12)
-    expr = expr.replace(/(\d)\s*\(/g, '$1*(');
-    expr = expr.replace(/\)\s*(\d)/g, ')*$1');
-
-    // Only allow math characters
-    if (!/^[0-9+\-*/().\s]+$/.test(expr)) {
-      return null;
-    }
-
-    // Evaluate safely
-    const result = new Function(`return ${expr}`)();
-    if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
-      return Number(result.toFixed(2));
-    }
-    return null;
-  } catch (e) {
-    return null;
-  }
-};
+export interface SavedEntry { type: EntryType; name: string; amount: number; currency: string; category: string; date: string }
 
 interface TransactionEntryProps {
-  expenseCategories: ExpenseCategory[];
-  incomeCategories: IncomeCategory[];
-  onRefresh: () => void;
-  hideHeader?: boolean;
-  initialData?: any;
-  onClose?: () => void;
+  /** The entry to change. Without one, the form adds a new entry. */
+  entry?: { type: EntryType; raw: Transaction | Income };
+  onSaved: (saved: SavedEntry) => void;
+  /** Deletes the entry, and with `stopRepeating` also its monthly rule. */
+  onDelete?: (stopRepeating: boolean) => Promise<void>;
 }
 
-export const TransactionEntry: React.FC<TransactionEntryProps> = ({ 
-  expenseCategories,
-  incomeCategories,
-  onRefresh,
-  hideHeader = false,
-  initialData,
-  onClose
-}) => {
-  const {
-    transactions,
-    income,
-    addTransaction,
-    updateTransaction,
-    deleteTransaction,
-    addIncome,
-    updateIncome,
-    deleteIncome,
-    createRecurringRule,
-    deleteRecurringRule,
-    preferences,
-  } = useFirebase();
-  const [type, setType] = useState<"expense" | "income">(initialData?.type || "expense");
-  const [date, setDate] = useState(initialData?.date || getTodayStr());
-  const [vendor, setVendor] = useState(initialData?.vendor || initialData?.source || "");
-  const [amount, setAmount] = useState(
-    initialData?.amount_formula || initialData?.amount?.toString() || ""
-  );
-  const [currency, setCurrency] = useState(initialData?.currency || preferences?.baseCurrency || "CAD");
-  const [isAmountFocused, setIsAmountFocused] = useState(false);
-  const [categoryId, setCategoryId] = useState(initialData?.category_id?.toString() || "");
-  const [notes, setNotes] = useState(initialData?.notes || "");
-  const [search, setSearch] = useState(initialData?.category_name || initialData?.category || "");
-  const [incomeCategoryId, setIncomeCategoryId] = useState(initialData?.category_id?.toString() || "");
-  const [incomeCategory, setIncomeCategory] = useState(initialData?.category || incomeCategories[0]?.name || "");
-  const [submitting, setSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [repeatMonthly, setRepeatMonthly] = useState(false);
-  const [repeatDayOfMonth, setRepeatDayOfMonth] = useState(Math.min(28, Math.max(1, Number((initialData?.date || getTodayStr()).slice(8, 10)))));
-  const [repeatEndDate, setRepeatEndDate] = useState("");
-  const canConvertExistingToRecurring = Boolean(initialData && !initialData.recurring_rule_id && !initialData.is_recurring_instance);
+const label = "mb-1 block text-sm text-fintech-muted";
+const chip = "min-h-11 max-w-full truncate rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-3.5 text-[15px] font-semibold hover:bg-[var(--app-ghost)]";
+const dayOf = (date: string) => Math.min(28, Math.max(1, Number(date.slice(8, 10)) || 1));
 
-  const getPreviousMonthKey = (ymd: string) => {
-    const [yearStr, monthStr] = ymd.slice(0, 7).split("-");
-    const year = Number(yearStr);
-    const month = Number(monthStr);
-    if (!Number.isFinite(year) || !Number.isFinite(month)) {
-      return ymd.slice(0, 7);
-    }
-    const previous = new Date(year, month - 2, 1);
-    return `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}`;
+const startWith = (entry: TransactionEntryProps["entry"], baseCurrency: string): Draft => {
+  if (!entry) return { type: "expense", amount: "", isRefund: false, shop: "", category: { expense: null, income: null }, date: null, notes: "", currency: baseCurrency, repeats: false, repeatDay: null, repeatEnd: "" };
+  const { type, raw } = entry; const isExpense = type === "expense"; const amount = Number(raw.amount) || 0; const formula = (raw as Transaction).amount_formula;
+  const isRefund = isExpense && amount < 0;
+  return {
+    type, isRefund, amount: formula && !isRefund && evaluateAmount(formula) === amount ? formula : String(isRefund ? -amount : amount), shop: (isExpense ? (raw as Transaction).vendor : (raw as Income).source) || "",
+    category: { expense: null, income: null, [type]: (isExpense ? (raw as Transaction).category_name : (raw as Income).category) || "" } as Draft["category"],
+    date: raw.date, notes: raw.notes || "", currency: raw.currency || baseCurrency, repeats: false, repeatDay: null, repeatEnd: "",
   };
+};
 
-  const [isFocused, setIsFocused] = useState(false);
-  const [isVendorFocused, setIsVendorFocused] = useState(false);
+/** Amount, shop, category, date. Everything that is rarely needed is under More. */
+export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSaved, onDelete }) => {
+  const { user, preferences, expenseCategories, incomeCategories, addTransaction, updateTransaction, addIncome, updateIncome, createRecurringRule } = useFirebase();
+  const { ledger } = useMoney();
+  const baseCurrency = preferences?.baseCurrency || "CAD"; const today = getTodayStr();
+  const owner = user?.uid || ""; const draftId = entry ? `${entry.type}:${entry.raw.id}` : "new";
+  const original = useMemo(() => startWith(entry, baseCurrency), []);
+  const [restored, setRestored] = useState(() => readDraft(owner, draftId));
+  const [draft, setDraft] = useState<Draft>(restored || original);
+  const [isMoreOpen, setIsMoreOpen] = useState(Boolean(draft.notes || draft.repeats || draft.isRefund || draft.currency !== baseCurrency));
+  const [problem, setProblem] = useState<{ at: "amount" | "shop" | "category" | "date" | "save"; text: string } | null>(null);
+  const [busy, setBusy] = useState<"saving" | "deleting" | null>(null);
+  const [asksAboutRule, setAsksAboutRule] = useState(false);
+  const isBusy = useRef(false); const isDone = useRef(false);
+  /** The entry is saved but its monthly repeat is not: the next try must not add the entry again. */
+  const savedEntry = useRef<SavedEntry | null>(null);
+  const amountRef = useRef<HTMLInputElement>(null); const shopRef = useRef<HTMLInputElement>(null); const categoryRef = useRef<HTMLSelectElement & HTMLInputElement>(null); const dateRef = useRef<HTMLInputElement>(null);
+  const id = useId(); const errorId = `${id}-error`;
 
-  const expenseCategoryNames = useMemo(
-    () => getCategoryDropdownNames("expense", expenseCategories, incomeCategories),
-    [expenseCategories, incomeCategories]
-  );
-  const incomeCategoryOptions = useMemo(
-    () =>
-      incomeCategories
-        .slice()
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [incomeCategories]
-  );
-  const expenseCategoryByName = useMemo(() => {
-    const map = new Map<string, ExpenseCategory>();
-    expenseCategories.forEach((category) => {
-      if (!map.has(category.name)) {
-        map.set(category.name, category);
-      }
-    });
-    return map;
-  }, [expenseCategories]);
-  const filteredCategories = expenseCategoryNames.filter((name) =>
-    name.toLowerCase().includes(search.toLowerCase())
-  );
+  const { type } = draft; const isExpense = type === "expense";
+  const change = (part: Partial<Draft>) => { setProblem(null); setDraft((current) => ({ ...current, ...part })); };
+  useEffect(() => { if (!isDone.current) keepDraft(owner, draftId, JSON.stringify(draft) === JSON.stringify(original) ? null : draft); }, [draft]);
 
-  const pastVendors = Array.from(new Set(transactions.map(t => t.vendor))).filter(Boolean);
-  const pastSources = Array.from(new Set(income.map(i => i.source))).filter(Boolean);
-  const currentSuggestions = type === "expense" ? pastVendors : pastSources;
-  const filteredVendors = currentSuggestions.filter(v => 
-    v.toLowerCase().includes(vendor.toLowerCase()) && v.toLowerCase() !== vendor.toLowerCase()
-  );
+  const categories = isExpense ? expenseCategories : incomeCategories;
+  const shops = useMemo(() => { const known = new Set(categories.map((item) => categoryKey(item.name))); return learnShops(ledger.entries, type, today, (key) => known.has(key)); }, [ledger, type, categories, today]);
+  const suggested = findShop(shops, draft.shop)?.category || null;
+  const category = draft.category[type] ?? suggested ?? "";
+  const names = useMemo(() => getCategoryDropdownNames(type, expenseCategories, incomeCategories), [type, expenseCategories, incomeCategories]);
+  // The same name in other capitals is the same category. One that no longer exists stays selectable.
+  const selected = names.find((name) => categoryKey(name) === categoryKey(category)) || category;
+  const options = selected && !names.includes(selected) ? [selected, ...names] : names;
+  const usual = draft.shop.trim() || entry ? [] : shops.slice(0, 4);
 
-  const calculatedAmount = evaluateMath(amount);
-  // Without any category to choose, one can be typed. An empty box means "Misc." or "Other".
-  const noCategories = (type === "expense" ? expenseCategories : incomeCategories).length === 0;
+  const typed = evaluateAmount(draft.amount);
+  const amount = typed === null ? null : draft.isRefund && isExpense ? -Math.abs(typed) : typed;
+  const isSum = typed !== null && /[-+*/(]/.test(draft.amount.trim().replace(/^-/, ""));
+  const isForeign = draft.currency !== baseCurrency;
+  const date = draft.date ?? today;
+  const canRepeat = !entry || (!entry.raw.recurring_rule_id && !entry.raw.is_recurring_instance);
+  const isRepeated = Boolean(entry?.raw.is_recurring_instance && entry.raw.recurring_rule_id);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const finalAmount = evaluateMath(amount);
-    if (finalAmount === null || (type === "expense" && !categoryId && !noCategories) || (type === "income" && !vendor)) return;
-    const expenseCategory = search.trim() || FALLBACK_CATEGORY.expense;
-    const incomeCategoryName = incomeCategory.trim() || FALLBACK_CATEGORY.income;
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isBusy.current) return;
+    const stop = (at: "amount" | "shop" | "category" | "date", text: string) => { setProblem({ at, text }); ({ amount: amountRef, shop: shopRef, category: categoryRef, date: dateRef })[at].current?.focus(); };
+    if (amount === null) return stop("amount", draft.amount.trim() ? "This amount cannot be read. Use digits, such as 12.50." : "Type the amount.");
+    if (amount === 0 && !entry) return stop("amount", "Type an amount above zero.");
+    const name = draft.shop.trim();
+    if (!name) return stop("shop", isExpense ? "Type the shop." : "Type where the money came from.");
+    if (!selected.trim() && names.length > 0) return stop("category", "Choose a category.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return stop("date", "Choose a date.");
 
-    setSubmitting(true);
+    isBusy.current = true; setBusy("saving"); setProblem(null);
+    const categoryName = selected.trim() || FALLBACK_CATEGORY[type];
+    const isSameCategory = entry && categoryKey(categoryName) === categoryKey(original.category[type] || "");
+    const categoryId = (isSameCategory && entry.raw.category_id) || categories.find((item) => categoryKey(item.name) === categoryKey(categoryName))?.id || "";
+    const { notes, currency } = draft; const saved: SavedEntry = { type, name, amount, currency, category: categoryName, date };
     try {
-      if (initialData) {
-        const body = type === "expense" ? {
-          date,
-          vendor,
-          amount: finalAmount,
-          currency,
-          category_id: categoryId,
-          category_name: expenseCategory,
-          notes
-        } : {
-          date,
-          source: vendor,
-          amount: finalAmount,
-          currency,
-          category_id: incomeCategoryId,
-          category: incomeCategoryName,
-          notes
-        };
-
-        if (type === "expense") {
-          await updateTransaction(initialData.id, body);
+      if (!savedEntry.current) {
+        const shared = { date, amount, currency, category_id: categoryId, notes };
+        if (isExpense) {
+          const body = { ...shared, vendor: name, category_name: categoryName };
+          const formula = (entry?.raw as Transaction | undefined)?.amount_formula;
+          if (entry) await updateTransaction(entry.raw.id, formula && formula !== draft.amount ? { ...body, amount_formula: undefined } : body); else await addTransaction(body);
         } else {
-          await updateIncome(initialData.id, body);
+          const body = { ...shared, source: name, category: categoryName };
+          if (entry) await updateIncome(entry.raw.id, body); else await addIncome(body);
         }
-
-        if (repeatMonthly && canConvertExistingToRecurring) {
-          const today = getTodayStr();
-          await createRecurringRule({
-            type,
-            amount: finalAmount,
-            vendor: type === "expense" ? vendor : undefined,
-            source: type === "income" ? vendor : undefined,
-            category_id: type === "expense" ? categoryId : incomeCategoryId || undefined,
-            category_name: type === "expense" ? expenseCategory : undefined,
-            category: type === "income" ? incomeCategoryName : undefined,
-            notes,
-            original_currency: currency,
-            original_amount: finalAmount,
-            day_of_month: repeatDayOfMonth,
-            start_date: today,
-            end_date: repeatEndDate || undefined,
-            last_generated_month: getPreviousMonthKey(today),
-            is_active: true,
-          });
-        }
-      } else {
-        if (type === "expense") {
-          const body: Omit<Transaction, "id"> = {
-            date,
-            vendor,
-            amount: finalAmount,
-            currency,
-            category_id: categoryId,
-            category_name: expenseCategory,
-            notes,
-          };
-          await addTransaction(body);
-          if (repeatMonthly) {
-            await createRecurringRule({
-              type: "expense",
-              amount: finalAmount,
-              vendor,
-              category_id: categoryId,
-              category_name: expenseCategory,
-              notes,
-              original_currency: currency,
-              original_amount: finalAmount,
-              day_of_month: repeatDayOfMonth,
-              start_date: date,
-              end_date: repeatEndDate || undefined,
-              last_generated_month: getTodayStr().slice(0, 7),
-              is_active: true,
-            });
-          }
-        } else {
-          const body: Omit<Income, "id"> = {
-            date,
-            source: vendor,
-            amount: finalAmount,
-            currency,
-            category_id: incomeCategoryId,
-            category: incomeCategoryName,
-            notes,
-          };
-          await addIncome(body);
-          if (repeatMonthly) {
-            await createRecurringRule({
-              type: "income",
-              amount: finalAmount,
-              source: vendor,
-              category_id: incomeCategoryId || undefined,
-              category: incomeCategoryName,
-              notes,
-              original_currency: currency,
-              original_amount: finalAmount,
-              day_of_month: repeatDayOfMonth,
-              start_date: date,
-              end_date: repeatEndDate || undefined,
-              last_generated_month: getTodayStr().slice(0, 7),
-              is_active: true,
-            });
-          }
-        }
+        savedEntry.current = saved;
       }
-      
-      if (!initialData) {
-        // Reset form only if adding new
-        setVendor("");
-        setAmount("");
-        setCurrency(preferences?.baseCurrency || "CAD");
-        setCategoryId("");
-        setSearch("");
-        setIncomeCategoryId("");
-        setIncomeCategory(incomeCategoryOptions[0]?.name || "");
-        setNotes("");
-        setRepeatMonthly(false);
-        setRepeatEndDate("");
-      }
-      
-      onRefresh();
-      if (onClose) onClose();
+      if (draft.repeats && canRepeat) await createRecurringRule({
+        type, amount, notes, category_id: categoryId || undefined, original_currency: currency, original_amount: amount, is_active: true,
+        ...(isExpense ? { vendor: name, category_name: categoryName } : { source: name, category: categoryName }),
+        day_of_month: draft.repeatDay ?? dayOf(date), end_date: draft.repeatEnd || undefined,
+        // An existing entry repeats from its next date on. Past months are never filled in.
+        start_date: entry ? today : date, last_generated_month: entry ? addMonthsToKey(today.slice(0, 7), -1) : today.slice(0, 7),
+      });
+      isDone.current = true; keepDraft(owner, draftId, null);
+      onSaved(savedEntry.current);
     } catch (error) {
-      console.error("Error saving transaction:", error);
-    } finally {
-      setSubmitting(false);
-    }
+      console.error("Failed to save an entry", error);
+      setProblem({ at: "save", text: savedEntry.current ? "The entry is saved, but its monthly repeat is not. Try again." : "Not saved. Check your connection and try again. What you typed is still here." });
+    } finally { isBusy.current = false; setBusy(null); }
   };
 
-  const handleDelete = async () => {
-    if (!initialData) return;
-    
-    setDeleting(true);
-    try {
-      const isRecurringInstance = Boolean(initialData.is_recurring_instance && initialData.recurring_rule_id);
-      let shouldDeleteOnly = true;
-      if (isRecurringInstance) {
-        const cancelRule = window.confirm("This is a recurring entry.\n\nPress OK to cancel the recurring rule and delete this instance.\nPress Cancel to delete this entry only.");
-        if (cancelRule && initialData.recurring_rule_id) {
-          await deleteRecurringRule(initialData.recurring_rule_id);
-        }
-        shouldDeleteOnly = true;
-      } else if (!window.confirm("Are you sure you want to delete this transaction?")) {
-        setDeleting(false);
-        return;
-      }
-
-      if (!shouldDeleteOnly) {
-        setDeleting(false);
-        return;
-      }
-      if (type === "expense") {
-        await deleteTransaction(initialData.id);
-      } else {
-        await deleteIncome(initialData.id);
-      }
-      onRefresh();
-      if (onClose) onClose();
-    } catch (error) {
-      console.error("Error deleting transaction:", error);
-    } finally {
-      setDeleting(false);
-    }
+  const remove = async (stopRepeating: boolean) => {
+    if (!onDelete || isBusy.current) return;
+    isBusy.current = true; setBusy("deleting"); setProblem(null);
+    try { await onDelete(stopRepeating); isDone.current = true; keepDraft(owner, draftId, null); }
+    catch (error) { console.error("Failed to delete an entry", error); setProblem({ at: "save", text: "Not deleted. Check your connection and try again." }); }
+    finally { isBusy.current = false; setBusy(null); }
   };
+
+  const error = (at: string) => problem?.at === at && <p id={errorId} role="alert" className="mt-1.5 text-sm font-semibold text-fintech-danger">{problem.text}</p>;
+  const invalid = (at: string) => (problem?.at === at ? { "aria-invalid": true, "aria-describedby": errorId } as const : {});
 
   return (
-    <div className="space-y-8">
-      {!hideHeader && (
-        <header className="space-y-1">
-          <h2 className="text-2xl font-bold">Log Transaction</h2>
-          <p className="text-sm text-fintech-muted">Keep track of your daily vibes.</p>
-        </header>
-      )}
-
-      {/* Type Toggle */}
-      {!initialData && (
-        <div className="flex rounded-xl border bg-fintech-card p-1" style={{ borderColor: "var(--app-border)" }}>
-          <button
-            onClick={() => setType("expense")}
-            className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all ${
-              type === "expense" ? "bg-fintech-accent text-white shadow-lg" : "text-fintech-muted"
-            }`}
-          >
-            Expense
-          </button>
-          <button
-            onClick={() => setType("income")}
-            className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all ${
-              type === "income" ? "bg-fintech-accent text-white shadow-lg" : "text-fintech-muted"
-            }`}
-          >
-            Income
-          </button>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="space-y-4">
-          {/* Date */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
-                <Calendar size={12} /> Date
-              </label>
-              <span className="text-[10px] font-bold text-fintech-accent uppercase tracking-widest">
-                {formatDisplayDate(date)}
-              </span>
-            </div>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                const nextDay = Number((e.target.value || "").slice(8, 10));
-                if (Number.isFinite(nextDay) && nextDay > 0) {
-                  setRepeatDayOfMonth(Math.max(1, Math.min(28, nextDay)));
-                }
-              }}
-              className="w-full"
-              required
-            />
+    <form onSubmit={save} noValidate className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 pt-1">
+        {!entry && (
+          <div role="group" aria-label="Kind of entry" className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--app-ghost)] p-1">
+            {(["expense", "income"] as const).map((value) => (
+              <button key={value} type="button" aria-pressed={type === value} onClick={() => { change({ type: value }); amountRef.current?.focus(); }}
+                className={`min-h-11 rounded-lg text-[15px] font-semibold ${type === value ? "bg-[var(--app-panel)] text-fintech-accent shadow-sm" : "text-fintech-muted"}`}>
+                {value === "expense" ? "Expense" : "Income"}
+              </button>
+            ))}
           </div>
+        )}
+        {restored && (
+          <p className="flex items-center justify-between gap-3 text-sm text-fintech-muted">
+            {entry ? "Your unsaved changes are back." : "This is what you typed before."}
+            <button type="button" className="min-h-11 shrink-0 font-semibold text-fintech-accent" onClick={() => { setDraft(original); setRestored(null); setProblem(null); amountRef.current?.focus(); }}>{entry ? "Undo them" : "Start over"}</button>
+          </p>
+        )}
 
-          {(!initialData || canConvertExistingToRecurring) && (
-            <div className="space-y-3 rounded-xl border p-3" style={{ borderColor: "var(--app-border)" }}>
-              <label className="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest text-fintech-muted">
-                <span>{initialData ? "Convert to recurring monthly" : "Repeat monthly"}</span>
-                <input
-                  type="checkbox"
-                  checked={repeatMonthly}
-                  onChange={(e) => setRepeatMonthly(e.target.checked)}
-                  className="h-4 w-4"
-                />
-              </label>
+        <div>
+          <label htmlFor={`${id}-amount`} className={label}>Amount</label>
+          <div className="relative">
+            <span aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-2xl font-bold text-fintech-muted">{getCurrencySymbol(draft.currency)}</span>
+            <input id={`${id}-amount`} ref={amountRef} data-autofocus={!entry || undefined} value={draft.amount} onChange={(event) => change({ amount: event.target.value })} inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="0.00" {...invalid("amount")}
+              onKeyDown={(event) => { if (event.key === "Enter" && !draft.shop.trim()) { event.preventDefault(); shopRef.current?.focus(); } }}
+              className={`${field} min-h-16 !text-3xl font-bold tabular-nums ${getCurrencySymbol(draft.currency).length > 1 ? "!pl-14" : "!pl-10"}`} />
+          </div>
+          {(isSum || (isForeign && amount !== null)) && amount !== null && (
+            <p aria-live="polite" className="mt-1.5 text-sm text-fintech-muted">
+              {isSum && `= ${formatMoney(amount, draft.currency)}`}{isSum && isForeign && ", "}
+              {isForeign && `${draft.currency}, about ${formatMoney(convertToBaseCurrency(amount, draft.currency, preferences), baseCurrency)} ${baseCurrency}`}
+            </p>
+          )}
+          {error("amount")}
+        </div>
 
-              {repeatMonthly && (
-                <div className="space-y-3">
-                  {initialData && (
-                    <div className="rounded-lg bg-[var(--app-ghost)] px-3 py-2 text-[11px] text-fintech-muted">
-                      Recurrence starts from the next future occurrence. No past months will be auto-created.
-                    </div>
-                  )}
-                  <label className="block text-xs text-fintech-muted">
-                    Repeats on day
-                    <input
-                      type="number"
-                      min={1}
-                      max={28}
-                      value={repeatDayOfMonth}
-                      onChange={(e) => setRepeatDayOfMonth(Math.max(1, Math.min(28, Number(e.target.value || 1))))}
-                      className="mt-1 w-full"
-                    />
-                  </label>
-                  <label className="block text-xs text-fintech-muted">
-                    End date (optional)
-                    <input
-                      type="date"
-                      value={repeatEndDate}
-                      onChange={(e) => setRepeatEndDate(e.target.value)}
-                      className="mt-1 w-full"
-                    />
-                  </label>
-                </div>
-              )}
+        <div>
+          <ShopField label={isExpense ? "Shop" : "From"} placeholder={isExpense ? "Shop or person" : "Employer or person"} value={draft.shop} shops={shops} onChange={(shop) => change({ shop })} inputRef={shopRef} invalid={problem?.at === "shop"} errorId={errorId} />
+          {usual.length > 0 && (
+            <div role="group" aria-label="Often used" className="mt-2 flex flex-wrap gap-2">
+              {usual.map((shop) => <button key={shop.key} type="button" className={chip} onClick={() => { change({ shop: shop.name }); if (!draft.amount.trim()) amountRef.current?.focus(); }}>{shop.name}</button>)}
             </div>
           )}
+          {error("shop")}
+        </div>
 
-          {/* Vendor / Source */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
-                {type === "expense" ? <Tag size={12} /> : <User size={12} />} 
-                {type === "expense" ? "Vendor / Store" : "Source"}
-              </label>
-              {vendor && (
-                <div className="flex items-center gap-2 scale-75 origin-right">
-                  <span className="text-[8px] font-bold text-fintech-muted uppercase tracking-widest">Preview</span>
-                  <TransactionIcon 
-                    title={vendor} 
-                    category={type === "expense" ? search : incomeCategory} 
-                    type={type} 
-                  />
-                </div>
-              )}
-            </div>
-            <div className="relative">
-              <input
-                type="text"
-                value={vendor}
-                onChange={(e) => setVendor(e.target.value)}
-                onFocus={() => setIsVendorFocused(true)}
-                onBlur={() => setTimeout(() => setIsVendorFocused(false), 200)}
-                placeholder={type === "expense" ? "Amazon, Starbucks, etc." : "Job, Side Project, etc."}
-                className="w-full"
-                required
-              />
-              {isVendorFocused && filteredVendors.length > 0 && (
-                <div className="absolute left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-xl border glass-card shadow-2xl" style={{ borderColor: "var(--app-border-strong)" }}>
-                  {filteredVendors.map((sug, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onMouseDown={() => {
-                        setVendor(sug);
-                        setIsVendorFocused(false);
-                      }}
-                      className="w-full border-b px-4 py-3 text-left text-sm transition-colors hover:bg-fintech-accent hover:text-white last:border-0"
-                      style={{ borderColor: "var(--app-border)" }}
-                    >
-                      {sug}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Amount */}
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
-              <DollarSign size={12} /> Amount
-            </label>
-            <div className="flex gap-2 relative">
-              <select 
-                value={currency} 
-                onChange={(e) => setCurrency(e.target.value)}
-                className="w-24 rounded-xl border bg-[var(--app-ghost)] px-3 text-sm font-bold"
-                style={{ borderColor: "var(--app-border)" }}
-              >
-                {CURRENCIES.map(c => (
-                  <option key={c.code} value={c.code}>{c.code}</option>
-                ))}
+        <div>
+          <label htmlFor={`${id}-category`} className={label}>Category</label>
+          {names.length === 0
+            ? <input id={`${id}-category`} ref={categoryRef} value={category} onChange={(event) => change({ category: { ...draft.category, [type]: event.target.value } })} placeholder={`Type one, or leave empty for ${FALLBACK_CATEGORY[type]}`} className={field} {...invalid("category")} />
+            : (
+              <select id={`${id}-category`} ref={categoryRef} value={selected} onChange={(event) => change({ category: { ...draft.category, [type]: event.target.value } })} className={field} {...invalid("category")}>
+                <option value="" disabled>Choose a category</option>
+                {options.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={isAmountFocused ? amount : (calculatedAmount !== null ? calculatedAmount.toString() : amount)}
-                  onChange={(e) => setAmount(e.target.value)}
-                  onFocus={() => setIsAmountFocused(true)}
-                  onBlur={() => setIsAmountFocused(false)}
-                  placeholder="0.00 or =100+20"
-                  className="w-full text-lg font-bold pl-8"
-                  required
-                />
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-fintech-muted font-bold">
-                  {getCurrencySymbol(currency)}
-                </span>
-                {isAmountFocused && amount && (
-                  <div className="absolute -bottom-5 left-1 text-[10px] font-bold animate-in fade-in slide-in-from-top-1">
-                    {calculatedAmount !== null && amount.toString() !== calculatedAmount.toString() ? (
-                      <span className="text-fintech-accent">= {calculatedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    ) : calculatedAmount === null ? (
-                      <span className="text-fintech-danger">Invalid calculation</span>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Category (for Expense) */}
-          {type === "expense" && (
-            <div className="space-y-2 relative">
-              <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
-                <Search size={12} /> Category
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder={noCategories ? `Type a category, or leave empty for ${FALLBACK_CATEGORY.expense}` : "Search and select category..."}
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setCategoryId(""); // Reset category ID if user is typing
-                  }}
-                  onFocus={() => setIsFocused(true)}
-                  onBlur={() => {
-                    // Small delay to allow clicking the button
-                    setTimeout(() => setIsFocused(false), 200);
-                  }}
-                  className="w-full pl-10"
-                  required={!noCategories}
-                />
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-fintech-muted" size={18} />
-                
-                {/* Dropdown Results */}
-                {isFocused && !categoryId && !noCategories && (
-                  <div className="absolute left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-xl border glass-card shadow-2xl" style={{ borderColor: "var(--app-border-strong)" }}>
-                    {filteredCategories.length > 0 ? (
-                      filteredCategories.map((categoryName) => (
-                        <button
-                          key={categoryName}
-                          type="button"
-                          onMouseDown={() => {
-                            const category = expenseCategoryByName.get(categoryName);
-                            // Use onMouseDown to trigger before onBlur
-                            setCategoryId(category?.id || "");
-                            setSearch(categoryName);
-                            setIsFocused(false);
-                          }}
-                          className="w-full border-b px-4 py-3 text-left text-sm transition-colors hover:bg-fintech-accent hover:text-white last:border-0"
-                          style={{ borderColor: "var(--app-border)" }}
-                        >
-                          {categoryName}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="px-4 py-3 text-sm text-fintech-muted italic">
-                        No categories found
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Category (for Income) */}
-          {type === "income" && (
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
-                <Tag size={12} /> Income Category
-              </label>
-              {noCategories ? (
-                <input type="text" aria-label="Income category" value={incomeCategory} onChange={(e) => setIncomeCategory(e.target.value)} placeholder={`Type a category, or leave empty for ${FALLBACK_CATEGORY.income}`} className="w-full" />
-              ) : <select
-                value={incomeCategoryId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  const nextCategory = incomeCategoryOptions.find((item) => item.id === nextId);
-                  setIncomeCategoryId(nextId);
-                  setIncomeCategory(nextCategory?.name || "");
-                }}
-                className="w-full"
-                required
-              >
-                <option value="" disabled>Select income category</option>
-                {incomeCategoryOptions.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>}
-            </div>
-          )}
-
-          {/* Notes */}
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
-              <FileText size={12} /> Notes (Optional)
-            </label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Add some context..."
-              className="w-full h-24 resize-none"
-            />
-          </div>
-        </div>
-
-        <div className="flex gap-3">
-          {initialData && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleting || submitting}
-              className="flex-1 py-4 bg-fintech-danger/10 text-fintech-danger font-bold rounded-2xl border border-fintech-danger/20 flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {deleting ? (
-                <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-fintech-danger"></div>
-              ) : (
-                <span>Delete</span>
-              )}
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={submitting || deleting}
-            className="flex-[2] py-4 bg-fintech-accent text-white font-bold rounded-2xl shadow-xl shadow-fintech-accent/20 flex items-center justify-center gap-2 disabled:opacity-50"
-          >
-            {submitting ? (
-              <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-white"></div>
-            ) : (
-              <>
-                <Plus size={20} />
-                <span>{initialData ? "Save Changes" : `Add ${type === "expense" ? "Expense" : "Income"}`}</span>
-              </>
             )}
-          </button>
+          {draft.category[type] === null && suggested && <p className="mt-1.5 text-sm text-fintech-muted">Chosen from your earlier entries.</p>}
+          {error("category")}
         </div>
-      </form>
+
+        <div>
+          <label htmlFor={`${id}-date`} className={label}>Date{date === today && " (today)"}</label>
+          <input id={`${id}-date`} ref={dateRef} type="date" value={date} onChange={(event) => change({ date: event.target.value === today && !entry ? null : event.target.value })} className={`${field} appearance-none`} {...invalid("date")} />
+          {error("date")}
+        </div>
+
+        <div className="border-t border-[var(--app-border)]">
+          <button type="button" aria-expanded={isMoreOpen} aria-controls={`${id}-more`} onClick={() => setIsMoreOpen(!isMoreOpen)} className="flex min-h-12 w-full items-center justify-between text-[15px] font-semibold">
+            More<span className="text-sm font-normal text-fintech-muted">{isMoreOpen ? "Show less" : ["Notes", "currency", isExpense && "refund", canRepeat && "repeat monthly"].filter(Boolean).join(", ")}</span>
+          </button>
+          <div id={`${id}-more`} hidden={!isMoreOpen} className="space-y-4 pt-1">
+            <div><label htmlFor={`${id}-notes`} className={label}>Notes</label><textarea id={`${id}-notes`} rows={2} value={draft.notes} onChange={(event) => change({ notes: event.target.value })} className={`${field} py-3`} /></div>
+            <div><label htmlFor={`${id}-currency`} className={label}>Currency</label>
+              <select id={`${id}-currency`} value={draft.currency} onChange={(event) => change({ currency: event.target.value })} className={field}>
+                {!CURRENCIES.some((item) => item.code === draft.currency) && <option value={draft.currency}>{draft.currency}</option>}
+                {CURRENCIES.map((item) => <option key={item.code} value={item.code}>{item.code}, {item.name}</option>)}
+              </select></div>
+            {isExpense && <Check checked={draft.isRefund} onChange={(isRefund) => change({ isRefund })} title="This is a refund" note="Money that came back. It lowers what you spent." />}
+            {canRepeat && <Check checked={draft.repeats} onChange={(repeats) => change({ repeats })} title="Repeat monthly" note={entry ? "Starts with the next date. Past months are not filled in." : "Added by itself every month."} />}
+            {canRepeat && draft.repeats && (
+              <div className="grid grid-cols-2 gap-3">
+                <div><label htmlFor={`${id}-day`} className={label}>On day</label>
+                  <select id={`${id}-day`} value={draft.repeatDay ?? dayOf(date)} onChange={(event) => change({ repeatDay: Number(event.target.value) })} className={field}>{Array.from({ length: 28 }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}</select></div>
+                <div className="min-w-0"><label htmlFor={`${id}-end`} className={label}>Until (optional)</label><input id={`${id}-end`} type="date" value={draft.repeatEnd} onChange={(event) => change({ repeatEnd: event.target.value })} className={`${field} min-w-0 appearance-none`} /></div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Outside the scrolling part, so Save stays above the on-screen keyboard. */}
+      <div className="shrink-0 border-t border-[var(--app-border)] px-5 pb-4 pt-3">
+        {problem?.at === "save" && <p role="alert" className="mb-3 text-sm font-semibold text-fintech-danger">{problem.text}</p>}
+        {asksAboutRule ? (
+          <div role="group" aria-label="Delete a repeating entry" className="space-y-2">
+            <p className="text-sm">This entry repeats every month.</p>
+            <button type="button" autoFocus disabled={busy !== null} onClick={() => void remove(false)} className={`${dangerButton} w-full`}>Delete only this one</button>
+            <button type="button" disabled={busy !== null} onClick={() => void remove(true)} className={`${dangerButton} w-full`}>Delete it and stop repeating</button>
+            <button type="button" disabled={busy !== null} onClick={() => setAsksAboutRule(false)} className={`${quietButton} w-full`}>Keep it</button>
+          </div>
+        ) : (
+          <div className="flex gap-3">
+            {entry && onDelete && <button type="button" disabled={busy !== null} onClick={() => (isRepeated ? setAsksAboutRule(true) : void remove(false))} className={dangerButton}>{busy === "deleting" ? "Deleting…" : "Delete"}</button>}
+            <button type="submit" disabled={busy !== null} className={`${primaryButton} flex-1`}>{busy === "saving" ? "Saving…" : "Save"}</button>
+          </div>
+        )}
+      </div>
+    </form>
+  );
+};
+
+const Check: React.FC<{ checked: boolean; onChange: (checked: boolean) => void; title: string; note: string }> = ({ checked, onChange, title, note }) => {
+  const id = useId();
+  return (
+    <div className="flex min-h-12 items-center gap-3">
+      <input id={id} type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} aria-describedby={`${id}-note`} className="h-5 !min-h-5 w-5 shrink-0 accent-[var(--color-fintech-accent)]" />
+      <label htmlFor={id} className="flex-1 cursor-pointer py-1 text-[15px] font-semibold">{title}<span id={`${id}-note`} className="block text-sm font-normal text-fintech-muted">{note}</span></label>
     </div>
   );
 };

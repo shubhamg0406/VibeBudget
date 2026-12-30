@@ -60,15 +60,11 @@ test("boots in mock mode, navigates core views, and can add an expense", async (
 
   await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible();
   await page.getByRole("button", { name: "Transactions" }).click();
-  const addTransactionFab = page.locator('button[aria-label="Add transaction"]');
-  await expect(addTransactionFab).toBeVisible();
-  await addTransactionFab.click();
-
-  await page.getByPlaceholder("Amazon, Starbucks, etc.").fill("Local Cafe");
-  await page.getByPlaceholder("Search and select category...").click();
-  await page.getByRole("button", { name: "Groceries" }).click();
-  await page.getByPlaceholder("0.00 or =100+20").fill("25");
-  await page.getByRole("button", { name: /Add Expense/i }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Amount").fill("25");
+  await page.getByRole("combobox", { name: "Shop" }).fill("Local Cafe");
+  await page.getByRole("dialog").getByLabel("Category").selectOption("Groceries");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(page.getByText("Local Cafe").first()).toBeVisible();
 

@@ -1,904 +1,187 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Transaction, Income, ExpenseCategory, IncomeCategory } from "../types";
-import {
-  Search,
-  Filter,
-  Plus,
-  X,
-  ChevronDown,
-  ChevronUp,
-  ArrowUpDown,
-  Receipt,
-  Repeat,
-  RotateCcw,
-  SearchX,
-  RefreshCw,
-  ScanLine,
-  Copy
-} from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
-import { TransactionEntry } from "./TransactionEntry";
-import { TransactionIcon } from "./TransactionIcon";
-import { compareDateStrings, formatDisplayDate, getMonthYearLabel, isDateInRange } from "../utils/dateUtils";
-import { useLocation, useNavigate } from "react-router-dom";
-import { SheetAccessError } from "../sheets/load";
-import { isGoingToGoogle, rememberAfterGoogle } from "../utils/afterGoogle";
-import { timeAgo } from "./settings/timeAgo";
-import { describeImport } from "./settings/useImport";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Plus, ScanLine } from "lucide-react";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useFirebase } from "../contexts/FirebaseContext";
-import { EmptyState } from "./common/EmptyState";
-import { convertToBaseCurrency, getCurrencySymbol } from "../utils/currencyUtils";
-import { getCategoryDropdownNames } from "../utils/categoryOptions";
-import { BottomSheet } from "./common/BottomSheet";
-import { FAB } from "./common/FAB";
-import { BulkAddModal } from "./BulkAddModal";
-import { DuplicateDetectionPanel } from "./DuplicateDetectionPanel";
-import { useMoney } from "../hooks/useMoney";
-import { matchesFilter, readFilter, shortDate, totalsOf } from "../utils/money";
-import { Equation } from "./money/parts";
 import { useBreakpoint } from "../hooks/useBreakpoint";
+import { useMoney } from "../hooks/useMoney";
+import type { ExpenseCategory, Income, IncomeCategory, Transaction } from "../types";
+import { categoryKey } from "../utils/categoryKinds";
+import { getCategoryDropdownNames } from "../utils/categoryOptions";
+import { getTodayStr } from "../utils/dateUtils";
+import { totalsOf, type Flow } from "../utils/money";
+import { BulkAddModal } from "./BulkAddModal";
+import { AddEntry } from "./entries/AddEntry";
+import { Dialog, primaryButton, quietButton } from "./entries/Dialog";
+import { Duplicates, useDuplicates } from "./entries/Duplicates";
+import { describeFilter, EntryFilters } from "./entries/EntryFilters";
+import { EntryList } from "./entries/EntryList";
+import { buildRows, filterRows, groupDays, isFiltered, readListFilter, writeListFilter, type ListFilter, type Row } from "./entries/rows";
+import { Repeating } from "./entries/Repeating";
+import { SheetRefresh } from "./entries/SheetRefresh";
+import { StatusBar, useStatus } from "./entries/StatusBar";
+import { useEntryActions } from "./entries/useEntryActions";
+import { Equation, panel, plural } from "./money/parts";
+import { TransactionEntry } from "./TransactionEntry";
 
-interface TransactionsViewProps {
-  transactions: Transaction[];
-  income: Income[];
-  expenseCategories: ExpenseCategory[];
-  incomeCategories: IncomeCategory[];
-  onRefresh: () => void;
-}
+interface TransactionsViewProps { transactions: Transaction[]; income: Income[]; expenseCategories: ExpenseCategory[]; incomeCategories: IncomeCategory[]; onRefresh: () => void }
 
-interface UnifiedTransaction {
-  id: number | string;
-  date: string;
-  title: string;
-  amount: number;
-  category: string;
-  notes?: string;
-  type: "expense" | "income";
-  currency?: string;
-  original?: any;
-  recurring_rule_id?: string;
-  is_recurring_instance?: boolean;
-}
+const linkButton = "inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-fintech-accent";
+const entriesText = (count: number) => plural(count, "entry", "entries");
 
-export const TransactionsView: React.FC<TransactionsViewProps> = ({ 
-  transactions, 
-  income, 
-  expenseCategories,
-  incomeCategories,
-  onRefresh 
-}) => {
-  const { isDesktop } = useBreakpoint();
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showBulkAdd, setShowBulkAdd] = useState(false);
-  const [showDuplicatePanel, setShowDuplicatePanel] = useState(false);
-  const [editingTransaction, setEditingTransaction] = useState<UnifiedTransaction | null>(null);
-  const [filterType, setFilterType] = useState<"all" | "expense" | "income">("all");
-  const [showFilters, setShowFilters] = useState(false);
-  const {
-    user,
-    preferences,
-    getUpcomingRecurring,
-    recurringRules,
-    updateRecurringRule,
-    deleteRecurringRule,
-    deleteTransaction,
-    sheetConnection,
-    googleSheetsConnected,
-    connectGoogleSheets,
-    refreshSheet,
-  } = useFirebase();
-  const navigate = useNavigate();
-  const { search: address } = useLocation();
-  const { ledger, money } = useMoney();
-  /** Set by a link from Home or Reports: the entries behind one number. */
-  const linked = useMemo(() => readFilter(address), [address]);
-  const linkedIds = useMemo(() => linked && new Set(ledger.entries.filter((entry) => matchesFilter(entry, linked)).map((entry) => `${entry.flow === "made" ? "income" : "expense"}:${entry.id}`)), [ledger, linked]);
-  const linkedText = linked && [linked.flow && { made: "Income", spent: "Spending", invested: "Invested" }[linked.flow], linked.category, linked.shop,
-    linked.start && linked.end && `${shortDate(linked.start)} to ${shortDate(linked.end)} ${linked.end.slice(0, 4)}`].filter(Boolean).join(" · ");
-  const [showUpcoming, setShowUpcoming] = useState(false);
-  const [viewRuleId, setViewRuleId] = useState<string | null>(null);
-  const [sheetRefreshStatus, setSheetRefreshStatus] = useState<{
-    type: "success" | "info" | "error";
-    message: string;
-  } | null>(null);
-  const [sheetRefreshLoading, setSheetRefreshLoading] = useState(false);
-  
-  // Advanced filters
-  const [minAmount, setMinAmount] = useState("");
-  const [maxAmount, setMaxAmount] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [sortBy, setSortBy] = useState<"date" | "amount">("date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+/** Every entry by day, with one search and filters that live in the address. */
+export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions, income, expenseCategories, incomeCategories, onRefresh }) => {
+  const { preferences } = useFirebase(); const { ledger, money } = useMoney(); const { isDesktop } = useBreakpoint();
+  const navigate = useNavigate(); const { pathname, search } = useLocation(); const isBack = useNavigationType() === "POP";
+  const { remove, setCategory } = useEntryActions(); const { status, say, clear } = useStatus();
+  const [isAdding, setIsAdding] = useState(false); const [isScanning, setIsScanning] = useState(false); const [showsDuplicates, setShowsDuplicates] = useState(false);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const today = getTodayStr(); const baseCurrency = preferences?.baseCurrency || "CAD";
 
-  const unifiedData: UnifiedTransaction[] = useMemo(() => {
-    const expenses: UnifiedTransaction[] = transactions.map(t => ({
-      id: t.id,
-      date: t.date,
-      title: t.vendor,
-      amount: t.amount,
-      category: t.category_name,
-      notes: t.notes,
-      type: "expense",
-      currency: t.currency,
-      recurring_rule_id: t.recurring_rule_id,
-      is_recurring_instance: t.is_recurring_instance,
-      original: t
-    }));
+  // ── The filter: the address, except for the search text, which reaches the address a moment after typing.
+  const filter = useMemo(() => readListFilter(search), [search]);
+  const [query, setQuery] = useState(filter.q || ""); const written = useRef(filter.q || ""); const timer = useRef(0);
+  useEffect(() => { if ((filter.q || "") !== written.current) { written.current = filter.q || ""; window.clearTimeout(timer.current); setQuery(written.current); } }, [filter.q]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const write = (next: ListFilter) => {
+    window.clearTimeout(timer.current); written.current = next.q || "";
+    navigate(pathname + writeListFilter(next), { replace: true });
+  };
+  const change = (part: Partial<ListFilter>) => {
+    const next = { ...filter, q: query.trim() || undefined, ...part };
+    // A category of another type would leave nothing.
+    if (part.flow && next.category && !ledger.categories.some((item) => item.key === categoryKey(next.category!) && item.flow === part.flow)) next.category = undefined;
+    write(next);
+  };
+  const latest = useRef(change); latest.current = change;
+  const onQuery = (text: string) => { setQuery(text); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => latest.current({}), 300); };
+  const clearFilter = () => { setQuery(""); write({}); };
 
-    const incomes: UnifiedTransaction[] = income.map(i => ({
-      id: i.id,
-      date: i.date,
-      title: i.source,
-      amount: i.amount,
-      category: i.category,
-      notes: i.notes,
-      type: "income",
-      currency: i.currency,
-      recurring_rule_id: i.recurring_rule_id,
-      is_recurring_instance: i.is_recurring_instance,
-      original: i
-    }));
+  // ── The rows.
+  const rows = useMemo(() => buildRows(ledger, transactions, income), [ledger, transactions, income]);
+  const searched = useDeferredValue(query);
+  const active = useMemo<ListFilter>(() => ({ ...filter, q: searched.trim() || undefined }), [filter, searched]);
+  const shown = useMemo(() => filterRows(rows, active), [rows, active]);
+  const days = useMemo(() => groupDays(shown, active.sort), [shown, active.sort]);
+  const totals = useMemo(() => totalsOf(shown), [shown]);
+  const filtered = isFiltered(active);
+  const flows = useMemo(() => (["made", "spent", "invested"] as Flow[]).filter((flow) => shown.some((row) => row.flow === flow)), [shown]);
+  const categories = useMemo(() => {
+    const found = new Map<string, string>();
+    for (const item of [...ledger.categories.map(({ key, name, flow }) => ({ key, name, flow })), ...rows.map((row) => ({ key: row.categoryKey, name: row.category, flow: row.flow }))]) if ((!filter.flow || item.flow === filter.flow) && !found.has(item.key)) found.set(item.key, item.name);
+    return [...found].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [ledger, rows, filter.flow]);
+  const duplicates = useDuplicates(transactions);
 
-    return [...expenses, ...incomes].sort((a, b) => compareDateStrings(b.date, a.date));
-  }, [transactions, income]);
+  // ── Selecting several, on a wide screen.
+  const [isSelecting, setIsSelecting] = useState(false); const [selected, setSelected] = useState<Set<string>>(new Set()); const lastPicked = useRef<number | null>(null); const [isChanging, setIsChanging] = useState(false);
+  const order = useMemo(() => days.flatMap((day) => day.rows), [days]);
+  const picked = useMemo(() => (isSelecting ? order.filter((row) => selected.has(row.key)) : []), [isSelecting, order, selected]);
+  const stopSelecting = useCallback(() => { setIsSelecting(false); setSelected(new Set()); lastPicked.current = null; }, []);
+  useEffect(() => { if (!isDesktop) stopSelecting(); }, [isDesktop, stopSelecting]);
+  useEffect(() => { lastPicked.current = null; }, [order]);
+  const toggle = useCallback((row: Row, index: number, isRange: boolean) => {
+    const from = isRange && lastPicked.current !== null ? lastPicked.current : index; lastPicked.current = index;
+    setSelected((current) => {
+      const next = new Set(current); const adds = !current.has(row.key);
+      for (const item of order.slice(Math.min(from, index), Math.max(from, index) + 1)) if (adds) next.add(item.key); else next.delete(item.key);
+      return next;
+    });
+  }, [order]);
+  const selection = useMemo(() => (isSelecting ? { keys: selected, toggle } : undefined), [isSelecting, selected, toggle]);
+  const pickedType = picked.length > 0 && picked.every((row) => row.type === picked[0].type) ? picked[0].type : null;
 
-  const filtered = unifiedData.filter(t => {
-    if (linkedIds && !linkedIds.has(`${t.type}:${t.id}`)) return false;
-    const matchesSearch = t.title.toLowerCase().includes(search.toLowerCase()) || 
-                         (t.notes && t.notes.toLowerCase().includes(search.toLowerCase()));
-    const matchesCategory = selectedCategory ? t.category === selectedCategory : true;
-    const matchesType = filterType === "all" ? true : t.type === filterType;
-    
-    const matchesMinAmount = minAmount ? t.amount >= parseFloat(minAmount) : true;
-    const matchesMaxAmount = maxAmount ? t.amount <= parseFloat(maxAmount) : true;
-    const matchesStartDate = startDate ? isDateInRange(t.date, startDate, "9999-12-31") : true;
-    const matchesEndDate = endDate ? isDateInRange(t.date, "0001-01-01", endDate) : true;
-
-    return matchesSearch && matchesCategory && matchesType && 
-           matchesMinAmount && matchesMaxAmount && 
-           matchesStartDate && matchesEndDate;
+  // ── Changes, each with a way back.
+  const undoWith = (undo: () => Promise<void>, done: string) => ({ label: "Undo", run: () => { clear(); void undo().then(() => say({ text: done }), (error) => { console.error("Failed to undo", error); say({ text: "Not undone. Check your connection and try again.", tone: "problem", action: undoWith(undo, done) }); }); } });
+  const removeRows = async (list: Row[], stopRepeating = false) => {
+    const undo = await remove(list, stopRepeating); onRefresh();
+    say({ text: list.length === 1 ? `Deleted ${list[0].name}${stopRepeating ? " and its monthly repeat" : ""}.` : `Deleted ${entriesText(list.length)}.`, action: undoWith(undo, list.length === 1 ? `${list[0].name} is back.` : `${entriesText(list.length)} are back.`) });
+  };
+  const inBulk = async (action: () => Promise<void>) => {
+    setIsChanging(true);
+    try { await action(); stopSelecting(); } catch (error) { console.error("Failed to change entries", error); say({ text: "Not everything was changed. Check your connection and try again.", tone: "problem" }); } finally { setIsChanging(false); }
+  };
+  const moveTo = (name: string) => inBulk(async () => {
+    const list = picked; const undo = await setCategory(list, name); onRefresh();
+    say({ text: `${entriesText(list.length)} moved to ${name}.`, action: undoWith(undo, "The categories are back as they were.") });
   });
 
-  const sortedAndFiltered = useMemo(() => {
-    return [...filtered].sort((a, b) => {
-      if (sortBy === "date") {
-        return sortOrder === "desc" 
-          ? compareDateStrings(b.date, a.date) 
-          : compareDateStrings(a.date, b.date);
-      } else {
-        return sortOrder === "desc" 
-          ? b.amount - a.amount 
-          : a.amount - b.amount;
-      }
-    });
-  }, [filtered, sortBy, sortOrder]);
-
-  const groupedByMonth = useMemo(() => {
-    const groups: { [key: string]: UnifiedTransaction[] } = {};
-    sortedAndFiltered.forEach(t => {
-      const label = getMonthYearLabel(t.date);
-      if (!groups[label]) groups[label] = [];
-      groups[label].push(t);
-    });
-    return groups;
-  }, [sortedAndFiltered]);
-
-  const categoryOptions = useMemo(
-    () => getCategoryDropdownNames(filterType, expenseCategories, incomeCategories),
-    [expenseCategories, filterType, incomeCategories]
-  );
-
-  useEffect(() => {
-    if (!selectedCategory) return;
-    if (!categoryOptions.includes(selectedCategory)) {
-      setSelectedCategory(null);
-    }
-  }, [categoryOptions, selectedCategory]);
-
-  const shownTotals = useMemo(() => {
-    const ids = new Set(sortedAndFiltered.map((item) => `${item.type}:${item.id}`));
-    return totalsOf(ledger.entries.filter((entry) => ids.has(`${entry.flow === "made" ? "income" : "expense"}:${entry.id}`)));
-  }, [ledger, sortedAndFiltered]);
-  const sum = linked?.flow ? shownTotals[linked.flow] : shownTotals.made - shownTotals.spent - shownTotals.invested;
-  const upcoming = useMemo(() => (showUpcoming ? getUpcomingRecurring(30) : []), [getUpcomingRecurring, showUpcoming, recurringRules]);
-  const upcomingExpense = upcoming.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
-  const upcomingIncome = upcoming.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
-  const lastSheetRefresh = sheetConnection?.lastRefreshAt || null;
-  const isSheetRefreshing = sheetRefreshLoading;
-
-  const handleSheetRefresh = async () => {
-    if (isSheetRefreshing) return;
-    // Before the first check, the person first sees which sheet it is.
-    if (!sheetConnection?.lastRefreshAt) { navigate("/settings/google-sheet"); return; }
-
-    setSheetRefreshStatus(null);
-    setSheetRefreshLoading(true);
-
-    try {
-      const canRead = sheetConnection?.access === "link" || googleSheetsConnected;
-      if (canRead) {
-        const result = await refreshSheet();
-        if (result.status === "done") { setSheetRefreshStatus({ type: "success", message: describeImport({ ...result, removed: 0 }) }); return; }
-      } else {
-        rememberAfterGoogle({ screen: "google-sheet", action: "refresh" });
-        await connectGoogleSheets();
-        return;
-      }
-      // Something needs a look first: removed rows or a missing tab.
-      navigate("/settings/google-sheet?review");
-    } catch (error) {
-      if (error instanceof SheetAccessError) { navigate("/settings/google-sheet?review"); return; }
-      setSheetRefreshStatus(isGoingToGoogle(error)
-        ? { type: "info", message: "Opening Google…" }
-        : { type: "error", message: error instanceof Error ? error.message : "The sheet could not be refreshed. Please try again." });
-    } finally {
-      setSheetRefreshLoading(false);
-    }
-  };
-
+  const fullFilter = describeFilter(active, (value) => money(value, value % 1 ? 2 : 0));
   return (
-    <div data-keep-open={isSheetRefreshing || undefined} className="relative min-h-[80vh] space-y-6 pb-24">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-fintech-muted">
-            {unifiedData.length} total records
-          </p>
-          {lastSheetRefresh && (
-            <p className="mt-1 text-[11px] text-fintech-muted">
-              Google Sheet refreshed {timeAgo(lastSheetRefresh)}
-            </p>
-          )}
-        </div>
+    <div className="mx-auto max-w-4xl space-y-3 pb-24">
+      <div className="flex flex-wrap items-center gap-x-5">
+        <p className="mr-auto text-sm text-fintech-muted">{rows.length > 0 && entriesText(rows.length)}</p>
+        {isDesktop && rows.length > 0 && <button type="button" aria-pressed={isSelecting} onClick={() => (isSelecting ? stopSelecting() : setIsSelecting(true))} className={linkButton}>{isSelecting ? "Stop selecting" : "Select"}</button>}
+        <Repeating />
+        <button type="button" onClick={() => setIsScanning(true)} className={linkButton}><ScanLine aria-hidden size={17} />Scan receipt</button>
+        {isDesktop && rows.length > 0 && <button type="button" onClick={() => setIsAdding(true)} className={`${primaryButton} inline-flex items-center gap-1.5`}><Plus aria-hidden size={18} />Add</button>}
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {sheetConnection && (
-            <button
-              type="button"
-              onClick={() => void handleSheetRefresh()}
-              disabled={isSheetRefreshing}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-accent transition-colors hover:bg-fintech-accent/10 disabled:opacity-50"
-              style={{ borderColor: "var(--app-border)" }}
-              aria-label="Refresh from Google Sheet"
-            >
-              <RefreshCw size={15} className={isSheetRefreshing ? "animate-spin" : undefined} />
-              <span>{isSheetRefreshing ? "Refreshing" : "Refresh"}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowBulkAdd(true)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-accent transition-colors hover:bg-fintech-accent/10"
-            style={{ borderColor: "var(--app-border)" }}
-            title="Add several entries from a photo or a file"
-          >
-            <ScanLine size={15} />
-            <span>Scan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowDuplicatePanel((prev) => !prev)}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
-              showDuplicatePanel
-                ? "border-fintech-accent bg-fintech-accent/10 text-fintech-accent"
-                : "bg-[var(--app-panel)] text-fintech-accent hover:bg-fintech-accent/10"
-            }`}
-            style={!showDuplicatePanel ? { borderColor: "var(--app-border)" } : undefined}
-            aria-label="Find duplicate transactions"
-          >
-            <Copy size={15} />
-            <span>Duplicates</span>
-          </button>
-        </div>
-      </header>
+      {rows.length > 0 && <EntryFilters filter={active} query={query} onQuery={onQuery} onChange={change} onClear={clearFilter} categories={categories} today={today} count={shown.length} />}
 
-      {sheetConnection && sheetRefreshStatus && (
-        <div
-          className={`rounded-lg border px-4 py-3 text-sm ${
-            sheetRefreshStatus.type === "success"
-              ? "border-fintech-success/30 bg-fintech-success/10 text-fintech-success"
-              : sheetRefreshStatus.type === "info"
-                ? "border-fintech-import/30 bg-fintech-import/10 text-fintech-import"
-                : "border-fintech-danger/30 bg-fintech-danger/10 text-fintech-danger"
-          }`}
-        >
-          {sheetRefreshStatus.message}
-        </div>
+      {filtered && (
+        <section aria-label="Shown entries" className={`${panel} sticky top-0 z-20 flex items-center justify-between gap-3 py-1.5 pl-4 pr-2 shadow-sm`}>
+          <div className="min-w-0 py-1">
+            <p className="line-clamp-2 break-words text-[15px] font-semibold">{fullFilter}</p>
+            <p aria-live="polite" className="text-sm tabular-nums text-fintech-muted">{flows.length === 1 ? `${entriesText(shown.length)}, ${money(totals[flows[0]])} in total` : entriesText(shown.length)}</p>
+          </div>
+          <button type="button" onClick={clearFilter} className="min-h-11 shrink-0 rounded-lg px-3 text-[15px] font-semibold text-fintech-accent hover:bg-[var(--app-ghost)]">Show all</button>
+        </section>
+      )}
+      {!filtered && <SheetRefresh />}
+      {!filtered && duplicates.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-fintech-muted">{plural(duplicates.length, "entry looks", "entries look")} like a duplicate.<button type="button" onClick={() => setShowsDuplicates(true)} className={linkButton}>Review</button></p>
+      )}
+      {filtered && flows.length > 1 && <div className={`${panel} px-4 py-2`}><Equation totals={totals} money={money} /></div>}
+
+      {rows.length === 0 ? (
+        <section className={`${panel} px-5 py-8 text-center`}>
+          <h2 className="text-lg font-bold">No entries yet</h2>
+          <p className="mx-auto mt-1 max-w-sm text-[15px] text-fintech-muted">Add what you spend and what you make. You can also bring in a list you already have.</p>
+          <div className="mx-auto mt-5 flex max-w-xs flex-col gap-3">
+            <button type="button" onClick={() => setIsAdding(true)} className={primaryButton}>Add your first entry</button>
+            <Link to="/settings/import" className={`${quietButton} flex items-center justify-center`}>Import a file</Link>
+            <Link to="/settings/google-sheet" className={`${quietButton} flex items-center justify-center`}>Connect a Google Sheet</Link>
+          </div>
+        </section>
+      ) : shown.length === 0 ? (
+        <section className="px-4 py-12 text-center"><h2 className="text-lg font-bold">Nothing found</h2><p className="mt-1 text-[15px] text-fintech-muted">Try another word, or show all entries.</p></section>
+      ) : (
+        <EntryList key="list" days={days} today={today} baseCurrency={baseCurrency} address={writeListFilter({ ...filter, q: undefined })} returning={isBack || !isFiltered(filter)} onOpen={setEditing} selection={selection} />
       )}
 
-      {showDuplicatePanel && (
-        <DuplicateDetectionPanel
-          transactions={transactions}
-          onDeleteTransaction={deleteTransaction}
-          onClose={() => setShowDuplicatePanel(false)}
-          onRefresh={onRefresh}
-        />
-      )}
+      {!filtered && shown.length > 0 && <section aria-label="Totals" className={`${panel} px-4 py-3`}><p className="text-sm text-fintech-muted">All {entriesText(shown.length)}</p><Equation totals={totals} money={money} /></section>}
 
-      <section className="rounded-xl border bg-[var(--app-panel)] p-4" style={{ borderColor: "var(--app-border)" }}>
-        <button
-          type="button"
-          onClick={() => setShowUpcoming((prev) => !prev)}
-          className="flex w-full items-center justify-between text-left"
-        >
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-fintech-muted">Upcoming (30 days)</div>
-            <div className="text-sm font-semibold">Projected recurring entries</div>
+      {!isDesktop && rows.length > 0 && <button type="button" onClick={() => setIsAdding(true)} className="fixed bottom-[calc(var(--mobile-nav-offset)+8px)] right-4 z-40 inline-flex min-h-14 items-center gap-1.5 rounded-2xl bg-fintech-accent px-5 text-base font-semibold text-white shadow-lg"><Plus aria-hidden size={20} />Add</button>}
+
+      {isSelecting && (
+        <section aria-label="Selected entries" className="fixed bottom-6 left-60 right-0 z-50 flex justify-center px-6">
+          <div className="flex w-full max-w-4xl flex-wrap items-center gap-3 rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-panel)] px-4 py-3 shadow-xl">
+            <p role="status" className="mr-auto text-[15px] font-semibold">{picked.length === 0 ? "Pick entries. Hold Shift to pick a range." : `${entriesText(picked.length)} selected`}</p>
+            {picked.length < shown.length && <button type="button" onClick={() => setSelected(new Set(order.map((row) => row.key)))} className={linkButton}>Select all {shown.length.toLocaleString("en")}</button>}
+            {picked.length > 0 && (pickedType
+              ? <select aria-label="Change category" value="" disabled={isChanging} onChange={(event) => void moveTo(event.target.value)} className={quietButton}><option value="" disabled>Change category</option>{getCategoryDropdownNames(pickedType, expenseCategories, incomeCategories).map((name) => <option key={name} value={name}>{name}</option>)}</select>
+              : <span className="text-sm text-fintech-muted">Pick only expenses or only income to change the category.</span>)}
+            {picked.length > 0 && <button type="button" disabled={isChanging} onClick={() => void inBulk(() => removeRows(picked))} className="min-h-12 rounded-xl border border-fintech-danger/40 px-4 text-[15px] font-semibold text-fintech-danger disabled:opacity-60">{isChanging ? "Working…" : "Delete"}</button>}
+            <button type="button" onClick={stopSelecting} className={quietButton}>Done</button>
           </div>
-          {showUpcoming ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-        </button>
-
-        {showUpcoming && (
-          <div className="mt-4 space-y-3">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="rounded-lg bg-[var(--app-ghost)] p-3">
-                <div className="text-[10px] uppercase tracking-widest text-fintech-muted">Projected expenses</div>
-                <div className="text-lg font-bold text-fintech-danger">
-                  {getCurrencySymbol(preferences?.baseCurrency)}{upcomingExpense.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-              </div>
-              <div className="rounded-lg bg-[var(--app-ghost)] p-3">
-                <div className="text-[10px] uppercase tracking-widest text-fintech-muted">Projected income</div>
-                <div className="text-lg font-bold text-fintech-success">
-                  {getCurrencySymbol(preferences?.baseCurrency)}{upcomingIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-              </div>
-            </div>
-
-            {upcoming.length === 0 ? (
-              <EmptyState
-                icon={Repeat}
-                title="No recurring entries in the next 30 days"
-                description="Recurring rules predict future expenses and income. Set up a recurring transaction to see projections here."
-                compact
-              />
-            ) : (
-              <div className="max-h-72 space-y-2 overflow-auto pr-1">
-                {upcoming.map((item) => (
-                  <div key={`${item.rule_id}-${item.projected_date}`} className="flex items-center justify-between rounded-lg bg-[var(--app-ghost)] p-3 text-sm">
-                    <div>
-                      <div className="font-semibold">{item.vendor || item.source || "Recurring"}</div>
-                      <div className="text-[11px] text-fintech-muted">{formatDisplayDate(item.projected_date)} • {item.category_name || "Uncategorized"}</div>
-                      <button
-                        type="button"
-                        className="mt-1 text-[10px] uppercase tracking-widest text-fintech-accent"
-                        onClick={() => setViewRuleId(item.rule_id)}
-                      >
-                        View rule
-                      </button>
-                    </div>
-                    <div className={item.type === "income" ? "text-fintech-success font-bold" : "text-fintech-danger font-bold"}>
-                      {item.type === "income" ? "+" : "-"}{getCurrencySymbol(preferences?.baseCurrency)}{item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {linked && (
-        <section aria-label="Shown entries" className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <p className="min-w-0 text-sm font-semibold">{linkedText}</p>
-            <button onClick={() => navigate("/transactions")} className="shrink-0 text-sm font-semibold text-fintech-accent">Show all</button>
-          </div>
-          <p className="text-[13px] text-fintech-muted">{sortedAndFiltered.length.toLocaleString("en")} {sortedAndFiltered.length === 1 ? "entry" : "entries"}, {money(sum)} in total</p>
         </section>
       )}
 
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end">
-          <div className="space-y-2 lg:col-span-6">
-            <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-fintech-muted">Universal Search</label>
-            <div className="relative group">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-fintech-muted transition-colors group-focus-within:text-fintech-accent" size={18} />
-              <input 
-                type="text"
-                placeholder="Search transactions..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full rounded-xl border bg-[var(--app-input)] py-4 pl-12 pr-4 text-sm text-[var(--app-text)] placeholder:text-fintech-muted"
-                style={{ borderColor: "var(--app-border)" }}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2 lg:col-span-3">
-            <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-fintech-muted">Transaction Type</label>
-            <div className="flex gap-1 rounded-xl bg-[var(--app-panel)] p-1">
-              <button
-                onClick={() => setFilterType("all")}
-                className={`flex-1 rounded-lg py-2.5 text-xs font-bold transition-all ${
-                  filterType === "all"
-                    ? "bg-fintech-accent text-white"
-                    : "text-fintech-muted hover:text-[var(--app-text)]"
-                }`}
-              >
-                All
-              </button>
-              <button
-                onClick={() => setFilterType("expense")}
-                className={`flex-1 rounded-lg py-2.5 text-xs font-medium transition-all ${
-                  filterType === "expense"
-                    ? "bg-fintech-danger text-white"
-                    : "text-fintech-muted hover:text-[var(--app-text)]"
-                }`}
-              >
-                Expenses
-              </button>
-              <button
-                onClick={() => setFilterType("income")}
-                className={`flex-1 rounded-lg py-2.5 text-xs font-medium transition-all ${
-                  filterType === "income"
-                    ? "bg-fintech-accent text-white"
-                    : "text-fintech-muted hover:text-[var(--app-text)]"
-                }`}
-              >
-                Income
-              </button>
-            </div>
-          </div>
-
-          <div className="hidden space-y-2 lg:col-span-3 lg:block">
-            <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-fintech-muted">Category</label>
-            <select
-              value={selectedCategory || ""}
-              onChange={(e) => setSelectedCategory(e.target.value || null)}
-              className="w-full appearance-none rounded-xl border bg-[var(--app-input-muted)] px-4 py-4 text-sm font-medium text-[var(--app-text)] outline-none"
-              style={{ borderColor: "var(--app-border)" }}
-            >
-              <option value="">All Categories</option>
-              {categoryOptions.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <button 
-            onClick={() => setShowFilters(!showFilters)}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-all ${
-              showFilters || minAmount || maxAmount || startDate || endDate
-                ? "border-fintech-accent bg-fintech-accent/10 text-fintech-accent" 
-                : "border bg-[var(--app-panel)] text-fintech-muted"
-            }`}
-            style={!showFilters && !minAmount && !maxAmount && !startDate && !endDate ? { borderColor: "var(--app-border)" } : undefined}
-          >
-            <Filter size={14} />
-            Advanced Filters
-          </button>
-
-          {(search || selectedCategory || filterType !== "all" || minAmount || maxAmount || startDate || endDate) && (
-            <button
-              onClick={() => {
-                setSearch("");
-                setMinAmount("");
-                setMaxAmount("");
-                setStartDate("");
-                setEndDate("");
-                setSortBy("date");
-                setSortOrder("desc");
-                setSelectedCategory(null);
-                setFilterType("all");
-              }}
-              className="text-[11px] font-bold uppercase tracking-widest text-fintech-accent hover:underline"
-            >
-              Clear Active Filters
-            </button>
-          )}
-        </div>
-
-        {isDesktop ? (
-          <AnimatePresence>
-            {showFilters && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="space-y-4 rounded-xl border bg-[var(--app-panel)] p-5" style={{ borderColor: "var(--app-border)" }}>
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Min Amount</label>
-                      <input 
-                        type="number" 
-                        inputMode="decimal"
-                        value={minAmount}
-                        onChange={(e) => setMinAmount(e.target.value)}
-                        placeholder="0.00"
-                        className="w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                        style={{ borderColor: "var(--app-border)" }}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Max Amount</label>
-                      <input 
-                        type="number" 
-                        inputMode="decimal"
-                        value={maxAmount}
-                        onChange={(e) => setMaxAmount(e.target.value)}
-                        placeholder="9999"
-                        className="w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                        style={{ borderColor: "var(--app-border)" }}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Start Date</label>
-                      <input 
-                        type="date" 
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                        className="w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                        style={{ borderColor: "var(--app-border)" }}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">End Date</label>
-                      <input 
-                        type="date" 
-                        value={endDate}
-                        onChange={(e) => setEndDate(e.target.value)}
-                        className="w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                        style={{ borderColor: "var(--app-border)" }}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-3 pt-2 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex flex-wrap gap-2">
-                      <button 
-                        onClick={() => {
-                          setSortBy(sortBy === "date" ? "amount" : "date");
-                        }}
-                        className="flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--app-ghost)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors hover:bg-[var(--app-ghost-strong)]"
-                      >
-                        <ArrowUpDown size={12} /> Sort: {sortBy}
-                      </button>
-                      <button 
-                        onClick={() => {
-                          setSortOrder(sortOrder === "asc" ? "desc" : "asc");
-                        }}
-                        className="flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--app-ghost)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors hover:bg-[var(--app-ghost-strong)]"
-                      >
-                        {sortOrder === "asc" ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {sortOrder}
-                      </button>
-                    </div>
-                    <button 
-                      onClick={() => {
-                        setMinAmount("");
-                        setMaxAmount("");
-                        setStartDate("");
-                        setEndDate("");
-                        setSortBy("date");
-                        setSortOrder("desc");
-                        setSelectedCategory(null);
-                        setFilterType("all");
-                      }}
-                      className="text-[10px] font-bold text-fintech-accent uppercase tracking-widest hover:underline"
-                    >
-                      Reset All
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        ) : (
-          <BottomSheet isOpen={showFilters} onClose={() => setShowFilters(false)} title="Filters">
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Category</label>
-                <select
-                  value={selectedCategory || ""}
-                  onChange={(e) => setSelectedCategory(e.target.value || null)}
-                  className="min-h-11 w-full rounded-xl border bg-[var(--app-input-muted)] px-4 py-2.5 text-sm font-medium text-[var(--app-text)] outline-none"
-                  style={{ borderColor: "var(--app-border)" }}
-                >
-                  <option value="">All Categories</option>
-                  {categoryOptions.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Min Amount</label>
-                  <input 
-                    type="number" 
-                    inputMode="decimal"
-                    value={minAmount}
-                    onChange={(e) => setMinAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="min-h-11 w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                    style={{ borderColor: "var(--app-border)" }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Max Amount</label>
-                  <input 
-                    type="number" 
-                    inputMode="decimal"
-                    value={maxAmount}
-                    onChange={(e) => setMaxAmount(e.target.value)}
-                    placeholder="9999"
-                    className="min-h-11 w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                    style={{ borderColor: "var(--app-border)" }}
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Start Date</label>
-                    <input 
-                      type="date" 
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                      style={{ borderColor: "var(--app-border)" }}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">End Date</label>
-                    <input 
-                      type="date" 
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border bg-[var(--app-input)] px-3 py-2 text-xs outline-none focus:border-fintech-accent/50"
-                      style={{ borderColor: "var(--app-border)" }}
-                    />
-                  </div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-2">
-                    <button 
-                      onClick={() => {
-                        setSortBy(sortBy === "date" ? "amount" : "date");
-                      }}
-                      className="flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--app-ghost)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors hover:bg-[var(--app-ghost-strong)]"
-                    >
-                      <ArrowUpDown size={12} /> Sort: {sortBy}
-                    </button>
-                    <button 
-                      onClick={() => {
-                        setSortOrder(sortOrder === "asc" ? "desc" : "asc");
-                      }}
-                      className="flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--app-ghost)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors hover:bg-[var(--app-ghost-strong)]"
-                    >
-                      {sortOrder === "asc" ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {sortOrder}
-                    </button>
-                </div>
-              </div>
-              <div className="sticky bottom-0 grid grid-cols-2 gap-3 border-t bg-fintech-bg pt-3" style={{ borderColor: "var(--app-border)" }}>
-                <button
-                  onClick={() => {
-                    setMinAmount("");
-                    setMaxAmount("");
-                    setStartDate("");
-                    setEndDate("");
-                    setSortBy("date");
-                    setSortOrder("desc");
-                    setSelectedCategory(null);
-                    setFilterType("all");
-                  }}
-                  className="min-h-11 rounded-lg border bg-[var(--app-panel)] px-3 py-2 text-xs font-semibold"
-                  style={{ borderColor: "var(--app-border)" }}
-                >
-                  Reset
-                </button>
-                <button
-                  onClick={() => setShowFilters(false)}
-                  className="min-h-11 rounded-lg bg-fintech-accent px-3 py-2 text-xs font-semibold text-white"
-                >
-                  Apply
-                </button>
-              </div>
-            </div>
-          </BottomSheet>
-        )}
-      </div>
-
-      <div className="space-y-8">
-        {Object.entries(groupedByMonth).map(([month, txs]) => (
-          <div key={month} className="space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="h-px flex-1 bg-[var(--app-divider)]" />
-              <h3 className="text-[10px] font-bold text-fintech-muted uppercase tracking-[0.2em] whitespace-nowrap">
-                {month}
-              </h3>
-              <div className="h-px flex-1 bg-[var(--app-divider)]" />
-            </div>
-            
-            <div className="grid gap-3 xl:grid-cols-2">
-              {(txs as UnifiedTransaction[]).map((t, index) => (
-                <motion.div 
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(index * 0.03, 0.5) }}
-                  key={`${t.type}-${t.id}`} 
-                  onClick={() => setEditingTransaction(t.original ? { ...t.original, type: t.type } : { ...t, type: t.type })}
-                  className="glass-card group flex min-w-0 items-center justify-between rounded-xl p-4 transition-all hover:border-[var(--app-border-strong)] active:scale-[0.98] cursor-pointer"
-                >
-                  <div className="flex items-center gap-4 min-w-0">
-                    <TransactionIcon 
-                      title={t.title} 
-                      category={t.category} 
-                      type={t.type as any} 
-                    />
-                    <div className="min-w-0">
-                      <div className="font-bold group-hover:text-fintech-accent transition-colors truncate flex items-center gap-2">
-                        <span className="truncate">{t.title}</span>
-                        {t.is_recurring_instance && <Repeat size={12} className="text-fintech-accent shrink-0" aria-label="Recurring instance" />}
-                      </div>
-                      <div className="flex items-center gap-2 text-[10px] text-fintech-muted uppercase tracking-wider font-medium">
-                        <span className={t.type === "income" ? "text-fintech-success" : "text-fintech-danger"}>
-                          {t.category}
-                        </span>
-                        <span>•</span>
-                        <span>{formatDisplayDate(t.date)}</span>
-                      </div>
-                      {t.notes && (
-                        <div className="text-[10px] text-fintech-muted mt-1 italic line-clamp-1">
-                          {t.notes}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className={`text-base font-bold shrink-0 ${
-                    t.type === "income" ? "text-fintech-success" : "text-fintech-danger"
-                  }`}>
-                    {(t.type === "income") === (t.amount >= 0) ? "+" : "-"}{getCurrencySymbol(t.currency)}{Math.abs(t.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    {t.currency && t.currency !== preferences?.baseCurrency && (
-                      <div className="text-[10px] text-fintech-muted text-right font-normal mt-0.5">
-                        {getCurrencySymbol(preferences?.baseCurrency)}{convertToBaseCurrency(t.amount, t.currency, preferences).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        ))}
-        
-        {sortedAndFiltered.length === 0 && (
-          <div className="flex min-h-[500px] flex-col items-center justify-center rounded-[1.75rem] border border-dashed bg-[var(--app-ghost)] px-8 py-16 text-center" style={{ borderColor: "var(--app-border)" }}>
-            <div className="relative mb-8">
-              <div className="absolute inset-0 rounded-full bg-fintech-accent/10 blur-3xl" />
-              <div className="relative flex h-44 w-44 items-center justify-center rounded-full border bg-[var(--app-panel)] text-[color:var(--app-text)]/30" style={{ borderColor: "var(--app-border)" }}>
-                <Receipt size={72} />
-                <div className="absolute -bottom-2 -right-2 flex h-14 w-14 items-center justify-center rounded-2xl border bg-[var(--app-panel-strong)] text-fintech-accent shadow-xl" style={{ borderColor: "var(--app-border)" }}>
-                  <SearchX size={28} />
-                </div>
-              </div>
-            </div>
-            <div className="text-xl font-semibold text-[var(--app-text)]">No transactions found</div>
-            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-fintech-muted">
-              We couldn't find any transactions matching your current filters. Try adjusting your search or category selection.
-            </p>
-            <button
-              onClick={() => {
-                setSearch("");
-                setMinAmount("");
-                setMaxAmount("");
-                setStartDate("");
-                setEndDate("");
-                setSelectedCategory(null);
-                setFilterType("all");
-              }}
-              className="mt-8 inline-flex items-center gap-2 rounded-xl border bg-[var(--app-panel-strong)] px-6 py-3 text-sm font-semibold text-[var(--app-text)] transition-colors hover:bg-[var(--app-hover)]"
-              style={{ borderColor: "var(--app-border)" }}
-            >
-              <RotateCcw size={18} />
-              <span>Clear All Filters</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {!linked && sortedAndFiltered.length > 0 && (
-        <section aria-label="Totals" className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] px-4 py-3">
-          <p className="text-[13px] text-fintech-muted">These {sortedAndFiltered.length.toLocaleString("en")} entries</p>
-          <Equation totals={shownTotals} money={money} />
-        </section>
+      <AddEntry isOpen={isAdding} onClose={() => setIsAdding(false)} afterSaving={(saved) => {
+        onRefresh();
+        const isShown = !filtered || (!active.shop && !active.q && active.min === undefined && active.max === undefined && (!active.start || saved.date >= active.start) && (!active.end || saved.date <= active.end) && (!active.category || categoryKey(active.category) === categoryKey(saved.category)) && (!active.flow || (active.flow === "made") === (saved.type === "income")));
+        return isShown ? undefined : { action: { label: "Show all", run: clearFilter } };
+      }} />
+      {editing && (
+        <Dialog title={editing.type === "income" ? "Edit income" : "Edit expense"} onClose={() => setEditing(null)}>
+          <TransactionEntry key={editing.key} entry={editing} onSaved={() => { setEditing(null); onRefresh(); say({ text: "Saved." }); }} onDelete={async (stopRepeating) => { await removeRows([editing], stopRepeating); setEditing(null); }} />
+        </Dialog>
       )}
-
-      {/* Floating Action Button */}
-      <div className="pointer-events-none fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8">
-        <FAB onClick={() => setShowAddModal(true)} className="pointer-events-auto" />
-      </div>
-
-      {/* Bulk Add from Files Modal */}
-      {showBulkAdd && (
-        <BulkAddModal
-          expenseCategories={expenseCategories}
-          incomeCategories={incomeCategories}
-          onClose={() => setShowBulkAdd(false)}
-          onRefresh={() => {
-            onRefresh();
-            setShowBulkAdd(false);
-          }}
-        />
+      {showsDuplicates && duplicates.length > 0 && (
+        <Duplicates groups={duplicates} baseCurrency={baseCurrency} onClose={() => setShowsDuplicates(false)} onDelete={async (ids) => { const extra = new Set(ids); await removeRows(rows.filter((row) => row.type === "expense" && extra.has(String(row.raw.id)))); setShowsDuplicates(false); }} />
       )}
-
-      {/* Add/Edit Transaction Modal */}
-      <BottomSheet
-        isOpen={showAddModal || Boolean(editingTransaction)}
-        onClose={() => {
-          setShowAddModal(false);
-          setEditingTransaction(null);
-        }}
-        title={editingTransaction ? "Edit Transaction" : "Add Transaction"}
-        fullScreen={!isDesktop}
-      >
-        <TransactionEntry 
-          expenseCategories={expenseCategories}
-          incomeCategories={incomeCategories}
-          hideHeader={true}
-          initialData={editingTransaction}
-          onRefresh={() => {
-            onRefresh();
-            setShowAddModal(false);
-            setEditingTransaction(null);
-          }} 
-          onClose={() => {
-            setShowAddModal(false);
-            setEditingTransaction(null);
-          }}
-        />
-      </BottomSheet>
-
-      <BottomSheet
-        isOpen={Boolean(viewRuleId)}
-        onClose={() => setViewRuleId(null)}
-        title="Recurring Rule"
-        fullScreen={!isDesktop}
-      >
-        {(() => {
-          const rule = recurringRules.find((item) => item.id === viewRuleId);
-          if (!rule) {
-            return <div className="text-sm text-fintech-muted">Rule not found.</div>;
-          }
-          return (
-            <div className="space-y-4">
-              <div className="rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
-                <div className="text-sm font-semibold">{rule.vendor || rule.source || "Recurring rule"}</div>
-                <div className="text-xs text-fintech-muted mt-1">Repeats monthly on day {rule.day_of_month}</div>
-                <div className="text-xs text-fintech-muted">Status: {rule.is_active ? "Active" : "Paused"}</div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="flex-1 rounded-lg bg-[var(--app-ghost)] px-3 py-2 text-sm font-semibold"
-                  onClick={async () => {
-                    await updateRecurringRule(rule.id, { is_active: !rule.is_active });
-                    setViewRuleId(null);
-                  }}
-                >
-                  {rule.is_active ? "Pause" : "Resume"}
-                </button>
-                <button
-                  type="button"
-                  className="flex-1 rounded-lg bg-fintech-danger/10 px-3 py-2 text-sm font-semibold text-fintech-danger"
-                  onClick={async () => {
-                    if (!window.confirm("Cancel this recurring rule?")) return;
-                    await deleteRecurringRule(rule.id);
-                    setViewRuleId(null);
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          );
-        })()}
-      </BottomSheet>
+      {isScanning && <BulkAddModal expenseCategories={expenseCategories} incomeCategories={incomeCategories} onClose={() => setIsScanning(false)} onRefresh={() => { onRefresh(); setIsScanning(false); }} />}
+      <StatusBar status={status} onClose={clear} />
     </div>
   );
 };
