@@ -34,6 +34,8 @@ export interface Transaction {
   deleted?: boolean;
 }
 
+export interface EntryRef { type: "expense" | "income"; id: string }
+
 export interface Income {
   id: string;
   date: string;

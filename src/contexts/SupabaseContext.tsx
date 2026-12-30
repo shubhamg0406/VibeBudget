@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { FALLBACK_CATEGORY, sameCategory, STARTING_CATEGORIES } from "../utils/startingCategories";
 import { supabase } from "../lib/supabase";
-import {
+import { EntryRef,
   AiProviderConfig, Category, DriveConnection, ExpenseCategory, ImportBatch, ImportCommitOptions,
   ImportCommitSummary, ImportPreviewOptions, ImportSource, Income, IncomeCategory,
   PlaidCategoryMapping, PlaidConnection, PlaidCredentials, Preferences, RecurringRule, TellerCategoryMapping, TellerConnection, TellerCredentials,
@@ -184,6 +184,10 @@ export interface FirebaseContextType {
   addIncome: (data: Omit<Income, "id">) => Promise<void>;
   updateIncome: (id: string, data: Partial<Income>) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
+  deleteEntries: (refs: EntryRef[]) => Promise<void>;
+  /** Brings back entries that were just deleted, with the same ids, so that a sheet still recognises them. */
+  restoreEntries: (items: { expenses: Transaction[]; income: Income[] }) => Promise<void>;
+  setEntriesCategory: (refs: EntryRef[], category: { id: string; name: string }) => Promise<void>;
   createRecurringRule: (data: Omit<RecurringRule, "id" | "uid" | "created_at" | "updated_at" | "frequency">) => Promise<string>;
   updateRecurringRule: (id: string, data: Partial<Pick<RecurringRule, "is_active" | "end_date" | "amount" | "notes">>) => Promise<void>;
   deleteRecurringRule: (id: string) => Promise<void>;
@@ -844,6 +848,50 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applyIncome(incomeRef.current.filter((item) => item.id !== id));
   };
 
+  const idsOf = (refs: EntryRef[], type: EntryRef["type"]) => refs.filter((ref) => ref.type === type).map((ref) => ref.id);
+
+  // The list follows each table as soon as it is saved, so a failure in the second leaves the first right on screen.
+  const deleteEntries = async (refs: EntryRef[]) => {
+    const uid = await requireUserId();
+    const expenses = new Set(idsOf(refs, "expense")); const incomes = new Set(idsOf(refs, "income"));
+    if (expenses.size > 0) {
+      await softDeleteRows("transactions", uid, [...expenses]);
+      applyTransactions(transactionsRef.current.filter((item) => !expenses.has(item.id)), uid);
+    }
+    if (incomes.size > 0) {
+      await softDeleteRows("income", uid, [...incomes]);
+      applyIncome(incomeRef.current.filter((item) => !incomes.has(item.id)));
+    }
+  };
+
+  const restoreEntries = async ({ expenses, income: incomes }: { expenses: Transaction[]; income: Income[] }) => {
+    const uid = await requireUserId();
+    const putBack = <T extends { id: string }>(current: T[], items: T[]) => { const ids = new Set(items.map((item) => item.id)); return [...current.filter((item) => !ids.has(item.id)), ...items]; };
+    if (expenses.length > 0) {
+      await patchRows("transactions", uid, expenses.map((item) => item.id), { deleted: false });
+      applyTransactions(putBack(transactionsRef.current, expenses), uid);
+    }
+    if (incomes.length > 0) {
+      await patchRows("income", uid, incomes.map((item) => item.id), { deleted: false });
+      applyIncome(putBack(incomeRef.current, incomes));
+    }
+  };
+
+  const setEntriesCategory = async (refs: EntryRef[], { id, name }: { id: string; name: string }) => {
+    const uid = await requireUserId();
+    const expenses = new Set(idsOf(refs, "expense")); const incomes = new Set(idsOf(refs, "income"));
+    if (expenses.size > 0) {
+      const patch = { category_id: id || (name ? await ensureCategoryId("expense", uid, name) : ""), category_name: name };
+      await patchRows("transactions", uid, [...expenses], patch);
+      applyTransactions(transactionsRef.current.map((item) => expenses.has(item.id) ? { ...item, ...patch } : item), uid);
+    }
+    if (incomes.size > 0) {
+      const patch = { category_id: id || (name ? await ensureCategoryId("income", uid, name) : ""), category: name };
+      await patchRows("income", uid, [...incomes], patch);
+      applyIncome(incomeRef.current.map((item) => incomes.has(item.id) ? { ...item, ...patch } : item));
+    }
+  };
+
   const createRecurringRule = async (data: Omit<RecurringRule, "id" | "uid" | "created_at" | "updated_at" | "frequency">) => {
     const uid = await requireUserId();
     const now = getIsoNow();
@@ -1266,7 +1314,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ownerEmail: user?.email || null, sharedUsers: [], expenseCategories, incomeCategories,
         categories: expenseCategories, transactions, income, recurringRules, preferences,
         updatePreferences, updateSingleExchangeRate, signIn, logout, addTransaction, refreshTransactionsNow, updateTransaction,
-        deleteTransaction, addIncome, updateIncome, deleteIncome, createRecurringRule,
+        deleteTransaction, addIncome, updateIncome, deleteIncome, deleteEntries, restoreEntries, setEntriesCategory, createRecurringRule,
         updateRecurringRule, deleteRecurringRule, generateRecurringTransactions, getUpcomingRecurring,
         updateExpenseCategoryTarget, updateIncomeCategoryTarget, updateCategoryTarget,
         addExpenseCategory, addIncomeCategory, deleteExpenseCategory, deleteIncomeCategory,

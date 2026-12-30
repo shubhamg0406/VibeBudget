@@ -125,6 +125,19 @@ describe("importing a sheet", () => {
   });
 });
 
+describe("undo of a delete", () => {
+  it("keeps the link with the sheet, so a refresh neither hides nor repeats the entry", async () => {
+    await open(); await importNow(); const before = await summary();
+    const expenses = app.transactions.slice(0, 2); const income = app.income.slice(0, 1);
+    await run(() => app.deleteEntries([...expenses.map((item) => ({ type: "expense" as const, id: item.id })), { type: "income", id: income[0].id }]));
+    expect((await run(() => plan())).plan).toMatchObject({ deletedInApp: 3, added: 0 });
+    await run(() => app.restoreEntries({ expenses, income }));
+    expect((await run(() => plan())).plan).toMatchObject({ deletedInApp: 0, added: 0, removed: 0 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+    expect(await summary()).toEqual(before); expect(await live("income")).toHaveLength(2);
+  });
+});
+
 describe("entries from other places", () => {
   it("counts look-alikes and leaves them alone unless asked to add them", async () => {
     await open(); await run(() => app.addTransaction({ date: "2025-01-02", vendor: "corner shop", amount: 20, category_id: "", category_name: "Groceries", notes: "" }));
