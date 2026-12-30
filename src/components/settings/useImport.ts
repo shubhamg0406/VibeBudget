@@ -37,7 +37,7 @@ export const useImport = () => {
   const plan = useMemo(() => (loaded && reading ? planImport({
     reading, budget: loaded.budget, deletedIds: loaded.deletedIds, source: loaded.source, normalizeName: normalizeCategoryName,
     connection: loaded.source === "google_sheet" ? loaded.draft : null, switches: loaded.draft.switches, addLookalikes: loaded.draft.addLookalikes,
-    currency: currency.code === base ? undefined : currency.code, removeOlder: loaded.draft.removeOlder, isNewSheet: loaded.isNewSheet,
+    currency: currency.code === base ? undefined : currency.code, removeOlder: loaded.draft.removeOlder, removeUnused: loaded.draft.removeUnused, isNewSheet: loaded.isNewSheet,
   }) : null), [loaded, reading, currency, base]);
   const choicesChanged = Boolean(loaded?.source === "google_sheet" && (["switches", "corrections", "addLookalikes"] as const).some((part) => JSON.stringify(loaded.draft[part]) !== JSON.stringify(loaded.saved[part])));
 

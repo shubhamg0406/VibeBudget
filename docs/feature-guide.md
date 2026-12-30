@@ -322,6 +322,7 @@ After that, **Refresh** (here or under Transactions) brings in new and edited ro
 - A refresh that needs a look shows the new, edited and removed rows, with old and new values.
 - Entries from the older sheet import are linked to their rows, not copied. If some match no row, you choose to keep or remove them.
 - Moving to a newer copy of your sheet: tap **Use a different sheet** and choose it. Rows that both sheets hold are matched, not added again. Entries that only the earlier sheet had stay.
+- The review can also remove starting categories that have no entries, no target and no place in your sheet. It names them and is off until you switch it on.
 - Refreshing twice changes nothing. Two identical purchases on one day stay two entries.
 - Only entries that came from this sheet are edited or removed. Entries from a bank, a file or your own hand are never touched.
 - Rows that look the same as entries from elsewhere are counted, and you choose whether to add them.
@@ -356,7 +357,7 @@ Shows who is signed in, with **Sign out** and **Delete account**. Deleting remov
 ### Advanced
 
 - **AI assistant**: use your own Gemini or DeepSeek key for chat and receipts. It is saved in your profile. Without one, the server's key is used when there is one.
-- **Clear data**: remove all expenses or income, or reset categories. The screen says what you lose and asks you to type DELETE.
+- **Clear data**: remove all expenses or income, delete all categories, or go back to the starting categories. The screen says what you lose, asks you to type DELETE, and then says what happened. Entries that still use a deleted category move to "Misc." or "Other".
 - **Server setup** (only when `VITE_SELF_HOSTED=true`): shows which parts of the server are set up, without showing keys.
 
 ---

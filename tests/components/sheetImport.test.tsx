@@ -1,6 +1,6 @@
 /** Imports sheets through the real data layer and the real database schema. Google is replaced by canned answers. */
 import React from "react";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FirebaseContextType } from "../../src/contexts/SupabaseContext";
 import { readWorkbook } from "../../src/sheets/detect";
@@ -244,12 +244,52 @@ describe("the first import over the older version", () => {
       expect(await summary()).toHaveLength(after.length);
     });
 
+    it("brings in every row once after everything was cleared, while still connected to the retired sheet", async () => {
+      await start();
+      await run(() => app.deleteTransaction(app.transactions.find((item) => item.vendor === shared[0][1])!.id));
+      await run(() => app.wipeData("expenses")); await run(() => app.wipeData("income"));
+      const state = await config();
+      await local.db.query("update public.users set google_sheets_config = $1", [JSON.stringify({ ...state, spreadsheetId: RETIRED, spreadsheetTitle: "[RETIRED] Budget", ...(version === "this version" ? {} : { connection: undefined }) })]);
+      cleanup(); sessionStorage.clear(); await open();
+      expect(app.sheetConnection).toMatchObject({ spreadsheetId: RETIRED }); expect(app.transactions).toHaveLength(0); expect(app.expenseCategories.length).toBeGreaterThan(10);
+      sheet = layout(newer);
+      expect(await connect(SHEET)).toMatchObject({ isFirstImport: true, added: newer.length + 2, linked: 0, changed: 0, removed: 0, lookalikes: 0, deletedInApp: 0, olderUnmatched: 0 });
+      expect(await summary()).toEqual(newer.map(([date, shop, amount, category]) => `${date} ${shop} ${amount} ${category}`).sort());
+      expect(await count("income", "not deleted")).toBe(2); expect(app.sheetConnection).toMatchObject({ spreadsheetId: SHEET });
+      expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+      cleanup(); await open(); expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+      expect(await summary()).toHaveLength(newer.length);
+    });
+
     it("can be undone", async () => {
       await start(); const before = await live("transactions"); sheet = layout(newer);
       await connect(SHEET); await run(() => app.undoLastImport());
       expect((await live("transactions")).map(({ id, source_id }) => [id, source_id])).toEqual(before.map(({ id, source_id }) => [id, source_id]));
       expect(await connect(SHEET)).toMatchObject({ linked: 45, added: 2, changed: 1 });
     });
+  });
+
+  it("creates only the sheet's categories after all were deleted, and refreshing keeps it so", async () => {
+    await open(); await run(() => app.wipeData("deleteExpenseCategories")); await run(() => app.wipeData("deleteIncomeCategories"));
+    const made = await importNow(); expect(made.unusedCategories).toEqual({ expense: [], income: [] });
+    expect(app.expenseCategories.map((item) => item.name)).toEqual(["Coffee", "Groceries", "Index fund", "Travel"]); expect(app.incomeCategories.map((item) => item.name)).toEqual(["Garden jobs", "Interest", "Salary"]);
+    cleanup(); await open(); expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 }); expect(app.expenseCategories).toHaveLength(4);
+  });
+
+  it("removes unused starting categories only when asked, and undo brings them back", async () => {
+    await open();
+    await run(() => app.addTransaction({ date: "2025-03-01", vendor: "Taxi", amount: 9, category_id: "", category_name: "Shopping", notes: "" }));
+    await run(() => app.addExpenseCategory("Rent", 1000)); await run(() => app.addExpenseCategory("Pets", 0));
+    const { plan: offered } = await run(() => plan());
+    const names = offered.unusedCategories.expense.map((item) => item.name);
+    expect(names).toContain("Alcohol"); expect(offered.deleteCategories.expense).toEqual([]);
+    // Used by an entry, in the sheet, with a target, or the person's own.
+    for (const name of ["Shopping", "Groceries", "Travel", "Rent", "Pets"]) expect(names).not.toContain(name);
+    const before = app.expenseCategories.length;
+    await importNow({ removeUnused: true });
+    const left = app.expenseCategories.map((item) => item.name);
+    expect(left).toEqual(["Coffee", "Groceries", "Index fund", "Pets", "Rent", "Shopping", "Travel"]); expect(app.incomeCategories.map((item) => item.name)).toEqual(["Garden jobs", "Interest", "Salary"]);
+    await run(() => app.undoLastImport()); expect(app.expenseCategories).toHaveLength(before); expect(app.incomeCategories).toHaveLength(6);
   });
 
   it("does not take a row of an unrelated sheet for a changed one", async () => {

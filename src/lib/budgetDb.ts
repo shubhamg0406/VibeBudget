@@ -113,6 +113,26 @@ export const renameCategoryOnRows = async (kind: "expense" | "income", uid: stri
   check(error);
 };
 
+/** Moves every live entry to one category. */
+export const moveAllToCategory = async (kind: "expense" | "income", uid: string, { id, name }: { id: string; name: string }) => {
+  const { error } = await supabase.from(kind === "expense" ? "transactions" : "income")
+    .update({ category_id: id, [kind === "expense" ? "category_name" : "category"]: name, updated_at: now() }).eq("user_id", uid).eq("deleted", false);
+  check(error);
+};
+
+/** Deletes every category except these, including ones made on another device. */
+export const deleteOtherCategories = async (table: "categories" | "income_categories", uid: string, keep: string[]) => {
+  const saved = await loadTable<{ id: string }>(table, uid);
+  await softDeleteRows(table, uid, saved.map((item) => item.id).filter((id) => !keep.includes(id)));
+};
+
+/** Whether a table holds any row of this person, deleted ones included. */
+export const hasAnyRow = async (table: BudgetTable, uid: string) => {
+  const { data, error } = await supabase.from(table).select("id").eq("user_id", uid).limit(1);
+  check(error);
+  return (data || []).length > 0;
+};
+
 export const loadTable = <T,>(table: BudgetTable, uid: string): Promise<T[]> =>
   fetchAllRows<T>(() => supabase.from(table).select("*").eq("user_id", uid).eq("deleted", false));
 

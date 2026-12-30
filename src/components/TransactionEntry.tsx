@@ -5,6 +5,7 @@ import { getTodayStr, formatDisplayDate } from "../utils/dateUtils";
 import { TransactionIcon } from "./TransactionIcon";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { CURRENCIES, getCurrencySymbol } from "../utils/currencyUtils";
+import { FALLBACK_CATEGORY } from "../utils/startingCategories";
 import { getCategoryDropdownNames } from "../utils/categoryOptions";
 
 const evaluateMath = (input: string): number | null => {
@@ -77,7 +78,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
   const [notes, setNotes] = useState(initialData?.notes || "");
   const [search, setSearch] = useState(initialData?.category_name || initialData?.category || "");
   const [incomeCategoryId, setIncomeCategoryId] = useState(initialData?.category_id?.toString() || "");
-  const [incomeCategory, setIncomeCategory] = useState(initialData?.category || incomeCategories[0]?.name || "Job");
+  const [incomeCategory, setIncomeCategory] = useState(initialData?.category || incomeCategories[0]?.name || "");
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [repeatMonthly, setRepeatMonthly] = useState(false);
@@ -131,11 +132,15 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
   );
 
   const calculatedAmount = evaluateMath(amount);
+  // Without any category to choose, one can be typed. An empty box means "Misc." or "Other".
+  const noCategories = (type === "expense" ? expenseCategories : incomeCategories).length === 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const finalAmount = evaluateMath(amount);
-    if (finalAmount === null || (type === "expense" && !categoryId) || (type === "income" && !vendor)) return;
+    if (finalAmount === null || (type === "expense" && !categoryId && !noCategories) || (type === "income" && !vendor)) return;
+    const expenseCategory = search.trim() || FALLBACK_CATEGORY.expense;
+    const incomeCategoryName = incomeCategory.trim() || FALLBACK_CATEGORY.income;
 
     setSubmitting(true);
     try {
@@ -146,7 +151,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
           amount: finalAmount,
           currency,
           category_id: categoryId,
-          category_name: search,
+          category_name: expenseCategory,
           notes
         } : {
           date,
@@ -154,7 +159,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
           amount: finalAmount,
           currency,
           category_id: incomeCategoryId,
-          category: incomeCategory,
+          category: incomeCategoryName,
           notes
         };
 
@@ -172,8 +177,8 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
             vendor: type === "expense" ? vendor : undefined,
             source: type === "income" ? vendor : undefined,
             category_id: type === "expense" ? categoryId : incomeCategoryId || undefined,
-            category_name: type === "expense" ? search : undefined,
-            category: type === "income" ? incomeCategory : undefined,
+            category_name: type === "expense" ? expenseCategory : undefined,
+            category: type === "income" ? incomeCategoryName : undefined,
             notes,
             original_currency: currency,
             original_amount: finalAmount,
@@ -192,7 +197,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
             amount: finalAmount,
             currency,
             category_id: categoryId,
-            category_name: search,
+            category_name: expenseCategory,
             notes,
           };
           await addTransaction(body);
@@ -202,7 +207,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
               amount: finalAmount,
               vendor,
               category_id: categoryId,
-              category_name: search,
+              category_name: expenseCategory,
               notes,
               original_currency: currency,
               original_amount: finalAmount,
@@ -220,7 +225,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
             amount: finalAmount,
             currency,
             category_id: incomeCategoryId,
-            category: incomeCategory,
+            category: incomeCategoryName,
             notes,
           };
           await addIncome(body);
@@ -230,7 +235,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
               amount: finalAmount,
               source: vendor,
               category_id: incomeCategoryId || undefined,
-              category: incomeCategory,
+              category: incomeCategoryName,
               notes,
               original_currency: currency,
               original_amount: finalAmount,
@@ -252,7 +257,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
         setCategoryId("");
         setSearch("");
         setIncomeCategoryId("");
-        setIncomeCategory(incomeCategoryOptions[0]?.name || "Job");
+        setIncomeCategory(incomeCategoryOptions[0]?.name || "");
         setNotes("");
         setRepeatMonthly(false);
         setRepeatEndDate("");
@@ -508,7 +513,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="Search and select category..."
+                  placeholder={noCategories ? `Type a category, or leave empty for ${FALLBACK_CATEGORY.expense}` : "Search and select category..."}
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
@@ -520,12 +525,12 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
                     setTimeout(() => setIsFocused(false), 200);
                   }}
                   className="w-full pl-10"
-                  required
+                  required={!noCategories}
                 />
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-fintech-muted" size={18} />
                 
                 {/* Dropdown Results */}
-                {isFocused && !categoryId && (
+                {isFocused && !categoryId && !noCategories && (
                   <div className="absolute left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-xl border glass-card shadow-2xl" style={{ borderColor: "var(--app-border-strong)" }}>
                     {filteredCategories.length > 0 ? (
                       filteredCategories.map((categoryName) => (
@@ -553,7 +558,6 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
                   </div>
                 )}
               </div>
-              <input type="hidden" value={categoryId} required />
             </div>
           )}
 
@@ -563,7 +567,9 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
               <label className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest flex items-center gap-2">
                 <Tag size={12} /> Income Category
               </label>
-              <select
+              {noCategories ? (
+                <input type="text" aria-label="Income category" value={incomeCategory} onChange={(e) => setIncomeCategory(e.target.value)} placeholder={`Type a category, or leave empty for ${FALLBACK_CATEGORY.income}`} className="w-full" />
+              ) : <select
                 value={incomeCategoryId}
                 onChange={(e) => {
                   const nextId = e.target.value;
@@ -578,7 +584,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({
                 {incomeCategoryOptions.map((item) => (
                   <option key={item.id} value={item.id}>{item.name}</option>
                 ))}
-              </select>
+              </select>}
             </div>
           )}
 

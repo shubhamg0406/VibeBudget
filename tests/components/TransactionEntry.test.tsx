@@ -101,4 +101,19 @@ describe("TransactionEntry", () => {
       }));
     });
   });
+
+  it("works without any category", async () => {
+    const addTransaction = vi.fn(async () => {}); const addIncome = vi.fn(async () => {});
+    renderWithProviders(<TransactionEntry expenseCategories={[]} incomeCategories={[]} onRefresh={vi.fn()} />, { firebase: { addTransaction, addIncome } });
+    const fill = (name: RegExp) => { fireEvent.change(screen.getByPlaceholderText(name), { target: { value: "Someone" } }); fireEvent.change(screen.getByPlaceholderText("0.00 or =100+20"), { target: { value: "5" } }); };
+    fill(/Amazon, Starbucks/i); fireEvent.click(screen.getByRole("button", { name: /Add Expense/i }));
+    await waitFor(() => expect(addTransaction).toHaveBeenCalledWith(expect.objectContaining({ category_id: "", category_name: "Misc." })));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Add Expense/i })).toBeEnabled());
+    fill(/Amazon, Starbucks/i); fireEvent.change(screen.getByPlaceholderText(/leave empty for Misc/), { target: { value: "Pets" } }); fireEvent.click(screen.getByRole("button", { name: /Add Expense/i }));
+    await waitFor(() => expect(addTransaction).toHaveBeenLastCalledWith(expect.objectContaining({ category_name: "Pets" })));
+    fireEvent.click(screen.getByRole("button", { name: "Income" }));
+    fireEvent.change(document.querySelector('input[type="text"][required]')!, { target: { value: "Work" } }); fireEvent.change(screen.getByPlaceholderText("0.00 or =100+20"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: /Add Income/i }));
+    await waitFor(() => expect(addIncome).toHaveBeenCalledWith(expect.objectContaining({ category: "Other" })));
+  });
 });

@@ -17,6 +17,7 @@ export const applyPlan = async (uid: string, plan: SheetPlan, state: SheetState 
   const journal: ImportJournal = {
     batchId, at: new Date().toISOString(), title: plan.title, tag: plan.tag, added: plan.added, changed: plan.changed, removed: plan.removed, hidden: plan.hide,
     newCategories: { expense: plan.newCategories.expense.map((item) => item.id), income: plan.newCategories.income.map((item) => item.id) },
+    deletedCategories: { expense: plan.deleteCategories.expense.map((item) => item.id), income: plan.deleteCategories.income.map((item) => item.id) },
     oldTargets: plan.targets.map(({ kind, category, oldTarget }) => ({ kind, id: category.id, target: oldTarget })),
     ...(connection ? { previous: state?.connection || null } : {}),
   };
@@ -30,6 +31,7 @@ export const applyPlan = async (uid: string, plan: SheetPlan, state: SheetState 
     if (plan.transactions.length > 0) await patchBatch("transactions", uid, batchId, { deleted: false });
     if (plan.income.length > 0) await patchBatch("income", uid, batchId, { deleted: false });
     await hideOrShow(uid, journal, true);
+    for (const kind of ["expense", "income"] as const) await patchRows(CATEGORY_TABLE[kind], uid, await unusedCategories(uid, kind, journal.deletedCategories![kind]), { deleted: true });
     await saveState({ pending: null, undo: journal, ...(connection ? { connection } : {}) });
     return journal;
   } catch (error) {
@@ -59,6 +61,7 @@ export const takeBack = async (uid: string, journal: ImportJournal) => {
   await hideOrShow(uid, journal, false);
   await patchBatch("transactions", uid, journal.batchId, { deleted: true, source_id: null });
   await patchBatch("income", uid, journal.batchId, { deleted: true, source_id: null });
+  for (const kind of ["expense", "income"] as const) await patchRows(CATEGORY_TABLE[kind], uid, journal.deletedCategories?.[kind] || [], { deleted: false });
   for (const { kind, id, target } of journal.oldTargets) await patchRows(CATEGORY_TABLE[kind], uid, [id], { target_amount: target });
   for (const kind of ["expense", "income"] as const) await patchRows(CATEGORY_TABLE[kind], uid, await unusedCategories(uid, kind, journal.newCategories[kind]), { deleted: true });
 };

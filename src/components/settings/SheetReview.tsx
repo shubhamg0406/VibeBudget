@@ -12,12 +12,12 @@ const plural = (count: number, one: string, many = `${one}s`) => `${number(count
 export interface SheetReviewProps {
   reading: SheetReading; plan: SheetPlan; isFile?: boolean; switches: ImportSwitches; corrections: ListCorrections; addLookalikes: boolean;
   /** The sheet's currency, the main currency, and whether the app is sure or still has to ask. */
-  currency: { code: string; base: string; sure: boolean }; removeOlder: boolean;
+  currency: { code: string; base: string; sure: boolean }; removeOlder: boolean; removeUnused: boolean;
   /** An answer or a switch differs from what is saved, so there is something to save even without new rows. */
   choicesChanged?: boolean;
   busy: boolean; error?: string;
   onSwitch: (switches: ImportSwitches) => void; onCorrect: (corrections: ListCorrections) => void; onAddLookalikes: (add: boolean) => void;
-  onCurrency: (code: string) => void; onRemoveOlder: (remove: boolean) => void;
+  onCurrency: (code: string) => void; onRemoveOlder: (remove: boolean) => void; onRemoveUnused: (remove: boolean) => void;
   onChangeSheet: () => void; onImport: () => void; onBack: () => void;
 }
 
@@ -56,7 +56,7 @@ const Choice: React.FC<{ title: string; detail: string; name: string; value: boo
 );
 
 /** The one screen between a sheet and the budget: what was found, what will change, and the Import button. */
-export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes, isFile, switches, corrections, addLookalikes, currency, removeOlder, choicesChanged, busy, error, onSwitch, onCorrect, onAddLookalikes, onCurrency, onRemoveOlder, onChangeSheet, onImport, onBack }) => {
+export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes, isFile, switches, corrections, addLookalikes, currency, removeOlder, removeUnused, choicesChanged, busy, error, onSwitch, onCorrect, onAddLookalikes, onCurrency, onRemoveOlder, onRemoveUnused, onChangeSheet, onImport, onBack }) => {
   const { isFirstImport } = changes;
   const noun = isFile ? "file" : "sheet";
   const describe = (kind: EntryKind) => {
@@ -73,10 +73,12 @@ export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes
   const set = (patch: Partial<ImportSwitches>) => onSwitch({ ...switches, ...patch });
   const names = (kind: EntryKind) => reading.categories.filter((category) => category.kind === kind).map((category) => category.name);
   const questions = questionsFor(reading.lists, corrections, currency.sure);
-  const categoryChanges = changes.newCategories.expense.length + changes.newCategories.income.length + changes.targets.length;
+  const unused = [...changes.unusedCategories.expense, ...changes.unusedCategories.income].map((item) => item.name);
+  const deleted = changes.deleteCategories.expense.length + changes.deleteCategories.income.length;
+  const categoryChanges = changes.newCategories.expense.length + changes.newCategories.income.length + changes.targets.length + deleted;
   const count = changes.added + changes.changed + changes.removed + categoryChanges;
   const upToDate = !hasChanges(changes);
-  const label = isFirstImport && changes.changed + changes.removed === 0
+  const label = isFirstImport && changes.changed + changes.removed + deleted === 0
     ? changes.added > 0 ? `Import ${plural(changes.added, "entry", "entries")}` : categoryChanges > 0 ? `Import ${plural(categoryChanges, "category", "categories")}` : "Connect this sheet"
     : count > 0 ? `Apply ${plural(count, "change")}` : upToDate ? "Save my choices" : "Link older entries";
   const canSave = !upToDate || (!isFile && isFirstImport) || choicesChanged;
@@ -132,6 +134,15 @@ export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes
 
       {changes.olderUnmatched > 0 && <Choice name="older" value={removeOlder} disabled={busy} onChange={onRemoveOlder} options={["Keep them", "Remove them"]}
         title={`${plural(changes.olderUnmatched, "older entry", "older entries")} ${changes.olderUnmatched === 1 ? "is" : "are"} not in this sheet`} detail="They came from an earlier sheet import, but match no row here." />}
+      {unused.length > 0 && (
+        <section className={`${card} space-y-2 px-4 py-4`}>
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-[15px] font-bold">Remove {plural(unused.length, "unused starting category", "unused starting categories")}</p>
+            <Switch label="Remove unused starting categories" checked={removeUnused} disabled={busy} onChange={onRemoveUnused} />
+          </div>
+          <p className="text-[13px] leading-relaxed text-fintech-muted">They came with the app, have no entries and are not in this {noun}: {unused.join(", ")}.</p>
+        </section>
+      )}
       {changes.lookalikes > 0 && <Choice name="lookalikes" value={addLookalikes} disabled={busy} onChange={onAddLookalikes} options={["Keep one of each (recommended)", "Add them again"]}
         title={`${plural(changes.lookalikes, "row looks", "rows look")} the same as entries you already have`} detail="You added those by hand, from a file or from a bank." />}
 

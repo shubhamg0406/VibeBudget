@@ -150,6 +150,60 @@ describe("accounts and entries", () => {
     expect(budget.transactions.map((item) => item.vendor).sort()).toEqual(["Quoted, name", "Shop", "Shop"]);
   });
 
+  it.each([["expense", "deleteExpenseCategories", "expenseCategories", "categories"], ["income", "deleteIncomeCategories", "incomeCategories", "income_categories"]] as const)("deletes all %s categories for good, on every device", async (kind, type, list, table) => {
+    let view = await open(); expect(budget[list].length).toBeGreaterThan(5);
+    await run(() => budget.wipeData(type)); expect(budget[list]).toEqual([]);
+    view = await reopen(view); expect(budget[list]).toEqual([]);
+    // Another device: nothing is remembered in the browser.
+    const session = localStorage.getItem("sb-127-auth-token")!; view.unmount(); localStorage.clear(); sessionStorage.clear(); localStorage.setItem("sb-127-auth-token", session);
+    await open(); expect(budget[list]).toEqual([]); expect(await live(table)).toHaveLength(0);
+    // Adding an entry without a category works, and creates only the one it needs.
+    if (kind === "expense") await run(() => budget.addTransaction({ date: "2026-12-01", vendor: "Shop", amount: 1, category_id: "", category_name: "", notes: "" } as any));
+    else await run(() => budget.addIncome({ date: "2026-12-01", source: "Work", amount: 1, category: "Other", notes: "" }));
+    expect(budget[list].map((item) => item.name)).toEqual([kind === "expense" ? "Misc." : "Other"]);
+    const [entry] = await live(kind === "expense" ? "transactions" : "income");
+    expect(entry.category_id).toBe(budget[list][0].id);
+  });
+
+  it("moves entries to Misc. or Other when all categories are deleted, also ones from another device", async () => {
+    const view = await open();
+    const food = budget.expenseCategories.find((item) => item.name === "Groceries")!;
+    await run(() => budget.addTransaction({ date: "2026-12-01", vendor: "Shop", amount: 1, category_id: food.id, category_name: food.name, notes: "" }));
+    await run(() => budget.addIncome({ date: "2026-12-01", source: "Work", amount: 100, category: "Job", notes: "" }));
+    await local.db.query("insert into public.transactions (id, user_id, date, vendor, amount, category_id, category_name) values ('elsewhere', $1, '2026-12-02', 'Far shop', 2, 'x', 'Holiday')", [user.id]);
+    await local.db.query("insert into public.categories (id, user_id, name, target_amount) values ('x', $1, 'Holiday', 9)", [user.id]);
+    await run(() => budget.wipeData("deleteExpenseCategories")); await run(() => budget.wipeData("deleteIncomeCategories"));
+    const check = async () => {
+      expect(budget.expenseCategories).toEqual([expect.objectContaining({ name: "Misc.", target_amount: 0 })]); expect(budget.incomeCategories).toEqual([expect.objectContaining({ name: "Other" })]);
+      expect(budget.transactions.map((item) => [item.vendor, item.category_name, item.category_id === budget.expenseCategories[0].id]).sort()).toEqual([["Far shop", "Misc.", true], ["Shop", "Misc.", true]]);
+      expect(budget.income[0]).toMatchObject({ category: "Other", category_id: budget.incomeCategories[0].id });
+    };
+    await check(); forgetCache(); await reopen(view); await check();
+  });
+
+  it("goes back to the starting categories and keeps the ones that entries use", async () => {
+    await open();
+    await run(() => budget.addExpenseCategory("Pets", 60)); await run(() => budget.addExpenseCategory("Unused", 5)); await run(() => budget.addExpenseCategory("Groceries", 400));
+    const [pets, food] = ["Pets", "Groceries"].map((name) => budget.expenseCategories.find((item) => item.name === name)!);
+    for (const item of [pets, food]) await run(() => budget.addTransaction({ date: "2026-12-01", vendor: "Shop", amount: 1, category_id: item.id, category_name: item.name, notes: "" }));
+    await run(() => budget.wipeData("expenseCategories"));
+    expect(budget.expenseCategories).toHaveLength(24); expect(budget.expenseCategories.every((item) => item.target_amount === 0)).toBe(true);
+    expect(budget.expenseCategories.map((item) => item.id)).toEqual(expect.arrayContaining([pets.id, food.id])); expect(await live("categories")).toHaveLength(24);
+  });
+
+  it("shows the starting list to an account that never stored categories", async () => {
+    const view = await open(); await local.db.exec("delete from public.categories; delete from public.income_categories"); await reopen(view);
+    expect(budget.expenseCategories).toHaveLength(23); expect(budget.incomeCategories).toHaveLength(6);
+  });
+
+  it("gives a recurring entry its category back when that was deleted", async () => {
+    let view = await open(); const rent = budget.expenseCategories.find((item) => item.name === "Rent")!;
+    await run(() => budget.createRecurringRule({ type: "expense", amount: 900, vendor: "Landlord", category_name: "Rent", category_id: rent.id, day_of_month: 1, start_date: "2026-11-01", last_generated_month: "", is_active: true } as any));
+    await run(() => budget.wipeData("deleteExpenseCategories")); sessionStorage.clear(); view = await reopen(view);
+    await waitFor(() => expect(budget.transactions.length).toBeGreaterThan(0));
+    expect(budget.expenseCategories.map((item) => item.name)).toEqual(["Rent"]); expect(budget.transactions.every((item) => item.category_id === budget.expenseCategories[0].id)).toBe(true);
+  });
+
   it("imports category targets", async () => {
     await open();
     await run(() => budget.importData("expenseCategories", [["Groceries", 450], ["Pets", 60]], true));
