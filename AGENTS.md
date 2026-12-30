@@ -208,8 +208,11 @@ vibebudget/
 
 ## Look
 
-- Colours and text sizes live in `src/index.css`. Green is for actions and money coming in, blue only for Invested, red only for a real problem.
-- `text-base` (16 px) is body text and `text-xs` (13 px) is the smallest. Sentence case, no spaced capitals, one border per group.
+- Plum and gold on warm paper. Colours, fonts and text sizes live in `src/index.css`. Plum is for actions and what is chosen, gold only for Invested, green only for money coming in, orange-red only for over budget and real problems, always with words.
+- `--app-invested` is gold for text, `--app-invested-fill` for bars and squares. Inside `.plum-panel` the same names give the colours for a dark background.
+- Headings and the large numbers use Source Serif 4 (`font-display`), everything else Inter. Both are served by the app.
+- `CategoryIcon` in `src/components/common/` picks an icon and colours from a category's name.
+- `text-base` (16 px) is body text and `text-xs` (13 px) is the smallest. Sentence case, no spaced capitals. Cards have a faint shadow and no border.
 - `SplitBar` in `src/components/money/parts.tsx` shows Spent, Invested and Left over. When more went out than came in, it marks the income with a line instead of cutting anything off.
 - The menu is in `src/components/nav/items.ts`. Entries keeps the address `/transactions`.
 
