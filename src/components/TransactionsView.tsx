@@ -202,21 +202,23 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   const handleSheetRefresh = async () => {
     if (isSheetRefreshing) return;
+    // Before the first check, the person first sees which sheet it is.
+    if (!sheetConnection?.lastRefreshAt) { navigate("/settings/google-sheet"); return; }
 
     setSheetRefreshStatus(null);
     setSheetRefreshLoading(true);
 
     try {
       const canRead = sheetConnection?.access === "link" || googleSheetsConnected;
-      if (canRead && sheetConnection?.lastRefreshAt) {
+      if (canRead) {
         const result = await refreshSheet();
         if (result.status === "done") { setSheetRefreshStatus({ type: "success", message: describeImport({ ...result, removed: 0 }) }); return; }
-      } else if (!canRead) {
+      } else {
         rememberAfterGoogle({ screen: "google-sheet", action: "refresh" });
         await connectGoogleSheets();
         return;
       }
-      // Something needs a look first: removed rows, a missing tab, or the first check.
+      // Something needs a look first: removed rows or a missing tab.
       navigate("/settings/google-sheet?review");
     } catch (error) {
       if (error instanceof SheetAccessError) { navigate("/settings/google-sheet?review"); return; }
@@ -229,7 +231,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   };
 
   return (
-    <div className="relative min-h-[80vh] space-y-6 pb-24">
+    <div data-keep-open={isSheetRefreshing || undefined} className="relative min-h-[80vh] space-y-6 pb-24">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-fintech-muted">

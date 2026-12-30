@@ -437,7 +437,7 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[140] flex items-center justify-center">
+    <div data-keep-open className="fixed inset-0 z-[140] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div
         className="relative z-10 flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border bg-[var(--app-panel)] shadow-2xl"
