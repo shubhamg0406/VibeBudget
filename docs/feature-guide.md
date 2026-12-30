@@ -444,7 +444,6 @@ Connect Google Drive and Google Sheets.
 
 **Connect**:
 - Click **Connect Google Sheets** or use the Drive picker to select a spreadsheet.
-- Alternatively, paste a Google Sheets URL directly.
 - Authorize if prompted.
 
 **Sheet Configuration**:
@@ -453,13 +452,9 @@ Connect Google Drive and Google Sheets.
 
 **Pull (Import)**:
 - **Incremental**: imports only rows not seen in previous pulls. Uses a cursor to track progress.
-- **Full**: re-imports all rows from the sheet (may produce duplicates unless upsert is enabled).
+- **Full**: compares every row, and can remove entries whose sheet row has changed or gone if you tick the box in the preview.
 
-**Push (Export)**:
-- Writes VibeBudget records to the configured sheet tabs.
-- Upserts existing rows by ID if the ID column is present.
-
-**Sync Direction**: configure each domain as Push, Pull, or Both.
+Data flows one way: the sheet is never changed.
 
 **Auto-sync**:
 - Toggle to enable periodic background sync.
@@ -578,11 +573,9 @@ Each check is read-only and public-safe — no credentials or secrets are displa
 
 | Check | What it verifies |
 |-------|-----------------|
-| Firebase Config | Six `VITE_FIREBASE_*` env vars are present |
-| Firebase Admin | `FIREBASE_ADMIN_CREDENTIALS_JSON` or equivalent is set server-side |
+| Supabase | The project URL, public key and service role key are set |
 | AI Server Key | `GEMINI_API_KEY` or equivalent is configured server-side |
-| Owner Claim | The current signed-in user has owner claims on this Firebase project |
-| Data Namespace | The active namespace (`VITE_FIREBASE_DATA_NAMESPACE`) |
+| Owner Claim | The current signed-in user has claimed this installation |
 | Feature Summary | Which server features are available given current configuration |
 
 Use this panel after initial deployment to confirm everything is wired up correctly, or when troubleshooting missing features.
@@ -636,7 +629,7 @@ Click **Docs** in the sidebar (desktop) or from the navigation to open the built
 
 ## Data Privacy
 
-- All data is tied to your Google account and stored in your Firestore database (self-hosted) or the managed database (hosted).
+- All data is tied to your Google account and stored in your own Supabase database (self-hosted) or the managed database (hosted).
 - No data is shared with third parties beyond the configured optional integrations.
 - AI chat queries your local transaction data on each request; no data is cached on VibeBudget AI servers.
 - Exchange rates are fetched from Yahoo Finance with no user data attached.

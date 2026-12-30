@@ -478,7 +478,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                 ))}
               </ul>
               <a
-                href="https://github.com/th0mk4k4/vibebudget"
+                href="https://github.com/shubhamg0406/VibeBudget"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel-muted)] px-4 py-2.5 text-xs font-semibold text-[var(--app-text)] transition-colors hover:bg-[var(--app-hover)]"
@@ -594,7 +594,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
           <p>VibeBudget — open-source personal finance hub</p>
           <div className="mt-2 flex items-center justify-center gap-3">
             <a
-              href="https://github.com/th0mk4k4/vibebudget"
+              href="https://github.com/shubhamg0406/VibeBudget"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 transition-colors hover:text-fintech-accent"
@@ -611,6 +611,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                 Docs
               </button>
             )}
+            <a href="/privacy" className="transition-colors hover:text-fintech-accent">Privacy</a>
           </div>
         </footer>
       </div>

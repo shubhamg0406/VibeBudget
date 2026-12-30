@@ -5,10 +5,15 @@ import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import dotenv from "dotenv";
-import { AiChatDependencies, registerAiChatRoute, createDependencies } from "./src/server/aiChat.js";
+import { registerAiChatRoute, type AiChatDependencies } from "./src/server/aiChat.js";
 import { registerPlaidRoutes } from "./src/server/plaid.js";
 import { registerTellerRoutes } from "./src/server/teller.js";
-import { callAiOcr, AiClientError } from "./src/server/aiClient.js";
+import commitOcrHandler from "./api/import/commit-ocr.js";
+import keepAliveHandler from "./api/cron/keep-alive.js";
+import deleteAccountHandler from "./api/account/delete.js";
+import { createOcrHandler } from "./src/server/ocr.js";
+import { getExchangeRate } from "./src/server/fx.js";
+import { getSupabaseAdmin, requireUser, sendError } from "./src/server/http.js";
 import { computeUpcoming, materializeRule } from "./src/utils/recurring.js";
 import { getTodayStr } from "./src/utils/dateUtils.js";
 import { detectDuplicateGroups } from "./src/utils/duplicateDetection.js";
@@ -52,6 +57,8 @@ export interface ServerOptions {
   includeVite?: boolean;
   rootDir?: string;
   aiChatDeps?: Partial<AiChatDependencies>;
+  /** Resolves the signed-in user. Tests replace it; the default asks Supabase. */
+  authenticate?: typeof requireUser;
 }
 
 export const initializeDatabase = (db: Database.Database) => {
@@ -165,6 +172,7 @@ export const createApp = async ({
   includeVite = process.env.NODE_ENV !== "production",
   rootDir = __dirname,
   aiChatDeps = {},
+  authenticate = requireUser,
 }: ServerOptions = {}) => {
   const app = express();
   const getAuthenticatedUid = (req: express.Request) => {
@@ -279,23 +287,14 @@ export const createApp = async ({
   };
 
   const resolveTokenIdentity = async (token: string): Promise<{ uid: string; email: string | null; verified: boolean } | null> => {
-    try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL;
-      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-      if (supabaseUrl && serviceRoleKey) {
-        const { getSupabaseServerClient } = await import("./src/lib/supabase");
-        const client = getSupabaseServerClient(serviceRoleKey);
-        const { data: { user }, error } = await client.auth.getUser(token);
-        if (!error && user) {
-          return { uid: user.id, email: user.email || null, verified: true };
-        }
-      }
-    } catch {
-      // fall through to raw decode
+    if (process.env.VITE_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      // Once Supabase can verify tokens, a token it rejects must never be accepted.
+      const { data, error } = await getSupabaseAdmin().auth.getUser(token).catch(() => ({ data: { user: null }, error: true }));
+      return !error && data.user ? { uid: data.user.id, email: data.user.email || null, verified: true } : null;
     }
+    // First-run bootstrap only, before Supabase is configured.
     const decoded = decodeJwtPayload(token);
-    if (decoded) return { ...decoded, verified: false };
-    return null;
+    return decoded ? { ...decoded, verified: false } : null;
   };
 
   const getOwnerUid = () => {
@@ -455,20 +454,22 @@ export const createApp = async ({
     });
   });
 
-  const resolveAiConfig = () => {
-    const provider = "gemini" as const;
-    const envKey = process.env.GEMINI_API_KEY;
-    const dbKey = resolveSelfHostSecret("GEMINI_API_KEY");
-    const apiKey = envKey || dbKey || "";
-    const envModel = process.env.GEMINI_MODEL;
-    const dbModel = resolveSelfHostSecret("GEMINI_MODEL");
-    const model = envModel || dbModel || "gemini-2.5-flash";
-    return { provider, model, apiKey };
-  };
+  const selfHostAiKey = () => ({
+    apiKey: resolveSelfHostSecret("GEMINI_API_KEY") || undefined,
+    model: resolveSelfHostSecret("GEMINI_MODEL") || undefined,
+  });
+  registerAiChatRoute(app, { authenticate, serverKey: selfHostAiKey, ...aiChatDeps });
+  registerPlaidRoutes(app, authenticate);
+  registerTellerRoutes(app, authenticate);
 
-  registerAiChatRoute(app, { ...createDependencies(), ...aiChatDeps });
-  registerPlaidRoutes(app);
-  registerTellerRoutes(app);
+  app.get("/api/fx", async (req, res) => {
+    try {
+      await authenticate(req);
+      return res.json(await getExchangeRate(req.query.from, req.query.to));
+    } catch (error) {
+      return sendError(res, error, "Failed to fetch exchange rate.");
+    }
+  });
 
   app.get("/api/categories", (_req, res) => {
     const categories = db.prepare("SELECT * FROM categories ORDER BY name ASC").all();
@@ -803,7 +804,10 @@ export const createApp = async ({
     }
   });
 
+  app.delete("/api/account/delete", deleteAccountHandler);
+
   app.post("/api/import/commit-ocr", (req, res) => {
+    if (process.env.VITE_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) return commitOcrHandler(req, res);
     const { mode = "individual", rows } = req.body || {};
     if (mode !== "individual" && mode !== "category") {
       return res.status(400).json({ error: "mode must be `individual` or `category`." });
@@ -855,152 +859,7 @@ export const createApp = async ({
     return res.json({ success: true, mode, imported: commitRows.length });
   });
 
-  app.post("/api/import/extract-transactions", async (req, res) => {
-    const uid = requireUid(req, res);
-    if (!uid) return;
-    void uid;
-
-    const { files, targetType, aiConfig: rawAiConfig } = req.body || {};
-
-    const aiConfig = rawAiConfig && rawAiConfig.provider && rawAiConfig.apiKey
-      ? rawAiConfig as { provider: "gemini" | "deepseek"; model: string; apiKey: string }
-      : null;
-
-    if (!aiConfig && !process.env.GEMINI_API_KEY && !resolveSelfHostSecret("GEMINI_API_KEY")) {
-      return res.status(500).json({ error: "Missing AI configuration. Configure an AI provider in Settings or set GEMINI_API_KEY server env." });
-    }
-
-    const resolveAiConfig = () => {
-      if (aiConfig) return aiConfig;
-      const apiKey = process.env.GEMINI_API_KEY || resolveSelfHostSecret("GEMINI_API_KEY") || "";
-      const model = process.env.GEMINI_MODEL || resolveSelfHostSecret("GEMINI_MODEL") || "gemini-2.5-flash";
-      return {
-        provider: "gemini" as const,
-        model,
-        apiKey,
-      };
-    };
-
-    let parsedAiConfig: ReturnType<typeof resolveAiConfig>;
-    try {
-      parsedAiConfig = resolveAiConfig();
-    } catch { return; }
-    if (!Array.isArray(files) || files.length === 0) {
-      return res.status(400).json({ error: "`files` must be a non-empty array." });
-    }
-    if (files.length > 20) {
-      return res.status(400).json({ error: "Maximum 20 files per request." });
-    }
-
-    const candidates: Array<{
-      date: string;
-      merchant: string;
-      amount: number;
-      category: string;
-      notes: string;
-      confidence: number;
-      warnings: string[];
-      source_file: string;
-      page?: number;
-    }> = [];
-    const errors: Array<{ file: string; error: string }> = [];
-    const totalPages = files.reduce((sum, f) => sum + (f.type === "application/pdf" ? 10 : 1), 0);
-    if (totalPages > 50) {
-      return res.status(400).json({ error: `Estimated pages (${totalPages}) exceeds maximum of 50. Please split into smaller batches.` });
-    }
-
-    const typeHint = targetType === "income" ? "income" : "expense";
-    const receiptModeHint = targetType === "income"
-      ? "Each file typically represents one income document (pay stub, invoice). Aggregate line items into one row."
-      : "For receipt/invoice images: aggregate line items into one transaction row with total amount; include key line-item details in notes.";
-
-    const providerLabel = parsedAiConfig.provider === "gemini" ? "Gemini" : "DeepSeek";
-
-    for (const file of files) {
-      try {
-        const mimeType = file.type || "image/png";
-        const isPdf = mimeType === "application/pdf";
-        const fileSize = (file.content?.length || 0) * 0.75;
-        if (fileSize > 20 * 1024 * 1024) {
-          errors.push({ file: file.name, error: "File exceeds 20 MB limit." });
-          continue;
-        }
-
-        const canonicalCategories = INITIAL_CATEGORIES.map((c) => `"${c}"`).join(", ");
-        const prompt = [
-          "You are a financial document OCR assistant. Extract all transactions from the provided document.",
-          "Return ONLY valid JSON with NO markdown formatting, NO code fences, NO explanation.",
-          "The JSON must be an array of objects with these fields:",
-          "- date (string, YYYY-MM-DD format, use today if not visible)",
-          "- merchant (string, vendor/payee name)",
-          "- amount (number, positive value)",
-          `- category (string, MUST be one of: ${canonicalCategories}. Pick the closest match.)`,
-          "- notes (string, additional context or line-item details)",
-          "- confidence (number, 0.0 to 1.0 how confident you are in the extraction)",
-          "- warnings (array of strings, any issues like blurry text, missing fields, uncertain values)",
-          "",
-          `This document is for ${typeHint} tracking.`,
-          receiptModeHint,
-          "",
-          "If the document is a bank or credit card statement with multiple transactions, extract ALL of them.",
-          "If the document is unreadable or contains no financial data, return an empty array [].",
-          `Date format: YYYY-MM-DD. Amount: positive number. If amount is absolute value (ignore +/- signs).`,
-        ].join("\n");
-
-        const responseText = await callAiOcr(
-          parsedAiConfig,
-          file.content,
-          isPdf ? "application/pdf" : mimeType,
-          prompt,
-        );
-
-        let parsed: Array<Record<string, unknown>>;
-        try {
-          const cleaned = responseText.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
-          parsed = JSON.parse(cleaned);
-          if (!Array.isArray(parsed)) {
-            throw new Error("Response is not an array");
-          }
-        } catch {
-          errors.push({ file: file.name, error: `Failed to parse ${providerLabel} response as JSON array.` });
-          continue;
-        }
-
-        if (parsed.length === 0) {
-          errors.push({ file: file.name, error: "No transactions found in document." });
-          continue;
-        }
-
-        for (const item of parsed) {
-          candidates.push({
-            date: String(item.date || ""),
-            merchant: String(item.merchant || ""),
-            amount: typeof item.amount === "number" ? item.amount : Number(item.amount) || 0,
-            category: String(item.category || ""),
-            notes: String(item.notes || ""),
-            confidence: typeof item.confidence === "number" ? item.confidence : 0.5,
-            warnings: Array.isArray(item.warnings) ? item.warnings.map(String) : [],
-            source_file: file.name,
-          });
-        }
-      } catch (error) {
-        const message = error instanceof AiClientError
-          ? error.message
-          : error instanceof Error ? error.message : "Unknown error";
-        errors.push({ file: file.name, error: message });
-      }
-    }
-
-    return res.json({
-      candidates,
-      errors,
-      summary: {
-        filesProcessed: files.length,
-        filesFailed: errors.length,
-        totalCandidates: candidates.length,
-      },
-    } satisfies import("./src/types.js").ExtractTransactionsResponse);
-  });
+  app.post("/api/import/extract-transactions", createOcrHandler({ authenticate, serverKey: selfHostAiKey }));
 
   app.post("/api/import/expenses", (req, res) => {
     const { data } = req.body;
@@ -1034,6 +893,10 @@ export const createApp = async ({
       return res.status(500).json({ error: "Failed to import expenses" });
     }
   });
+
+  app.get("/api/cron/keep-alive", (req, res) => keepAliveHandler(req as any, res as any));
+  // Without this, an unknown API address would answer with the website's HTML.
+  app.use("/api", (_req, res) => { res.status(404).json({ error: "Not found" }); });
 
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Global error:", err);
@@ -1074,7 +937,8 @@ export const createApp = async ({
 export const startServer = async (options: ServerOptions = {}) => {
   const port = Number(process.env.PORT || 3000);
   const { app, db } = await createApp(options);
-  const server = app.listen(port, "0.0.0.0", () => {
+  // Local by default: the SQLite routes have no per-user login. Set HOST=0.0.0.0 to share it on a network.
+  const server = app.listen(port, process.env.HOST || "127.0.0.1", () => {
     console.log(`Server running on http://localhost:${port}`);
   });
 

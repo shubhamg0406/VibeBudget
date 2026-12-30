@@ -38,7 +38,7 @@ const makeCompleteConfig = (): GoogleSheetsSyncConfig => ({
 
 const getPullDataHeading = () => screen.queryByRole("heading", { name: /Pull Data/i });
 const openGoogleWorkspace = () => {
-  fireEvent.click(screen.getByRole("button", { name: /Get Started|Manage/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Connections" }));
 };
 
 describe("Google Sheets Pull gating", () => {
@@ -48,8 +48,8 @@ describe("Google Sheets Pull gating", () => {
 
     openGoogleWorkspace();
 
-    expect(screen.getByText(/Mapping-first pull flow/i)).toBeInTheDocument();
-    expect(screen.getByText(/Connect Google Sheets/i)).toBeInTheDocument();
+    expect(screen.getByText(/only accesses the single sheet you select/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Connect Google Sheets" })).toBeInTheDocument();
   });
 
   it("shows Pull Data heading when mapping is saved", () => {
@@ -88,7 +88,6 @@ describe("Google Sheets Pull gating", () => {
         googleSheetsConfig: makeCompleteConfig(),
         googleSheetsConnected: true,
         googleSheetsSyncing: false,
-        validateGoogleSheetsMapping: () => ({ valid: true, missing: [] }),
       },
     });
 
@@ -157,7 +156,7 @@ describe("Google Sheets Pull gating", () => {
 
     openGoogleWorkspace();
 
-    expect(screen.getByText(/Connect Google Sheets/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Connect Google Sheets" })).toBeInTheDocument();
     expect(getPullDataHeading()).not.toBeInTheDocument();
   });
 });

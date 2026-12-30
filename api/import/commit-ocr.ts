@@ -1,5 +1,6 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { createClient } from "@supabase/supabase-js";
+import crypto from "node:crypto";
+import { authenticatedRoute, getSupabaseAdmin, HttpError } from "../../src/server/http.js";
+import { fetchAllRows } from "../../src/utils/fetchAllRows.js";
 
 type CommitMode = "individual" | "category";
 
@@ -12,34 +13,6 @@ interface CommitRow {
   amount_formula?: string;
 }
 
-const getBearerToken = (req: VercelRequest) => {
-  const header = req.headers.authorization;
-  const value = Array.isArray(header) ? header[0] : header;
-  if (!value?.startsWith("Bearer ")) return null;
-  const token = value.slice("Bearer ".length).trim();
-  return token || null;
-};
-
-const hashString = (value: string) => {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-};
-
-const getSupabaseAdmin = () => {
-  const url = process.env.VITE_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) {
-    throw new Error("Supabase URL and service role key are required.");
-  }
-  return createClient(url, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-};
-
 const normalizeRows = (rows: unknown[]): CommitRow[] => rows
   .map((row) => (row && typeof row === "object" ? row as CommitRow : null))
   .filter(Boolean)
@@ -50,7 +23,7 @@ const normalizeRows = (rows: unknown[]): CommitRow[] => rows
     notes: String(row?.notes || "").trim(),
     amount: Number(row?.amount || 0),
   }))
-  .filter((row) => row.date && row.merchant && Number.isFinite(row.amount) && row.amount > 0);
+  .filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.date) && row.merchant && Number.isFinite(row.amount) && row.amount > 0);
 
 const toCategoryRows = (rows: CommitRow[]): CommitRow[] => {
   const grouped = new Map<string, CommitRow[]>();
@@ -79,75 +52,63 @@ const toCategoryRows = (rows: CommitRow[]): CommitRow[] => {
   return consolidated;
 };
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
+const MAX_ROWS = 500;
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
+export default authenticatedRoute("POST", "Failed to save the imported rows.", async (req, res, user) => {
   const mode = (req.body?.mode || "individual") as CommitMode;
-  if (mode !== "individual" && mode !== "category") {
-    return res.status(400).json({ error: "mode must be `individual` or `category`." });
+  if (mode !== "individual" && mode !== "category") throw new HttpError(400, "mode must be `individual` or `category`.");
+  const rawRows = req.body?.rows;
+  if (!Array.isArray(rawRows) || rawRows.length === 0) throw new HttpError(400, "rows must be a non-empty array.");
+  if (rawRows.length > MAX_ROWS) throw new HttpError(400, `Maximum ${MAX_ROWS} rows per import.`);
+
+  const normalized = normalizeRows(rawRows);
+  if (normalized.length === 0) throw new HttpError(400, "No valid rows to commit.");
+  const commitRows = mode === "category" ? toCategoryRows(normalized) : normalized;
+
+  const admin = getSupabaseAdmin();
+  const now = new Date().toISOString();
+  const batchId = `ocr-${crypto.randomUUID()}`;
+
+  // Reuse the user's categories so an import never resets a budget target or adds a twin.
+  const existing = await fetchAllRows<{ id: string; name: string }>(() =>
+    admin.from("categories").select("id, name").eq("user_id", user.id).eq("deleted", false));
+  const categoryIds = new Map(existing.map((category) => [nameKey(category.name), category]));
+  const created: Array<{ id: string; name: string }> = [];
+  for (const row of commitRows) {
+    const key = nameKey(row.category || "Misc.");
+    if (categoryIds.has(key)) continue;
+    const category = { id: crypto.randomUUID(), name: row.category || "Misc." };
+    categoryIds.set(key, category);
+    created.push(category);
   }
-  const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
-  if (rawRows.length === 0) return res.status(400).json({ error: "rows must be a non-empty array." });
-
-  const bearerToken = getBearerToken(req);
-  if (!bearerToken) return res.status(401).json({ error: "Missing authorization token." });
-
-  try {
-    const supabaseAdmin = getSupabaseAdmin();
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(bearerToken);
-    if (authError || !user) {
-      return res.status(401).json({ error: "Invalid or expired authentication token." });
-    }
-
-    const uid = user.id;
-    const normalized = normalizeRows(rawRows);
-    if (normalized.length === 0) return res.status(400).json({ error: "No valid rows to commit." });
-    const commitRows = mode === "category" ? toCategoryRows(normalized) : normalized;
-    const now = new Date().toISOString();
-
-    for (const row of commitRows) {
-      const categoryName = row.category || "Misc.";
-      const categoryId = `ocr-cat-${hashString(categoryName.toLowerCase())}`;
-      const { error: catError } = await supabaseAdmin.from("categories").upsert({
-        id: categoryId,
-        user_id: uid,
-        name: categoryName,
-        target_amount: 0,
-        deleted: false,
-        updated_at: now,
-      });
-      if (catError) throw catError;
-
-      const identity = `${row.date}|${row.merchant}|${row.category}|${row.amount}|${row.notes}|${now}`;
-      const txnId = `document_ocr-expense-${hashString(identity)}`;
-      const { error: txError } = await supabaseAdmin.from("transactions").upsert({
-        id: txnId,
-        user_id: uid,
-        date: row.date || now.slice(0, 10),
-        vendor: row.merchant || "Imported expense",
-        amount: Number(row.amount || 0),
-        ...(row.amount_formula ? { amount_formula: row.amount_formula } : {}),
-        category_id: categoryId,
-        category_name: categoryName,
-        notes: row.notes || "",
-        import_source: "document_ocr",
-        source_id: `ocr-${hashString(identity)}`,
-        import_batch_id: `ocr-commit-${hashString(now)}`,
-        raw_description: row.notes || "",
-        status: "posted",
-        updated_at: now,
-      });
-      if (txError) throw txError;
-    }
-
-    return res.json({
-      success: true,
-      mode,
-      imported: commitRows.length,
-      uid,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to commit OCR rows.";
-    return res.status(500).json({ error: message });
+  if (created.length > 0) {
+    const { error } = await admin.from("categories").insert(created.map((category) => ({
+      ...category, user_id: user.id, target_amount: 0, deleted: false, updated_at: now,
+    })));
+    if (error) throw error;
   }
-}
+
+  const { error } = await admin.from("transactions").insert(commitRows.map((row, index) => {
+    const category = categoryIds.get(nameKey(row.category || "Misc."))!;
+    return {
+      id: `document_ocr-expense-${batchId}-${index + 1}`,
+      user_id: user.id,
+      date: row.date,
+      vendor: row.merchant,
+      amount: Number(row.amount),
+      amount_formula: row.amount_formula ?? null,
+      category_id: category.id,
+      category_name: category.name,
+      notes: row.notes || "",
+      import_source: "document_ocr",
+      source_id: `${batchId}-${index + 1}`,
+      import_batch_id: batchId,
+      raw_description: row.notes || "",
+      status: "posted",
+      updated_at: now,
+    };
+  }));
+  if (error) throw error;
+  return res.json({ success: true, mode, imported: commitRows.length });
+});

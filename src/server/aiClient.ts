@@ -144,10 +144,11 @@ export const callAiOcr = async (
     return payload.choices?.[0]?.message?.content?.trim() || "";
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    // Header, not ?key=, so the key cannot end up in URL logs or error messages.
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
       contents: [
         {
@@ -165,8 +166,8 @@ export const callAiOcr = async (
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new AiClientError(text.slice(0, 500), response.status);
+    const raw = await response.json().catch(() => null);
+    throw new AiClientError(extractErrorMessage(raw, `Gemini OCR failed (${response.status})`), response.status);
   }
 
   const data = await response.json() as AiOcrResponse;

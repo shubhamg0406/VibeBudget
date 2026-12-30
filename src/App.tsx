@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { Dashboard } from "./components/Dashboard";
 import { Analysis } from "./components/Analysis";
 import { MonthlyAnalysis } from "./components/MonthlyAnalysis";
+import { Privacy } from "./components/Privacy";
 import { Settings } from "./components/Settings";
 import { DateRangeSelector } from "./components/DateRangeSelector";
 import { TransactionsView } from "./components/TransactionsView";
@@ -160,6 +161,9 @@ export default function App() {
   };
 
   const monthMultiplier = getMonthMultiplier();
+
+  // Public, and must open even when the database or sign-in does not answer.
+  if (location.pathname === "/privacy") return <Privacy />;
 
   if (loading) {
     return (

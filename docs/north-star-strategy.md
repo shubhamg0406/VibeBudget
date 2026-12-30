@@ -1,5 +1,7 @@
 # VibeBudget North Star + Strategy
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](self-hosting.md) and [Setup modes](setup-modes.md).
+
 ## North Star
 
 VibeBudget is an open-source, user-controlled personal finance hub for people who want calm, practical visibility into their money without spreadsheet sprawl or vendor lock-in.

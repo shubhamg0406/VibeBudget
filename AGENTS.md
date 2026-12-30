@@ -5,13 +5,15 @@ This file provides guidance to AI coding agents when working with code in this r
 <!-- AUTO-MANAGED: project-description -->
 ## Overview
 
-**VibeBudget** — personal budgeting and finance workspace (Firebase Auth + Firestore backend).
+**VibeBudget** — personal budgeting and finance workspace (Supabase Auth + Postgres; names such as `FirebaseContext` and `useFirebase` are leftovers).
 
-- Deployment modes: Hosted ([vibebudget-chi.vercel.app](https://vibebudget-chi.vercel.app), Firebase-managed) / Self-Hosted (BYO Firebase + Vercel) / Local Dev
+- Deployment modes: Hosted ([vibebudget-chi.vercel.app](https://vibebudget-chi.vercel.app)) / Self-Hosted (own Supabase + Vercel) / Local Dev
 - Provider integrations: Plaid, Teller, Google Sheets, Google Drive, document OCR
 - AI chat powered by Gemini (server-side) or DeepSeek (BYOK via Settings → AI)
 - `VITE_SELF_HOSTED=true` gates Setup tab and self-hosted features; hidden in hosted mode
-- Data namespace isolation: `local-dev` / `staging` / `prod` — client and server vars must match
+- Vercel Hobby allows 12 serverless functions and all 12 are used: extend an existing route instead of adding one
+- Every `api/` route goes through `authenticatedRoute` in `src/server/http.ts`
+- Use Node 22
 
 Key docs:
 - `README.md` — product overview, settings reference, dev quickstart, env var table
@@ -97,7 +99,7 @@ vibebudget/
 │   │   └── nav/
 │   │       └── BottomNav.tsx  # Mobile bottom navigation
 │   ├── contexts/
-│   │   ├── FirebaseContext.tsx   # Legacy Firebase (being migrated)
+│   │   ├── FirebaseContext.tsx   # Re-exports SupabaseContext
 │   │   └── SupabaseContext.tsx   # Current hosted auth/data
 │   ├── hooks/
 │   │   └── useBreakpoint.ts
@@ -179,7 +181,7 @@ vibebudget/
 
 **Agent scripts**: `scripts/agent-start.mjs`, `agent-pr.mjs`, `agent-whoami.mjs` — use these for branch setup and PR creation, don't do it manually.
 
-**Migration path**: Firebase → Supabase migration ongoing. `FirebaseContext` is legacy; `SupabaseContext` is canonical. New features should use Supabase only.
+**Data layer**: `SupabaseContext` with `src/lib/budgetDb.ts`. `FirebaseContext.tsx` only re-exports it. Test it with `tests/components/budgetData.test.tsx`, which runs the real migrations locally.
 
 **Capacitor Android**: `appId=com.vibebudget.app`, `androidScheme=https`, `webDir=dist`. Deep link URL scheme: `com.vibebudget.app`. `google-services.json` is required for push notifications but is not committed — push notifications are disabled until it is added.
 

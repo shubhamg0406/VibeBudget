@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { apiJson } from "../lib/api";
 import { Bot, Loader2, Send, Sparkles, X } from "lucide-react";
 import { useFirebase } from "../contexts/FirebaseContext";
 
@@ -105,34 +106,8 @@ export const AiChat: React.FC = () => {
     setInput("");
 
     try {
-      const idToken = await user.getIdToken(true);
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messages: nextMessages,
-          uid: user.uid,
-          idToken,
-          aiConfig,
-        }),
-      });
-
-      const rawBody = await response.text();
-      const payload = (() => {
-        try {
-          return JSON.parse(rawBody) as { reply?: string; error?: string };
-        } catch {
-          return null;
-        }
-      })();
-      if (!response.ok) {
-        const detail = payload?.error || rawBody || `${response.status} ${response.statusText}`;
-        throw new Error(`AI request failed (${response.status}): ${detail}`);
-      }
-
-      setMessages((current) => [...current, { role: "assistant", content: payload?.reply || "I couldn't generate a reply." }]);
+      const { reply } = await apiJson<{ reply?: string }>("/api/chat", { body: { messages: nextMessages, aiConfig } });
+      setMessages((current) => [...current, { role: "assistant", content: reply || "I couldn't generate a reply." }]);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to get AI response right now.");
       setMessages((current) => current.filter((item, index) => !(index === current.length - 1 && item.role === "user" && item.content === content)));

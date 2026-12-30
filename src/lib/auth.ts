@@ -31,37 +31,27 @@ const signInWithBrowserPlugin = async (scopes?: string[]) => {
   if (error) throw error;
   if (!data.url) throw new Error("No OAuth URL returned");
 
-  await Browser.open({ url: data.url });
-
-  await new Promise<void>((resolve, reject) => {
-    const listener = App.addListener("appUrlOpen", async (event: { url: string }) => {
-      try {
-        (await listener).remove();
-        await Browser.close();
-        const url = new URL(event.url);
-        const code = url.searchParams.get("code");
-        if (code) {
-          // PKCE flow
-          const { error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
-          if (sessionError) throw sessionError;
-        } else {
-          // Implicit flow — tokens in hash fragment
-          const hash = new URLSearchParams(url.hash.replace("#", ""));
-          const access_token = hash.get("access_token");
-          const refresh_token = hash.get("refresh_token");
-          if (access_token && refresh_token) {
-            const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token });
-            if (sessionError) throw sessionError;
-          } else {
-            throw new Error("No auth code or tokens in callback URL");
-          }
-        }
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    });
-  });
+  // Listen before opening the browser, or a fast redirect could be missed.
+  let finish: (url: string | null) => void = () => undefined;
+  const callback = new Promise<string | null>((resolve) => { finish = resolve; });
+  const listeners = [
+    await App.addListener("appUrlOpen", ({ url }) => { if (url.startsWith(NATIVE_REDIRECT)) finish(url); }),
+    // Android reports the closed browser just before the link that closed it.
+    await Browser.addListener("browserFinished", () => { setTimeout(() => finish(null), 1500); }),
+  ];
+  try {
+    await Browser.open({ url: data.url });
+    const callbackUrl = await callback;
+    if (!callbackUrl) throw new Error("Sign-in was cancelled.");
+    const params = new URL(callbackUrl).searchParams;
+    const code = params.get("code");
+    if (!code) throw new Error(params.get("error_description") || "Google sign-in did not finish. Please try again.");
+    await Browser.close().catch(() => undefined);
+    const { error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
+    if (sessionError) throw sessionError;
+  } finally {
+    await Promise.all(listeners.map((listener) => listener.remove()));
+  }
 };
 
 const redirectTo =

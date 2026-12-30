@@ -2,6 +2,12 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Settings } from "../../src/components/Settings";
 import { renderWithProviders } from "../utils/renderWithProviders";
+vi.mock("../../src/utils/googlePicker", () => ({
+  openGoogleSheetPicker: vi.fn(async () => ({
+    id: "sheet-1", name: "Quarterly Budget", url: "https://docs.google.com/spreadsheets/d/sheet-1/edit",
+  })),
+}));
+
 import type { GoogleSheetsSyncConfig } from "../../src/types";
 
 const makeGoogleSheetsConfig = (): GoogleSheetsSyncConfig => ({
@@ -37,20 +43,18 @@ const makeGoogleSheetsConfig = (): GoogleSheetsSyncConfig => ({
 });
 
 const openGoogleWorkspace = () => {
-  fireEvent.click(screen.getByRole("button", { name: /Get Started|Manage/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Connections" }));
 };
 
 describe("Settings", () => {
   it("switches to the google workspace tab and shows drive actions", () => {
-    renderWithProviders(<Settings onRefresh={() => {}} />);
+    renderWithProviders(<Settings onRefresh={() => {}} />, { firebase: { googleSheetsConnected: false } });
 
     openGoogleWorkspace();
-    expect(screen.getByText(/Mapping-first pull flow/i)).toBeInTheDocument();
-    expect(screen.getByText(/basic profile only/i)).toBeInTheDocument();
-    expect(screen.getByText(/uses the sheet URL you paste here/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Google Drive$/i }));
-    expect(screen.getByRole("button", { name: /^Connect Drive$/i })).toBeInTheDocument();
+    expect(screen.getByText(/basic profile info only/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Drive Backup Vault" })).toBeInTheDocument();
     expect(screen.getByText(/uses one VibeBudget folder/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Connect Drive|Connect .*Folder/i })).toBeInTheDocument();
   });
 
   it("loads spreadsheet columns through the mocked context", async () => {
@@ -70,20 +74,19 @@ describe("Settings", () => {
       firebase: {
         googleSheetsConfig: config,
         googleSheetsConnected: true,
+        googleSheetsAccessToken: "sheet-token",
         inspectGoogleSheetsSpreadsheet,
         saveGoogleSheetsConfig: saveConfig,
       },
     });
 
     openGoogleWorkspace();
-    fireEvent.change(screen.getByPlaceholderText("https://docs.google.com/spreadsheets/d/..."), {
-      target: { value: "https://docs.google.com/spreadsheets/d/sheet-1/edit" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Verify/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Change Sheet/i }));
 
     await waitFor(() => {
       expect(inspectGoogleSheetsSpreadsheet).toHaveBeenCalled();
-      expect(screen.getByText("Quarterly Budget")).toBeInTheDocument();
+      expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({ spreadsheetId: "sheet-1" }));
+      expect(screen.getAllByText("Quarterly Budget")[0]).toBeInTheDocument();
     });
   }, 10000);
 
@@ -109,6 +112,6 @@ describe("Settings", () => {
   it("shows the ImpEx export options on the data tab", () => {
     renderWithProviders(<Settings onRefresh={() => {}} />);
 
-    expect(screen.getByText(/Export Data/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Export" })).toBeInTheDocument();
   });
 });

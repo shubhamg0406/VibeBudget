@@ -24,6 +24,8 @@ describe("dateUtils", () => {
   it("normalizes month-name date formats from Google Sheets", () => {
     expect(normalizeDateString("1-Apr-2024")).toBe("2024-04-01");
     expect(normalizeDateString("3-Apr-24")).toBe("2024-04-03");
+    expect(normalizeDateString("April 1, 2024")).toBe("2024-04-01");
+    expect(normalizeDateString("2024-04-01T00:30:00Z")).toBe("2024-04-01");
   });
 
   it("normalizes Google Sheets serial dates", () => {

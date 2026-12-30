@@ -31,15 +31,11 @@ export default defineConfig(({mode}) => {
         workbox: {
           cleanupOutdatedCaches: true,
           skipWaiting: true,
+          navigateFallbackDenylist: [/^\/api\//],
           clientsClaim: true,
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/firestore.googleapis.com\//,
-              handler: "NetworkFirst",
-              options: { networkTimeoutSeconds: 3, cacheName: "firebase-cache" },
-            },
             {
               urlPattern: /^https:\/\/(www.googleapis.com|sheets.googleapis.com)\//,
               handler: "NetworkOnly",
@@ -69,7 +65,13 @@ export default defineConfig(({mode}) => {
       environment: 'jsdom',
       setupFiles: './tests/setup/vitest.setup.ts',
       css: true,
-      exclude: ['**/node_modules/**', '**/.claude/**'],
+      // Starting the local database and large screens can take a while on a busy machine.
+      hookTimeout: 60_000,
+      testTimeout: 20_000,
+      // Real values from .env files must never reach a test. Port 9 refuses every connection.
+      env: { VITE_SUPABASE_URL: 'http://127.0.0.1:9', VITE_SUPABASE_ANON_KEY: 'local-anon-key', VITE_API_BASE_URL: '' },
+      // tests/smoke is run by Playwright.
+      exclude: ['**/node_modules/**', '**/.claude/**', 'tests/smoke/**'],
     },
   };
 });

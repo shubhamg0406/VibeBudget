@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { apiJson } from "../lib/api";
 import {
   CheckCircle2,
   FileText,
@@ -19,7 +20,6 @@ import type {
   IncomeCategory,
   ExtractTransactionsResponse,
 } from "../types";
-import { supabase } from "../lib/supabase";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { extractTransactionsFromFiles, buildFilePayload } from "../utils/documentExtraction";
 
@@ -281,7 +281,7 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
     setBatch(null);
 
     try {
-      const result = await extractTransactionsFromFiles(files, targetType, user?.uid, aiConfig);
+      const result = await extractTransactionsFromFiles(files, targetType, aiConfig, expenseCategories.map((category) => category.name));
       setExtractResult(result);
 
       if (result.candidates.length === 0) {
@@ -377,11 +377,6 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
     }
     setCommitting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) {
-        throw new Error("Missing session token. Please sign in again.");
-      }
       const rows = commitBatch.records
         .filter((record) => record.kind === "expense")
         .map((record) => ({
@@ -391,21 +386,7 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
           notes: record.notes,
           amount: record.amount,
         }));
-      const response = await fetch("/api/import/commit-ocr", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ mode, rows, includeDuplicates }),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) {
-        const detail = payload?.error
-          ? `${payload.error}${payload.details ? ` — ${payload.details}` : ""}`
-          : `Commit OCR failed (${response.status})`;
-        throw new Error(detail);
-      }
+      const payload = await apiJson<{ imported?: number }>("/api/import/commit-ocr", { body: { mode, rows, includeDuplicates } });
       const summary = {
         imported: Number(payload?.imported || 0),
         skipped: 0,

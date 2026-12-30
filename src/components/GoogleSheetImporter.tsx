@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { fetchPublicSheetRows } from "../utils/publicSheetImport";
 import {
   AlertCircle,
   ArrowRight,
@@ -16,12 +17,10 @@ import {
   SheetTabPreview,
   buildCellRef,
   getFullSheetGridRows,
-  getSheetColumnValuesUntilEmptyRun,
   getSheetPreviewRows,
   getSheetTabPreviews,
   parseA1CellReference,
   parseSpreadsheetId,
-  trimValuesAtEmptyRun,
 } from "../utils/googleSheetsSync";
 import { normalizeDateString } from "../utils/dateUtils";
 import {
@@ -128,32 +127,6 @@ const IMPORT_CONFIGS: Record<"expenseCategories" | "incomeCategories" | "expense
       return [date, source, amount, category, notes];
     },
   },
-};
-
-const splitCSVRow = (row: string) => {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let index = 0; index < row.length; index += 1) {
-    const char = row[index];
-    if (char === "\"") {
-      if (inQuotes && row[index + 1] === "\"") {
-        current += "\"";
-        index += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === "," && !inQuotes) {
-      result.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-
-  result.push(current);
-  return result;
 };
 
 const parseAmount = (value: string) => {
@@ -500,21 +473,7 @@ export const GoogleSheetImporter: React.FC<GoogleSheetImporterProps> = ({ initia
       }
     }
 
-    const targetUrl = `https://docs.google.com/spreadsheets/d/${resolvedSpreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetTabName)}`;
-    const response = await fetch(targetUrl);
-    if (!response.ok) {
-      throw new Error("Could not fetch data. Ensure the sheet is public or connect Google Sync.");
-    }
-
-    const text = await response.text();
-    if (text.trim().startsWith("<!DOCTYPE html>")) {
-      throw new Error("Sheet is not public, or URL is incorrect. Link Google to read private sheets.");
-    }
-
-    return text
-      .split(/\r?\n/)
-      .filter((row) => row.trim() !== "")
-      .map((row) => splitCSVRow(row).map((cell) => cell.replace(/^"|"$/g, "").trim()));
+    return fetchPublicSheetRows(resolvedSpreadsheetId, sheetTabName);
   };
 
   const handleLoadPreview = async () => {
@@ -560,42 +519,10 @@ export const GoogleSheetImporter: React.FC<GoogleSheetImporterProps> = ({ initia
   };
 
   const fetchRangeValues = async (selection: PublicSheetImportRangeSelection) => {
-    const firstDataRowIndex = selection.start.rowIndex + 1;
-
-    if (selection.extendToSheetEnd) {
-      if (googleSheetsAccessToken) {
-        const resolvedSpreadsheetId = parseSpreadsheetId(activeSourceUrl);
-        if (!resolvedSpreadsheetId) {
-          throw new Error("Enter a valid Google Sheet URL or spreadsheet ID.");
-        }
-
-        try {
-          return await getSheetColumnValuesUntilEmptyRun(
-            googleSheetsAccessToken,
-            resolvedSpreadsheetId,
-            sheetTabName,
-            selection.start.columnIndex,
-            firstDataRowIndex
-          );
-        } catch (error) {
-          throw new Error(getGoogleSheetsAccessErrorMessage(error));
-        }
-      }
-
-      const rows = await loadSheetRows();
-      const sourceRows = rows.slice(selection.start.rowIndex);
-      const columnValues = sourceRows.map((row) => (row[selection.start.columnIndex] || "").trim());
-      return trimValuesAtEmptyRun(columnValues);
-    }
-
     const rows = await loadSheetRows();
-    const endRowIndex = selection.end.rowIndex;
-    if (firstDataRowIndex > endRowIndex) {
-      return [];
-    }
-
+    const lastRowIndex = selection.extendToSheetEnd ? rows.length : selection.end.rowIndex;
     return rows
-      .slice(selection.start.rowIndex, selection.end.rowIndex)
+      .slice(selection.start.rowIndex, Math.max(lastRowIndex, selection.start.rowIndex))
       .map((row) => (row[selection.start.columnIndex] || "").trim());
   };
 

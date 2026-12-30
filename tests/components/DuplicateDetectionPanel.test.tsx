@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DuplicateDetectionPanel } from "../../src/components/DuplicateDetectionPanel";
+import { supabase } from "../../src/lib/supabase";
 import { renderWithProviders } from "../utils/renderWithProviders";
 import { makeTransaction } from "../utils/fixtures";
 
@@ -23,6 +24,7 @@ const mockApi = (groups: unknown[][] = [], deleteCount = 1) => {
 describe("DuplicateDetectionPanel", () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
+    vi.spyOn(supabase.auth, "getSession").mockResolvedValue({ data: { session: { access_token: "token" } }, error: null } as any);
   });
 
   it("shows the initial state with a Find Duplicates button", () => {
@@ -57,7 +59,7 @@ describe("DuplicateDetectionPanel", () => {
     await user.click(screen.getByText("Find Duplicates"));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/transactions/detect-duplicates",
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({ method: "POST", headers: expect.objectContaining({ Authorization: "Bearer token" }) }),
     );
     expect(screen.getByText("No duplicate transactions found")).toBeInTheDocument();
   });

@@ -1,0 +1,57 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04 # Newer images are not supported by the installed Playwright version.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:unit
+      # Dates must not shift for people east or west of UTC.
+      - run: TZ=Asia/Tokyo npm run test:unit && TZ=America/Los_Angeles npm run test:unit
+      - run: npm run test:component
+      - run: npm run test:api
+      - run: npm run build
+      - run: npm run build:api
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:smoke
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Public values, compiled into the app. Without them the app opens but cannot sign in.
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibebudget-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

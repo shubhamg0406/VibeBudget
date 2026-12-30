@@ -16,3 +16,6 @@ playwright-report/
 
 # Claude Code auto-memory
 .claude/auto-memory/dirty-files*
+
+# Database backups belong in the private backup repository only
+*.vbbackup

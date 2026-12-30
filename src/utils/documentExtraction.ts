@@ -1,3 +1,4 @@
+import { apiJson } from "../lib/api";
 import type { AiProviderConfig, ExtractTransactionsResponse } from "../types";
 
 const readFileAsBase64 = (file: File): Promise<string> => {
@@ -13,35 +14,50 @@ const readFileAsBase64 = (file: File): Promise<string> => {
   });
 };
 
+// Vercel refuses request bodies over 4.5 MB, and base64 makes a file a third larger.
+const MAX_FILE_BYTES = 3.2 * 1024 * 1024;
+const MAX_IMAGE_SIDE = 2000;
+
+/** Phone photos are often larger than the limit. Text stays readable at 2,000 pixels. */
+const shrinkImage = async (file: File): Promise<File> => {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new Error(`Could not read ${file.name}.`);
+  return new File([blob], file.name, { type: "image/jpeg" });
+};
+
+const prepareFile = async (file: File): Promise<File> => {
+  const ready = file.size > MAX_FILE_BYTES && file.type.startsWith("image/") ? await shrinkImage(file) : file;
+  if (ready.size > MAX_FILE_BYTES) throw new Error(`${file.name} is larger than 3 MB. Split it or save it at a smaller size.`);
+  return ready;
+};
+
+/** Sends one file at a time, so that several files together never exceed the request limit. */
 export const extractTransactionsFromFiles = async (
   files: File[],
   targetType: "expenses" | "income",
-  uid?: string,
   aiConfig?: AiProviderConfig | null,
+  categories: string[] = [],
 ): Promise<ExtractTransactionsResponse> => {
-  const fileData = await Promise.all(
-    files.map(async (file) => ({
-      name: file.name,
-      type: file.type || "application/octet-stream",
-      content: await readFileAsBase64(file),
-    }))
-  );
-
-  const response = await fetch("/api/import/extract-transactions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(uid ? { "x-user-id": uid } : {}),
-    },
-    body: JSON.stringify({ files: fileData, targetType, aiConfig }),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => "");
-    throw new Error(`Extraction failed (${response.status}): ${errorBody.slice(0, 300)}`);
+  const results: ExtractTransactionsResponse[] = [];
+  for (const original of files) {
+    const file = await prepareFile(original);
+    results.push(await apiJson<ExtractTransactionsResponse>("/api/import/extract-transactions", {
+      body: {
+        files: [{ name: file.name, type: file.type || "application/octet-stream", content: await readFileAsBase64(file) }],
+        targetType, aiConfig, categories,
+      },
+    }));
   }
-
-  return response.json() as Promise<ExtractTransactionsResponse>;
+  const errors = results.flatMap((result) => result.errors);
+  const candidates = results.flatMap((result) => result.candidates);
+  return { candidates, errors, summary: { filesProcessed: files.length, filesFailed: errors.length, totalCandidates: candidates.length } };
 };
 
 export const fileToImportRow = (

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 /**
- * Maps common vendor names to their likely domains for Clearbit Logo API
+ * Maps common vendor names to their likely domains, used to look up their website icon
  */
 const VENDOR_DOMAINS: Record<string, string> = {
   "shell": "shell.com",
@@ -185,25 +185,12 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
  */
 const normalizeName = (name: string) => name.toLowerCase().trim();
 
-/**
- * Gets the logo URL for a vendor name if available
- */
+/** Website icon of a well-known vendor. Only the domain from the list above is sent to Google, never the name you typed. */
 export const getVendorLogo = (name: string): string | null => {
   const normalized = normalizeName(name);
-  
-  // Direct match
-  if (VENDOR_DOMAINS[normalized]) {
-    return `https://logo.clearbit.com/${VENDOR_DOMAINS[normalized]}`;
-  }
-
-  // Partial match
-  for (const [key, domain] of Object.entries(VENDOR_DOMAINS)) {
-    if (normalized.includes(key)) {
-      return `https://logo.clearbit.com/${domain}`;
-    }
-  }
-
-  return null;
+  const domain = VENDOR_DOMAINS[normalized]
+    || Object.entries(VENDOR_DOMAINS).find(([key]) => normalized.includes(key))?.[1];
+  return domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128` : null;
 };
 
 /**

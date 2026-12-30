@@ -1,7 +1,9 @@
 import type express from "express";
-import fs from "fs";
-import { callAiChat } from "./aiClient.js";
-import { createClient } from "@supabase/supabase-js";
+import { AiClientError, callAiChat } from "./aiClient.js";
+import { resolveAiConfig, type ServerAiKey } from "./aiConfig.js";
+import { getSupabaseAdmin, HttpError, requireUser, sendError, type ApiRequest, type AuthenticatedUser } from "./http.js";
+import { enforceAiQuota } from "./rateLimit.js";
+import { fetchAllRows } from "../utils/fetchAllRows.js";
 
 interface AiTransaction { date: string; vendor: string; amount: number; category_id: string; category_name: string; notes?: string; uid?: string; }
 interface AiIncome { date: string; source: string; amount: number; category: string; notes?: string; uid?: string; }
@@ -17,17 +19,6 @@ interface BudgetSummary {
   income: Array<{ date: string; source: string; amount: number; category: string; notes?: string; }>;
   dateRange: { start: string; end: string };
 }
-
-interface DecodedToken { uid: string; }
-
-class HttpError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
-
-const getSupabaseAdmin = () => {
-  const url = process.env.VITE_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) throw new HttpError(500, "Supabase credentials not configured.");
-  return createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-};
 
 const toNumber = (value: unknown) => { if (typeof value === "number" && Number.isFinite(value)) return value; if (typeof value === "string") { const p = Number(value); return Number.isFinite(p) ? p : 0; } return 0; };
 const asString = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -70,82 +61,75 @@ export const buildBudgetSummary = (rawData: BudgetData, now: Date): BudgetSummar
   return { totalIncome, totalExpenses, netBalance, categoryPerformance, topVendors, monthlyTrend, transactions, income, dateRange: { start: allDates[0] || now.toISOString().slice(0, 10), end: allDates[allDates.length - 1] || now.toISOString().slice(0, 10) } };
 };
 
+// Keeps one question well inside the free Gemini tokens-per-minute allowance. Totals,
+// categories and monthly trends above the list always cover every transaction.
+const MAX_PROMPT_TRANSACTIONS = 1500;
+
 export const buildSystemPrompt = (summary: BudgetSummary, now: Date) => {
   const categories = summary.categoryPerformance.length > 0 ? summary.categoryPerformance.map((c) => `- ${c.name}: spent ${formatCurrency(c.spent)} of ${formatCurrency(c.target)} target (${c.pct}%)`).join("\n") : "- No category data available";
   const vendors = summary.topVendors.length > 0 ? summary.topVendors.map((v) => `- ${v.vendor}: ${formatCurrency(v.total)}`).join("\n") : "- No vendor data available";
   const monthlyTrend = summary.monthlyTrend.length > 0 ? summary.monthlyTrend.map((m) => `- ${m.month}: Income ${formatCurrency(m.income)} | Expenses ${formatCurrency(m.expenses)}`).join("\n") : "- No monthly data available";
-  const transactions = summary.transactions.length > 0 ? summary.transactions.map((i) => `${i.date} | ${i.vendor} | ${formatCurrency(i.amount)} | ${i.category_name}${i.notes ? ` | ${i.notes}` : ""}`).join("\n") : "No transactions found.";
+  const transactions = summary.transactions.length > 0 ? summary.transactions.slice(0, MAX_PROMPT_TRANSACTIONS).map((i) => `${i.date} | ${i.vendor} | ${formatCurrency(i.amount)} | ${i.category_name}${i.notes ? ` | ${i.notes}` : ""}`).join("\n") : "No transactions found.";
   const income = summary.income.length > 0 ? summary.income.map((i) => `${i.date} | ${i.source} | ${formatCurrency(i.amount)} | ${i.category}`).join("\n") : "No income records found.";
-  return ["You are a friendly, sharp personal finance assistant for VibeBudget.", `Today's date is ${now.toISOString().slice(0, 10)}.`, `User's Budget Summary (${summary.dateRange.start} to ${summary.dateRange.end})`, `Total Income: ${formatCurrency(summary.totalIncome)}`, `Total Expenses: ${formatCurrency(summary.totalExpenses)}`, `Net Balance: ${formatCurrency(summary.netBalance)}`, "", "Category Performance", categories, "", "Top Vendors by Spend", vendors, "", "Monthly Trend", monthlyTrend, "", "All Transactions", transactions, "", "All Income Records", income].join("\n");
-};
-
-const verifyIdToken = async (idToken: string): Promise<DecodedToken> => {
-  const supabaseAdmin = getSupabaseAdmin();
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(idToken);
-  if (error || !user) throw new Error("Invalid or expired authentication token.");
-  return { uid: user.id };
+  return ["You are a friendly, sharp personal finance assistant for VibeBudget.", "Answer accurately and concisely, using only the budget data below. Never invent transactions or amounts. If the data does not cover a question, say so.", `Today's date is ${now.toISOString().slice(0, 10)}.`, `User's Budget Summary (${summary.dateRange.start} to ${summary.dateRange.end})`, `Total Income: ${formatCurrency(summary.totalIncome)}`, `Total Expenses: ${formatCurrency(summary.totalExpenses)}`, `Net Balance: ${formatCurrency(summary.netBalance)}`, "", "Category Performance", categories, "", "Top Vendors by Spend", vendors, "", "Monthly Trend", monthlyTrend, "", summary.transactions.length > MAX_PROMPT_TRANSACTIONS ? `Latest ${MAX_PROMPT_TRANSACTIONS} of ${summary.transactions.length} transactions (older ones are only in the totals above; say so if asked for older details)` : "All Transactions", transactions, "", "All Income Records", income].join("\n");
 };
 
 const loadUserBudgetData = async (uid: string): Promise<BudgetData> => {
-  const supabaseAdmin = getSupabaseAdmin();
-  const { data: transactions, error: txError } = await supabaseAdmin.from("transactions").select("date, vendor, amount, category_id, category_name, notes").eq("user_id", uid).eq("deleted", false);
-  if (txError) throw new HttpError(500, `Failed to fetch transactions: ${txError.message}`);
-  const { data: income, error: incError } = await supabaseAdmin.from("income").select("date, source, amount, category, notes").eq("user_id", uid).eq("deleted", false);
-  if (incError) throw new HttpError(500, `Failed to fetch income: ${incError.message}`);
-  const { data: categories, error: catError } = await supabaseAdmin.from("categories").select("name, target_amount").eq("user_id", uid).eq("deleted", false);
-  if (catError) throw new HttpError(500, `Failed to fetch categories: ${catError.message}`);
-  return { transactions: (transactions || []) as AiTransaction[], income: (income || []) as AiIncome[], categories: (categories || []) as AiCategory[] };
+  const admin = getSupabaseAdmin();
+  const load = <T,>(table: string, columns: string) =>
+    fetchAllRows<T>(() => admin.from(table).select(columns).eq("user_id", uid).eq("deleted", false));
+  const [transactions, income, categories] = await Promise.all([
+    load<AiTransaction>("transactions", "date, vendor, amount, category_id, category_name, notes"),
+    load<AiIncome>("income", "date, source, amount, category, notes"),
+    load<AiCategory>("categories", "name, target_amount"),
+  ]);
+  return { transactions, income, categories };
 };
 
-const BASE_SYSTEM_PROMPT = "You are a helpful financial assistant for a personal budget app. Answer questions about spending, budgets, and financial goals. If you do not have enough user-specific data, say that clearly instead of guessing.";
-const budgetDataCache = new Map<string, { data: BudgetData; updatedAtMs: number }>();
-const AI_CHAT_CACHE_TTL_MS = Number(process.env.AI_CHAT_CACHE_TTL_MS || 300_000);
+const MAX_MESSAGES = 20;
+const MAX_MESSAGE_CHARS = 4000;
+
+const sanitizeMessages = (messages: unknown) => (Array.isArray(messages) ? messages : [])
+  .filter((item): item is { role: "user" | "assistant"; content: string } =>
+    (item?.role === "user" || item?.role === "assistant") && typeof item.content === "string" && Boolean(item.content.trim()))
+  .slice(-MAX_MESSAGES)
+  .map(({ role, content }) => ({ role, content: content.trim().slice(0, MAX_MESSAGE_CHARS) }));
 
 export interface AiChatDependencies {
-  verifyIdToken: (idToken: string) => Promise<DecodedToken>;
-  loadUserBudgetData: (uid: string, now: Date, idToken?: string) => Promise<BudgetData>;
+  authenticate: (req: ApiRequest) => Promise<AuthenticatedUser>;
+  loadUserBudgetData: (uid: string) => Promise<BudgetData>;
+  enforceQuota: typeof enforceAiQuota;
+  callModel: typeof callAiChat;
+  /** The app owner's key. Overridden in self-hosted mode, where it can live in the local database. */
+  serverKey?: () => ServerAiKey;
+  now: () => Date;
 }
 
-export const createDependencies = (): AiChatDependencies => ({ verifyIdToken, loadUserBudgetData });
+const defaultDependencies: AiChatDependencies = {
+  authenticate: requireUser, loadUserBudgetData, enforceQuota: enforceAiQuota, callModel: callAiChat, now: () => new Date(),
+};
 
-export function registerAiChatRoute(app: express.Express, deps: AiChatDependencies = createDependencies()) {
-  app.post("/api/chat", async (req, res) => {
-    const { uid, idToken, messages, aiConfig } = req.body || {};
-    if (!Array.isArray(messages) || messages.length === 0) return res.status(400).json({ error: "`messages` must include at least one valid message." });
-    const now = new Date();
-    let systemPrompt = BASE_SYSTEM_PROMPT;
-
-    if (uid && idToken) {
-      try {
-        const decoded = await deps.verifyIdToken(idToken);
-        if (decoded.uid !== uid) throw new HttpError(403, "Token UID does not match request UID.");
-        const cached = budgetDataCache.get(uid);
-        let budgetData: BudgetData;
-        if (cached && now.getTime() - cached.updatedAtMs <= AI_CHAT_CACHE_TTL_MS) {
-          budgetData = cached.data;
-        } else {
-          budgetData = await loadUserBudgetData(uid);
-          budgetDataCache.set(uid, { data: budgetData, updatedAtMs: now.getTime() });
-        }
-        const summary = buildBudgetSummary(budgetData, now);
-        systemPrompt = buildSystemPrompt(summary, now);
-      } catch (error) {
-        if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
-        return res.status(401).json({ error: "Invalid or expired authentication token." });
-      }
-    }
-
-    const config = aiConfig?.apiKey
-      ? { provider: aiConfig.provider || "gemini", model: aiConfig.model || "deepseek-chat", apiKey: aiConfig.apiKey }
-      : { provider: "gemini", model: process.env.GEMINI_MODEL || "gemini-2.5-flash", apiKey: process.env.GEMINI_API_KEY || "" };
-    if (!config.apiKey) return res.status(500).json({ error: "AI API key is not configured." });
-
+/** POST /api/chat, shared by the Vercel function and the Express server. */
+export const createChatHandler = (overrides: Partial<AiChatDependencies> = {}) => {
+  const deps = { ...defaultDependencies, ...overrides };
+  return async (req: any, res: any) => {
     try {
-      const reply = await callAiChat(config, [{ role: "system", content: systemPrompt }, ...messages]);
-      res.json({ reply });
+      const user = await deps.authenticate(req);
+      const messages = sanitizeMessages(req.body?.messages);
+      if (messages.length === 0) throw new HttpError(400, "`messages` must include at least one valid message.");
+      const { config, usesOwnKey } = resolveAiConfig(req.body?.aiConfig, deps.serverKey?.());
+      await deps.enforceQuota("chat", user.id, usesOwnKey);
+      const now = deps.now();
+      const summary = buildBudgetSummary(await deps.loadUserBudgetData(user.id), now);
+      const reply = await deps.callModel(config, [{ role: "system", content: buildSystemPrompt(summary, now) }, ...messages]);
+      return res.status(200).json({ reply });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "AI request failed";
-      res.status(502).json({ error: msg });
+      if (error instanceof AiClientError) return res.status(error.status === 429 ? 429 : 502).json({ error: error.message });
+      return sendError(res, error, "AI request failed.");
     }
-  });
-}
+  };
+};
+
+export const registerAiChatRoute = (app: express.Express, overrides: Partial<AiChatDependencies> = {}) => {
+  app.post("/api/chat", createChatHandler(overrides));
+};

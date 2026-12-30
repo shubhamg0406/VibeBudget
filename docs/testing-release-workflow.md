@@ -1,5 +1,7 @@
 # Testing and Release Workflow
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](self-hosting.md) and [Setup modes](setup-modes.md).
+
 Codex acts as the release-control center. Agents deliver PRs; Codex validates; the maintainer merges and deploys.
 
 ## Overview

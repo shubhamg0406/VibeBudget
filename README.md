@@ -8,6 +8,7 @@ Built for people who want one clear financial command center: fast daily logging
 
 - **Stable URL**: https://vibebudget-chi.vercel.app
 - Sign in with Google and start in under two minutes.
+- **Privacy**: https://vibebudget-chi.vercel.app/privacy
 
 ## Quick Start (For Users)
 
@@ -20,7 +21,7 @@ Built for people who want one clear financial command center: fast daily logging
 
 Optional:
 - Connect **Google Drive** for budget backup/restore.
-- Connect **Google Sheets** for two-way sync with a spreadsheet.
+- Connect **Google Sheets** to pull in rows from a spreadsheet.
 - Connect **Plaid** or **Teller** for automatic bank feed import.
 - Configure **AI provider** (Gemini or DeepSeek) for enhanced chat and document OCR.
 
@@ -124,15 +125,6 @@ Floating chat panel (sparkle button, bottom-right corner).
 - Chat history persists for the session; clears on sign-out.
 - Requires an AI provider configured either server-side (hosted) or in Settings → AI (self-hosted/BYOK).
 
-### Data Hub
-
-Quick-access import panel (upload icon in the header toolbar).
-
-- Import from CSV/Excel: drag and drop or pick a file.
-- Import from Google Sheets: connect to a public or authorized sheet.
-- Check for new sheet data and pull delta updates.
-- Distinct from the full Data Hub in Settings; this is the fast-access entry point.
-
 ---
 
 ## Settings Reference
@@ -148,7 +140,7 @@ Full-featured data import and export hub.
 - **Import from Google Sheets**: connect a Google Sheet and map columns to VibeBudget fields.
 - **Import history**: timestamped log of all past imports with counts (imported, skipped, invalid).
 - **Export**: download any domain as CSV or full budget as JSON.
-- **Live sync mode**: configure a Google Sheet for ongoing two-way sync vs. one-time import.
+- **Live sync mode**: keep pulling new rows from a Google Sheet, or import it once.
 
 ### Categories
 
@@ -169,7 +161,7 @@ Multi-currency configuration.
   - **Per Transaction mode**: rate captured at the time each transaction was added.
 - Changing base currency prompts confirmation; existing records are unaffected, only display converts.
 
-### Google Workspace
+### Connections
 
 Connect Google Drive and Google Sheets.
 
@@ -181,21 +173,21 @@ Connect Google Drive and Google Sheets.
 
 **Google Sheets**:
 - Connect a Google Sheet for structured sync.
-- Pick a sheet via Google Drive picker or paste a URL.
+- Pick a sheet with the Google Drive picker.
 - Configure sheet tab names for Expenses, Income, Expense Categories, Income Categories.
 - Map columns: define which spreadsheet columns map to which VibeBudget fields.
-- **Pull**: import new rows from the sheet into VibeBudget.
-- **Push**: write VibeBudget records back to the sheet.
-- **Sync mode**: incremental (new rows only) or full.
+- **Pull**: preview, then import new rows from the sheet into VibeBudget.
+- The sheet is never changed. Pulling again adds only new rows, even after sorting the sheet.
+- **Sync mode**: incremental (new rows only) or full reconcile, which can also remove entries whose sheet row is gone.
+- **Low-quota mode**: loads column previews only when you ask, for accounts near Google's request limits.
 - **Auto-sync**: optional periodic background sync on a configurable interval.
-- **Low-quota mode**: reduces API calls for accounts near Google API limits.
 
-### Finance Feeds
+### Bank Feeds
 
 Connect bank accounts for automatic transaction import.
 
 **Plaid**:
-- Enter Plaid credentials (Client ID, Secret, environment).
+- Enter Plaid credentials (Client ID, Secret, sandbox or production).
 - Connect bank accounts via the Plaid Link flow.
 - Sync transactions from connected accounts.
 - Map Plaid transaction categories to VibeBudget expense categories.
@@ -214,9 +206,9 @@ Configure the AI provider used by the AI Chat and document OCR.
 
 - **Provider**: Gemini (default) or DeepSeek.
 - **Model**: select the model version for the chosen provider.
-- **API Key**: enter your provider API key (stored locally, not sent to VibeBudget servers).
+- **API Key**: enter your provider API key. It is saved in your profile and sent through the VibeBudget server to the provider.
 - Changes take effect immediately on the next chat message.
-- The hosted deployment uses a server-side Gemini key by default; configuring your own key here overrides it.
+- The hosted app includes a small shared daily allowance. Your own key replaces it.
 
 ### Maintenance
 
@@ -232,12 +224,8 @@ Controlled data cleanup operations.
 
 Diagnostic panel — visible only when `VITE_SELF_HOSTED=true`.
 
-- Firebase configuration status.
-- Firebase Admin credentials presence.
-- AI server key configuration.
-- Owner claim status.
-- Data namespace in use.
-- Feature availability summary.
+- Supabase and AI configuration status.
+- Owner and server secret setup.
 - No secrets are exposed; all checks are public-safe.
 
 ---
@@ -247,7 +235,7 @@ Diagnostic panel — visible only when `VITE_SELF_HOSTED=true`.
 | Mode | Description | For Whom |
 |------|-------------|----------|
 | **Hosted** | Managed at [vibebudget-chi.vercel.app](https://vibebudget-chi.vercel.app) — sign in and go | Users who want the fastest start |
-| **Self-Hosted** | Your own Firebase + Vercel deployment | Users who want full data control |
+| **Self-Hosted** | Your own Supabase + Vercel deployment | Users who want full data control |
 | **Local Dev** | `npm run dev` with `.env.local` | Developers and contributors |
 
 See [Setup Modes](docs/setup-modes.md), [Hosted vs Self-Hosted](docs/hosted-vs-self-hosted.md), and [Getting Started](docs/getting-started.md) for details.
@@ -256,20 +244,18 @@ See [Setup Modes](docs/setup-modes.md), [Hosted vs Self-Hosted](docs/hosted-vs-s
 
 ## Run Locally
 
+Use Node 22 (`better-sqlite3` does not support newer versions yet).
+
 ```bash
-npm install
-cp .env.example .env.local   # Fill Firebase + optional provider values
-npm run dev                   # Express API on :3000 + Vite on :8888
+npm ci
+npm run dev:test              # sample data, no accounts: http://127.0.0.1:4173
 ```
 
-Use `VITE_FIREBASE_DATA_NAMESPACE="local-dev"` locally to isolate from production data.
-
-See [Staging Env Safety](docs/staging-env-safety.md) for namespace isolation details.
-
-### Local mock mode (for smoke tests)
+To use a real database, create a separate test project in Supabase ([steps](docs/self-hosting.md#1-database)):
 
 ```bash
-npm run dev:test   # Deterministic mock-mode at http://127.0.0.1:4173
+cp .env.example .env.local    # fill in the Supabase values of the TEST project
+npm run dev                   # API on :3000, website on :8888
 ```
 
 ---
@@ -304,40 +290,30 @@ npx playwright install chromium
 
 See the [Self-Hosting Guide](docs/self-hosting.md) for the full walkthrough.
 
-Required environment variables:
+| Variable | Needed for |
+|----------|------------|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Everything |
+| `CRON_SECRET` | The daily job that stops Supabase from pausing the free project |
+| `PLAID_ENCRYPTION_PEPPER` | Plaid and Teller |
+| `GEMINI_API_KEY` | Shared AI allowance (optional) |
 
-| Variable | Purpose |
-|----------|---------|
-| `VITE_FIREBASE_API_KEY` | Firebase web API key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase auth domain |
-| `VITE_FIREBASE_PROJECT_ID` | Firebase project ID |
-| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase storage bucket |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase sender ID |
-| `VITE_FIREBASE_APP_ID` | Firebase app ID |
-| `VITE_FIREBASE_DATA_NAMESPACE` | `prod` in production |
-| `FIREBASE_DATA_NAMESPACE` | `prod` — must match client |
-| `FIREBASE_ADMIN_CREDENTIALS_JSON` | Service account JSON (server-only) |
-| `GEMINI_API_KEY` | Server-side AI key (optional) |
-| `GEMINI_MODEL` | Model override — defaults to `gemini-2.5-flash` |
-| `VITE_SELF_HOSTED` | `true` to show the Setup tab |
+All variables are described in [`.env.example`](.env.example).
 
-For provider-specific keys (Plaid, Teller, Google APIs), see [BYOK Provider Setup](docs/byok-provider-setup.md).
+---
 
-Preview deployments must use `staging` namespace. See [Staging Env Safety](docs/staging-env-safety.md).
+## Backups
 
-```bash
-npx vercel --prod --yes
-```
+Free Supabase projects have no backups. [`ops/backup`](ops/backup/README.md) is a template for a **private** repository that saves an encrypted copy every week. Never commit a backup here: this repository is public.
 
 ---
 
 ## Data & Access Model
 
-- **Authentication**: Google Sign-In via Firebase Auth.
-- **App data**: isolated per signed-in user and namespace. No shared budgets.
+- **Authentication**: Google Sign-In through Supabase Auth.
+- **App data**: stored in Supabase Postgres. Row level security limits each person to their own rows. No shared budgets.
 - **Integrations** (all optional):
   - Google Drive: backup/restore `budget.json`.
-  - Google Sheets: structured import/export and live sync.
+  - Google Sheets: read-only import and sync.
   - Plaid: automatic transaction import from bank accounts.
   - Teller: automatic transaction import from bank accounts.
   - AI provider: Gemini or DeepSeek for chat and document OCR.
@@ -351,15 +327,15 @@ npx vercel --prod --yes
 | [Docs Index](docs/README.md) | Full documentation index |
 | [Getting Started](docs/getting-started.md) | First-run walkthrough for all modes |
 | [Feature Guide](docs/feature-guide.md) | Complete reference for every view and setting |
-| [Setup Modes](docs/setup-modes.md) | Local dev, self-hosted, hosted, and BYO Firebase |
+| [Setup Modes](docs/setup-modes.md) | Local, self-hosted and hosted |
 | [Hosted vs Self-Hosted](docs/hosted-vs-self-hosted.md) | Practical tradeoffs and recommendations |
-| [Self-Hosting Guide](docs/self-hosting.md) | Full deployment: Firebase, Vercel, namespaces, security |
-| [BYOK Provider Setup](docs/byok-provider-setup.md) | AI, Google Workspace, Plaid, Teller, Firebase |
-| [Security & Privacy](docs/security-privacy.md) | Data handling, credential storage |
-| [Troubleshooting](docs/troubleshooting.md) | Common issues: auth, Firestore, deploy, providers |
+| [Self-Hosting Guide](docs/self-hosting.md) | Supabase, Google sign-in, Vercel, keep-alive, Android |
+| [BYOK Provider Setup](docs/byok-provider-setup.md) | AI, Google Workspace, Plaid, Teller |
+| [Security & Privacy](docs/security-privacy.md) | Access rules, AI limits, where secrets live |
+| [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
 | [North Star Strategy](docs/north-star-strategy.md) | Product vision, positioning, and engineering |
 | [Roadmap](docs/roadmap.md) | Execution phases and priorities |
 | [Agent PR Workflow](docs/agent-workflow.md) | Branch, commit, approval, and agent handoff rules |
 | [Testing & Release Workflow](docs/testing-release-workflow.md) | Validation and release gates |
-| [Staging Env Safety](docs/staging-env-safety.md) | Namespace isolation and preview deployment safety |
+| [Staging Env Safety](docs/staging-env-safety.md) | How tests stay away from production data |
 | [Local Browser Testing](docs/local-browser-testing.md) | PR-type testing playbooks |

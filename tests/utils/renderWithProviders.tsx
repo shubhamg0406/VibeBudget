@@ -1,5 +1,6 @@
 import React from "react";
 import { render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import type { RenderOptions } from "@testing-library/react";
 import { FirebaseContext, type FirebaseContextType } from "../../src/contexts/SupabaseContext";
 import { createMockSupabaseValue, type MockSupabaseSeed } from "../../src/testing/mockSupabase";
@@ -7,11 +8,12 @@ import { createMockSupabaseValue, type MockSupabaseSeed } from "../../src/testin
 interface ExtendedOptions extends Omit<RenderOptions, "wrapper"> {
   firebase?: Partial<FirebaseContextType>;
   seed?: MockSupabaseSeed;
+  route?: string;
 }
 
 export const renderWithProviders = (
   ui: React.ReactElement,
-  { firebase, seed, ...options }: ExtendedOptions = {},
+  { firebase, seed, route = "/", ...options }: ExtendedOptions = {},
 ) => {
   const value = {
     ...createMockSupabaseValue(seed),
@@ -19,7 +21,9 @@ export const renderWithProviders = (
   };
 
   const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <FirebaseContext.Provider value={value}>{children}</FirebaseContext.Provider>
+    <MemoryRouter initialEntries={[route]}>
+      <FirebaseContext.Provider value={value}>{children}</FirebaseContext.Provider>
+    </MemoryRouter>
   );
 
   return {

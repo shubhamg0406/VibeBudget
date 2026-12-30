@@ -1,5 +1,7 @@
 # Baseline Lint/Typecheck Validation Status
 
+> **Older document.** It was written when VibeBudget used Firebase. The app now uses Supabase. For current instructions see [Self-hosting](self-hosting.md) and [Setup modes](setup-modes.md).
+
 Generated: 2026-05-03
 Command: `npm run lint` (runs `tsc --noEmit`)
 Baseline result: **9 errors across 4 files** (on `main` @ `020619a`)

@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "*": false,
+      "**": false,
       "main": true
     }
   },
@@ -10,6 +11,12 @@
     {
       "source": "/((?!api/|assets/|manifest.webmanifest|sw.js|workbox-.*\\.js|favicon.ico).*)",
       "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/keep-alive",
+      "schedule": "17 9 * * *"
     }
   ]
 }

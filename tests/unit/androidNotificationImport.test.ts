@@ -7,7 +7,7 @@ describe("parseAndroidNotificationHistory", () => {
       {
         title: "HDFC Bank",
         text: "A/c XX1234 debited for INR 1,299.50 at SWIGGY on 24/04/2026. Avl bal INR 22,000.",
-        postTime: 1777008000000,
+        postTime: new Date(2026, 3, 23, 22, 20).getTime(), // Evening of the 23rd on the phone, wherever it is.
       },
     ]);
 

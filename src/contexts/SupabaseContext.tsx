@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import {
   AiProviderConfig, Category, DriveConnection, ExpenseCategory, GooglePullSummary,
@@ -6,13 +6,12 @@ import {
   GoogleSheetsInspectionResult, GoogleSheetsSyncConfig, GoogleSheetsSyncDirection,
   GoogleSheetsSyncMode, GoogleSheetsSyncOptions, ImportBatch, ImportCommitOptions,
   ImportCommitSummary, ImportPreviewOptions, ImportSource, Income, IncomeCategory,
-  PlaidCategoryMapping, PlaidConnection, PlaidCredentials, Preferences, RecurringRule,
-  SheetRangeDraft, TellerCategoryMapping, TellerConnection, TellerCredentials,
+  PlaidCategoryMapping, PlaidConnection, PlaidCredentials, Preferences, RecurringRule, TellerCategoryMapping, TellerConnection, TellerCredentials,
   Transaction, UpcomingRecurringInstance,
 } from "../types";
 import {
-  getSheetValues, inspectSpreadsheet, normalizeSheetName,
-  parseA1CellReference, parseSpreadsheetId,
+  inspectSpreadsheet,
+  parseSpreadsheetId,
 } from "../utils/googleSheetsSync";
 import {
   createBudgetDataFile, ensureBudgetFile, ensureVibeBudgetFolder, parseBudgetDataFile,
@@ -20,9 +19,17 @@ import {
 } from "../utils/googleDrive";
 import { signInWithGoogle } from "../lib/auth";
 import { computeUpcoming, materializeRule } from "../utils/recurring";
-import { getTodayStr, normalizeDateString } from "../utils/dateUtils";
+import { getTodayStr } from "../utils/dateUtils";
 import { previewImportBatch } from "../utils/importPipeline";
-import { getStableImportedExpenseId, getStableImportedIncomeId } from "../utils/importDedupe";
+import { mapPlaidCategory, mapPlaidIncomeCategory } from "../utils/plaidCategoryMap";
+import { mapTellerCategory, mapTellerIncomeCategory } from "../utils/tellerCategoryMap";
+import { previewSheetColumn, readSheetForPull, toSheetRow } from "../utils/googleSheetsPull";
+import { apiJson } from "../lib/api";
+import {
+  clearTransactionsCache, loadDeletedImports, loadTable, patchRows, readTransactionsCache, renameCategoryOnRows,
+  requireUserId, saveExpenseCategories, saveIncome, saveIncomeCategories, saveRecurringRules, saveTransactions,
+  softDeleteRows, syncTransactions, wipeTable, writeTransactionsCache,
+} from "../lib/budgetDb";
 import type { User as FirebaseUser } from "./FirebaseUserType";
 
 const GOOGLE_ACCESS_TOKEN_KEY = "vibebudgetGoogleAccessToken";
@@ -34,7 +41,6 @@ const GOOGLE_SHEETS_REQUIRED_SCOPES = [
   "https://www.googleapis.com/auth/spreadsheets.readonly",
 ];
 const LOCAL_STATE_KEY = "vibebudgetLocalState";
-const TRANSACTIONS_CACHE_KEY_PREFIX = "vb_transactions_cache";
 const DEFAULT_BUDGET_FILE_NAME = "budget.json";
 const LEGACY_CATEGORY_RENAMES: Record<string, string> = {
   "Canada Transfer": "Canada Investments",
@@ -67,12 +73,6 @@ const stripUndefinedFields = <T,>(value: T): T => {
 
 const getIsoNow = () => new Date().toISOString();
 
-const getGoogleSheetPullRowNumber = (row: unknown) => {
-  if (!row || typeof row !== "object") return 0;
-  const rowNumber = (row as { __rowNumber?: unknown }).__rowNumber;
-  return typeof rowNumber === "number" && Number.isFinite(rowNumber) ? rowNumber : 0;
-};
-
 const readStoredGoogleAccessToken = () => {
   const token = sessionStorage.getItem(GOOGLE_ACCESS_TOKEN_KEY) || localStorage.getItem(GOOGLE_ACCESS_TOKEN_KEY);
   if (!token) return null;
@@ -102,26 +102,12 @@ const hasRequiredSheetsScopes = async (token: string) => {
 const renameLegacyCategory = (name: string) => LEGACY_CATEGORY_RENAMES[name] || name;
 const normalizeCategoryName = (name: string) => renameLegacyCategory(name).trim().replace(/\s+/g, " ");
 const CANONICAL_EXPENSE_CATEGORY_NAMES = DEFAULT_CATEGORY_NAMES.map((n) => normalizeCategoryName(n)).sort((a, b) => a.localeCompare(b));
-const CANONICAL_EXPENSE_CATEGORY_NAME_SET = new Set(CANONICAL_EXPENSE_CATEGORY_NAMES);
 const FALLBACK_EXPENSE_CATEGORY_NAME = "Misc.";
 
 const normalizeExpenseCategoryName = (name: string) => {
   const n = normalizeCategoryName(name);
   return n || FALLBACK_EXPENSE_CATEGORY_NAME;
 };
-
-const normalizeSheetIdentityText = (value: unknown) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
-const normalizeSheetIdentityAmount = (value: unknown) => {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  const parsed = Number.parseFloat(String(value || "").replace(/[^-0-9.]/g, ""));
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-const hashSheetIdentity = (value: string) => {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) { hash ^= value.charCodeAt(index); hash = Math.imul(hash, 16777619); }
-  return (hash >>> 0).toString(36);
-};
-const makeSheetRowIdentity = (...values: unknown[]) => values.map((v) => (typeof v === "number" ? v.toFixed(2) : normalizeSheetIdentityText(v))).join("|");
 
 const dedupeCategoriesByName = <T extends { id: string; name: string; target_amount: number }>(categories: T[]) => {
   const byName = new Map<string, T>();
@@ -156,70 +142,6 @@ const normalizePreferences = (prefs?: Preferences | null): Preferences => ({
   coreExcludedCategories: migrateExcludedCategories(prefs?.coreExcludedCategories),
 });
 
-const createIncomeCategoriesFromRecords = (records: Income[]): IncomeCategory[] => {
-  const fromRecords = Array.from(new Set(records.map((i) => normalizeCategoryName(i.category)).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((name) => ({ id: crypto.randomUUID(), name, target_amount: 0 }));
-  if (fromRecords.length > 0) return fromRecords;
-  return createDefaultIncomeCategories();
-};
-
-const resolveIncomeCategories = (stored: IncomeCategory[] | undefined, records: Income[]) =>
-  Array.isArray(stored) && stored.length > 0 ? migrateIncomeCategories(stored) : createIncomeCategoriesFromRecords(records);
-
-interface LocalStatePayload { expenseCategories: ExpenseCategory[]; incomeCategories: IncomeCategory[]; transactions: Transaction[]; income: Income[]; recurringRules?: RecurringRule[]; googleSheetsConfig: GoogleSheetsSyncConfig | null; driveConnection: DriveConnection | null; lastSyncedAt: string | null; preferences?: Preferences; }
-
-const createEmptyLocalState = (): LocalStatePayload => ({
-  expenseCategories: createDefaultExpenseCategories(), incomeCategories: [], transactions: [], income: [], recurringRules: [],
-  googleSheetsConfig: null, driveConnection: null, lastSyncedAt: null, preferences: DEFAULT_PREFERENCES,
-});
-
-const loadLocalState = (): LocalStatePayload => {
-  const raw = localStorage.getItem(LOCAL_STATE_KEY);
-  if (!raw) return createEmptyLocalState();
-  try {
-    const p = JSON.parse(raw) as Partial<LocalStatePayload>;
-    return {
-      transactions: Array.isArray(p.transactions) ? migrateTransactions(p.transactions) : [],
-      income: Array.isArray(p.income) ? migrateIncomeRecords(p.income) : [],
-      recurringRules: Array.isArray(p.recurringRules) ? p.recurringRules : [],
-      expenseCategories: Array.isArray(p.expenseCategories) && p.expenseCategories.length > 0 ? migrateExpenseCategories(p.expenseCategories) : createDefaultExpenseCategories(),
-      incomeCategories: resolveIncomeCategories(p.incomeCategories, Array.isArray(p.income) ? p.income : []),
-      googleSheetsConfig: p.googleSheetsConfig || null, driveConnection: p.driveConnection || null,
-      lastSyncedAt: typeof p.lastSyncedAt === "string" ? p.lastSyncedAt : null,
-      preferences: normalizePreferences(p.preferences),
-    };
-  } catch { return createEmptyLocalState(); }
-};
-
-const clearLocalState = () => localStorage.removeItem(LOCAL_STATE_KEY);
-
-const getTransactionsCacheKey = (uid: string) => `${TRANSACTIONS_CACHE_KEY_PREFIX}:${uid}`;
-const loadTransactionsCache = (uid: string): Transaction[] => {
-  const raw = localStorage.getItem(getTransactionsCacheKey(uid));
-  if (!raw) return [];
-  try { const p = JSON.parse(raw); return Array.isArray(p) ? migrateTransactions(p as Transaction[]) : []; } catch { return []; }
-};
-const saveTransactionsCache = (uid: string, items: Transaction[]) => localStorage.setItem(getTransactionsCacheKey(uid), JSON.stringify(items));
-const clearTransactionsCache = (uid: string) => localStorage.removeItem(getTransactionsCacheKey(uid));
-
-const LAST_TX_SYNC_KEY_PREFIX = 'vb_tx_last_sync';
-const getLastTxSyncKey = (uid: string) => `${LAST_TX_SYNC_KEY_PREFIX}:${uid}`;
-
-const incrementalTransactionSync = async (uid: string): Promise<Transaction[]> => {
-  const lastSyncRaw = localStorage.getItem(getLastTxSyncKey(uid));
-  const cached = loadTransactionsCache(uid);
-  let q = supabase.from('transactions').select('*').eq('user_id', uid);
-  if (lastSyncRaw && cached.length > 0) q = q.gt('updated_at', new Date(parseInt(lastSyncRaw, 10)).toISOString());
-  const { data: changed, error } = await q;
-  if (error) throw error;
-  const changedRows = (changed || []) as unknown as Transaction[];
-  const byId = new Map(cached.map((t) => [t.id, t]));
-  for (const tx of changedRows) { if (tx.deleted) byId.delete(tx.id); else byId.set(tx.id, tx); }
-  const merged = migrateTransactions(Array.from(byId.values()));
-  localStorage.setItem(getLastTxSyncKey(uid), String(Date.now()));
-  saveTransactionsCache(uid, merged);
-  return merged;
-};
-
 const SESSION_CACHE_VERSION = 'v1';
 const getSessionKey = (uid: string, name: string) => `vb_session_${name}_${SESSION_CACHE_VERSION}:${uid}`;
 const readSessionCache = <T,>(uid: string, name: string): T[] | null => {
@@ -242,6 +164,26 @@ interface UserProfileDocument {
   tellerCategoryMappings?: TellerCategoryMapping[]; lastSyncedAt?: string | null;
   aiConfig?: AiProviderConfig | null;
 }
+
+type PlaidAccount = import("../types").PlaidAccount;
+type PlaidTransaction = import("../types").PlaidTransaction;
+type TellerAccount = import("../types").TellerAccount;
+type TellerEnrollment = import("../types").TellerEnrollment;
+type TellerTransaction = import("../types").TellerTransaction;
+
+interface BankRow {
+  __row: [date: string, name: string, amount: number, category: string, notes: string];
+  __sourceId: string;
+  __currency?: string;
+  __rawDescription: string;
+}
+
+const PROFILE_COLUMNS: Record<keyof UserProfileDocument, string> = {
+  budgetId: "budget_id", email: "email", displayName: "display_name", photoURL: "photo_url", preferences: "preferences",
+  googleSheetsConfig: "google_sheets_config", driveConnection: "drive_connection", plaidConnection: "plaid_connection",
+  plaidCategoryMappings: "plaid_category_mappings", tellerConnection: "teller_connection",
+  tellerCategoryMappings: "teller_category_mappings", lastSyncedAt: "last_synced_at", aiConfig: "ai_config",
+};
 
 export interface FirebaseContextType {
   user: FirebaseUser | null; loading: boolean; authError: string | null; clearAuthError: () => void;
@@ -275,18 +217,18 @@ export interface FirebaseContextType {
   updateIncomeCategoryName: (id: string, name: string) => Promise<void>;
   previewImport: (source: ImportSource, payload: string | unknown[] | Record<string, unknown>, options?: ImportPreviewOptions) => ImportBatch;
   commitImport: (batch: ImportBatch, options?: ImportCommitOptions, onProgress?: (current: number, total: number) => void) => Promise<ImportCommitSummary>;
-  importData: (type: string, data: any[], isUpsert?: boolean, onProgress?: (current: number, total: number) => void) => Promise<void>;
+  importData: (type: string, data: any[], isUpsert?: boolean, onProgress?: (current: number, total: number) => void) => Promise<ImportCommitSummary>;
   upsertGoogleSheetRows: (type: "expenses" | "income", rows: any[]) => Promise<{ imported: number; updated: number; skipped: number }>;
   wipeData: (type: string) => Promise<void>; backupToDrive: () => Promise<void>; syncToCloud: () => Promise<void>; shareBudget: (email: string) => Promise<void>;
   googleSheetsConfig: GoogleSheetsSyncConfig | null; googleSheetsConnected: boolean; googleSheetsSyncing: boolean;
   googleSheetsError: string | null; connectGoogleSheets: () => Promise<void>; disconnectGoogleSheets: () => void;
   inspectGoogleSheetsSpreadsheet: (spreadsheetUrl: string, expensesSheetName: string, incomeSheetName: string, expenseCategoriesSheetName?: string, incomeCategoriesSheetName?: string) => Promise<GoogleSheetsInspectionResult>;
-  previewGoogleSheetColumn: (spreadsheetUrl: string, sheetName: string, startCell: string, endCell: string | null, noEndRange: boolean) => Promise<{ headerValue: string; samples: Array<{ cell: string; value: string }>; last: { cell: string; value: string } | null; }>;
   saveGoogleSheetsConfig: (config: Omit<GoogleSheetsSyncConfig, "connectedAt" | "connectedBy">) => Promise<void>;
   syncGoogleSheets: (direction?: GoogleSheetsSyncDirection, options?: GoogleSheetsSyncOptions) => Promise<GooglePullSummary | void>;
   previewGoogleSheetsPull: (mode?: GoogleSheetsSyncMode) => Promise<GooglePullPreviewResult>;
-  commitGoogleSheetsPullPreview: (preview: GooglePullPreviewResult, recordIds: string[]) => Promise<GooglePullSummary>;
-  validateGoogleSheetsMapping: () => { valid: boolean; missing: string[] }; googlePullSummary: GooglePullSummary | null;
+  previewGoogleSheetColumn: (spreadsheetUrl: string, sheetName: string, startCell: string, endCell: string | null) => Promise<{ headerValue: string; samples: Array<{ cell: string; value: string }>; last: { cell: string; value: string } | null; }>;
+  commitGoogleSheetsPullPreview: (preview: GooglePullPreviewResult, recordIds: string[], removeMissing?: boolean) => Promise<GooglePullSummary>;
+  googlePullSummary: GooglePullSummary | null;
   backingUp: boolean; isSyncing: boolean; lastSynced: Date | null; driveConnection: DriveConnection | null;
   driveConnected: boolean; driveSyncError: string | null; connectDriveFolder: (folderRef?: string) => Promise<void>;
   previewBudgetFromDrive: () => Promise<ImportBatch>; loadBudgetFromDrive: () => Promise<void>; disconnectDriveFolder: () => void;
@@ -307,13 +249,6 @@ export interface FirebaseContextType {
 
 export const FirebaseContext = createContext<FirebaseContextType | undefined>(undefined);
 
-const isSameAsDefaultPreferences = (prefs: Preferences) => JSON.stringify(normalizePreferences(prefs)) === JSON.stringify(DEFAULT_PREFERENCES);
-
-const hasMeaningfulLocalData = (p: LocalStatePayload) =>
-  p.transactions.length > 0 || p.income.length > 0 || (p.recurringRules?.length || 0) > 0 ||
-  p.incomeCategories.length > 0 || p.googleSheetsConfig !== null || p.driveConnection !== null ||
-  p.lastSyncedAt !== null || !isSameAsDefaultPreferences(normalizePreferences(p.preferences));
-
 const mapSupabaseUser = (supabaseUser: import("@supabase/supabase-js").User | null): FirebaseUser | null => {
   if (!supabaseUser) return null;
   return {
@@ -328,9 +263,9 @@ const mapSupabaseUser = (supabaseUser: import("@supabase/supabase-js").User | nu
 };
 
 export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const initialLocalState = useMemo(loadLocalState, []);
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dataReady, setDataReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [budgetId, setBudgetId] = useState<string | null>(null);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>(createDefaultExpenseCategories());
@@ -382,9 +317,6 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const autoSaveTimerRef = useRef<number | null>(null);
   const syncInFlightRef = useRef(false);
   const loadingDriveRef = useRef(false);
-  const seededUsersRef = useRef<Set<string>>(new Set());
-  const pendingImportRef = useRef<{ expenseCategories: number; incomeCategories: number; transactions: number; income: number; } | null>(null);
-  const ignoreStaleTransactionSnapshotsUntilRef = useRef<number>(0);
   const prevAuthUidRef = useRef<string | null>(null);
 
   useEffect(() => { expenseCategoriesRef.current = expenseCategories; }, [expenseCategories]);
@@ -398,14 +330,50 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => { if (plaidCredentials) { sessionStorage.setItem("vibebudgetPlaidCredentials", JSON.stringify(plaidCredentials)); } else { sessionStorage.removeItem("vibebudgetPlaidCredentials"); } }, [plaidCredentials]);
   useEffect(() => { if (tellerCredentials) { sessionStorage.setItem("vibebudgetTellerCredentials", JSON.stringify(tellerCredentials)); } else { sessionStorage.removeItem("vibebudgetTellerCredentials"); } }, [tellerCredentials]);
 
-  const resetBudgetState = useCallback(() => {
-    const d = createEmptyLocalState();
-    setBudgetId(null); setExpenseCategories(d.expenseCategories); setIncomeCategories(d.incomeCategories);
-    setTransactions(d.transactions); setIncome(d.income); setRecurringRules(d.recurringRules || []);
-    setPreferences(DEFAULT_PREFERENCES); setGoogleSheetsConfig(null); setDriveConnection(null); setLastSynced(null);
-    setAuthError(null); setGoogleSheetsError(null); setDriveSyncError(null); setPlaidConnection(null);
-    setPlaidSyncing(false); setPlaidError(null); setPlaidCredentials(null); setPlaidCategoryMappings([]);
+  // Each of these updates the screen, the ref that later writes read from, and the cache.
+  const applyTransactions = useCallback((items: Transaction[], uid?: string) => {
+    transactionsRef.current = items; setTransactions(items);
+    if (uid) writeTransactionsCache(uid, items);
   }, []);
+  const applyIncome = useCallback((items: Income[]) => { incomeRef.current = items; setIncome(items); }, []);
+  const applyExpenseCategories = useCallback((items: ExpenseCategory[], uid?: string) => {
+    expenseCategoriesRef.current = items; setExpenseCategories(items);
+    if (uid) writeSessionCache(uid, "expenseCategories", items);
+  }, []);
+  const applyIncomeCategories = useCallback((items: IncomeCategory[], uid?: string) => {
+    incomeCategoriesRef.current = items; setIncomeCategories(items);
+    if (uid) writeSessionCache(uid, "incomeCategories", items);
+  }, []);
+  const applyRecurringRules = useCallback((items: RecurringRule[], uid?: string) => {
+    recurringRulesRef.current = items; setRecurringRules(items);
+    if (uid) writeSessionCache(uid, "recurringRules", items);
+  }, []);
+
+  const applyProfile = useCallback((patch: Partial<UserProfileDocument>) => {
+    if (patch.preferences !== undefined) { const next = normalizePreferences(patch.preferences); preferencesRef.current = next; setPreferences(next); }
+    if (patch.googleSheetsConfig !== undefined) { sheetsConfigRef.current = patch.googleSheetsConfig; setGoogleSheetsConfig(patch.googleSheetsConfig); }
+    if (patch.driveConnection !== undefined) { driveConnectionRef.current = patch.driveConnection; setDriveConnection(patch.driveConnection); }
+    if (patch.plaidConnection !== undefined) setPlaidConnection(patch.plaidConnection);
+    if (patch.plaidCategoryMappings !== undefined) setPlaidCategoryMappings(patch.plaidCategoryMappings || []);
+    if (patch.tellerConnection !== undefined) setTellerConnection(patch.tellerConnection);
+    if (patch.tellerCategoryMappings !== undefined) setTellerCategoryMappings(patch.tellerCategoryMappings || []);
+    if (patch.lastSyncedAt !== undefined) setLastSynced(patch.lastSyncedAt ? new Date(patch.lastSyncedAt) : null);
+    if (patch.aiConfig !== undefined) setAiConfig(patch.aiConfig);
+  }, []);
+
+  const resetBudgetState = useCallback(() => {
+    setDataReady(false); setBudgetId(null);
+    applyExpenseCategories(createDefaultExpenseCategories()); applyIncomeCategories([]);
+    applyTransactions([]); applyIncome([]); applyRecurringRules([]);
+    applyProfile({
+      preferences: DEFAULT_PREFERENCES, googleSheetsConfig: null, driveConnection: null, plaidConnection: null, plaidCategoryMappings: [],
+      tellerConnection: null, tellerCategoryMappings: [], lastSyncedAt: null, aiConfig: null,
+    });
+    setAuthError(null); setGoogleSheetsError(null); setGooglePullSummary(null); setDriveSyncError(null);
+    setPlaidSyncing(false); setPlaidError(null); setPlaidCredentials(null);
+    setTellerSyncing(false); setTellerError(null); setTellerCredentials(null);
+    setOnboardingCompleted(false); setOnboardingStep(0);
+  }, [applyExpenseCategories, applyIncome, applyIncomeCategories, applyProfile, applyRecurringRules, applyTransactions]);
 
   const formatAuthBootstrapError = (error: unknown) => {
     const m = error instanceof Error ? error.message : String(error || "");
@@ -413,12 +381,6 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return "Google sign-in worked, but Supabase denied access. Check Row-Level Security policies, then try again.";
     return m || "Unable to load your account data from Supabase.";
   };
-
-  const getCurrentUserId = useCallback(async (): Promise<string> => {
-    const { data: { user: u }, error } = await supabase.auth.getUser();
-    if (error || !u) throw new Error("Sign in with Google first.");
-    return u.id;
-  }, []);
 
   const storeAccessToken = (token: string | null, ownerEmail?: string | null) => {
     setGoogleSheetsAccessToken(token);
@@ -435,127 +397,39 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  useEffect(() => {
-    localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
-      expenseCategories, incomeCategories, transactions, income, recurringRules, googleSheetsConfig, driveConnection,
-      lastSyncedAt: lastSynced ? lastSynced.toISOString() : null, preferences: normalizePreferences(preferences),
-    }));
-  }, [driveConnection, expenseCategories, googleSheetsConfig, income, incomeCategories, lastSynced, preferences, recurringRules, transactions]);
+  // Older versions kept a second copy of the whole budget here. It filled the browser's storage,
+  // and could hand one person's data to the next person who signed up on the same browser.
+  useEffect(() => { localStorage.removeItem(LOCAL_STATE_KEY); }, []);
 
   const saveUserProfilePatch = useCallback(async (patch: Partial<UserProfileDocument>) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const sp: Record<string, unknown> = {};
-    if (patch.budgetId !== undefined) sp.budget_id = patch.budgetId;
-    if (patch.email !== undefined) sp.email = patch.email;
-    if (patch.displayName !== undefined) sp.display_name = patch.displayName;
-    if (patch.photoURL !== undefined) sp.photo_url = patch.photoURL;
-    if (patch.preferences !== undefined) sp.preferences = patch.preferences;
-    if (patch.googleSheetsConfig !== undefined) sp.google_sheets_config = patch.googleSheetsConfig;
-    if (patch.driveConnection !== undefined) sp.drive_connection = patch.driveConnection;
-    if (patch.plaidConnection !== undefined) sp.plaid_connection = patch.plaidConnection;
-    if (patch.plaidCategoryMappings !== undefined) sp.plaid_category_mappings = patch.plaidCategoryMappings;
-    if (patch.tellerConnection !== undefined) sp.teller_connection = patch.tellerConnection;
-    if (patch.tellerCategoryMappings !== undefined) sp.teller_category_mappings = patch.tellerCategoryMappings;
-    if (patch.lastSyncedAt !== undefined) sp.last_synced_at = patch.lastSyncedAt;
-    if (patch.aiConfig !== undefined) sp.ai_config = patch.aiConfig;
-    const { error } = await supabase.from('users').update(stripUndefinedFields(sp)).eq('id', cu.id);
+    const uid = await requireUserId();
+    const columns: Record<string, unknown> = {};
+    (Object.keys(patch) as Array<keyof UserProfileDocument>).forEach((key) => {
+      if (patch[key] !== undefined) columns[PROFILE_COLUMNS[key]] = patch[key];
+    });
+    const { error } = await supabase.from('users').update(stripUndefinedFields(columns)).eq('id', uid);
     if (error) throw error;
-  }, []);
+    applyProfile(patch);
+  }, [applyProfile]);
 
-  const seedUserFromLocalState = useCallback(async () => {
+  /** Creates the profile and default categories the first time someone signs in. */
+  const createNewAccount = useCallback(async () => {
     const { data: { user: nu } } = await supabase.auth.getUser();
-    if (!nu) return;
-    if (seededUsersRef.current.has(nu.id)) return;
-    seededUsersRef.current.add(nu.id);
-    const localState = initialLocalState;
-    await supabase.from('users').upsert({
+    if (!nu) throw new Error("Sign in with Google first.");
+    const { error } = await supabase.from('users').upsert({
       id: nu.id, budget_id: nu.id, email: nu.email || "",
       display_name: nu.user_metadata?.full_name || nu.user_metadata?.name || null,
       photo_url: nu.user_metadata?.avatar_url || null,
-      preferences: normalizePreferences(localState.preferences),
-      google_sheets_config: localState.googleSheetsConfig,
-      drive_connection: localState.driveConnection,
-      last_synced_at: localState.lastSyncedAt,
+      preferences: DEFAULT_PREFERENCES,
     });
-    const cats = hasMeaningfulLocalData(localState) || localState.expenseCategories.length > 0 ? localState.expenseCategories : createDefaultExpenseCategories();
-    await supabase.from('categories').upsert(cats.map((c) => ({ ...c, user_id: nu.id, deleted: false, updated_at: getIsoNow() })));
-    const ic = migrateIncomeCategories(localState.incomeCategories);
-    if (ic.length > 0) await supabase.from('income_categories').upsert(ic.map((c) => ({ ...c, user_id: nu.id, deleted: false, updated_at: getIsoNow() })));
-    if (localState.transactions.length > 0) await supabase.from('transactions').upsert(localState.transactions.map((t) => ({ ...t, user_id: nu.id, updated_at: getIsoNow() })));
-    if (localState.income.length > 0) await supabase.from('income').upsert(localState.income.map((t) => ({ ...t, user_id: nu.id })));
-    if ((localState.recurringRules || []).length > 0) await supabase.from('recurring_rules').upsert(localState.recurringRules!.map((r) => ({ ...r, user_id: nu.id })));
-    clearSessionCache(nu.id, 'expenseCategories');
-    clearSessionCache(nu.id, 'incomeCategories');
-    clearSessionCache(nu.id, 'recurringRules');
-    clearLocalState();
-  }, [initialLocalState]);
-
-  const replaceCollection = useCallback(async <T extends { id: string }>(
-    tableName: 'categories' | 'income_categories' | 'transactions' | 'income',
-    items: T[], existingIds: string[], softDelete = false,
-  ) => {
-    const uid = (await supabase.auth.getUser()).data.user?.id;
-    if (!uid) throw new Error("Sign in with Google first.");
-    for (const existingId of existingIds) {
-      if (!items.find((i) => i.id === existingId)) {
-        if (softDelete) {
-          await supabase.from(tableName).update({ deleted: true, updated_at: getIsoNow() }).eq('id', existingId).eq('user_id', uid);
-        } else {
-          await supabase.from(tableName).delete().eq('id', existingId).eq('user_id', uid);
-        }
-      }
-    }
-    const upsertItems = items.map((item: any) => ({ ...item, user_id: uid, updated_at: tableName === 'transactions' ? getIsoNow() : undefined }));
-    if (upsertItems.length > 0) {
-      const { error } = await supabase.from(tableName).upsert(upsertItems);
-      if (error) throw error;
-    }
-  }, []);
-
-  const replaceBudgetDataInFirestore = useCallback(async (payload: {
-    nextExpenseCategories: ExpenseCategory[]; nextIncomeCategories: IncomeCategory[];
-    nextTransactions: Transaction[]; nextIncome: Income[]; nextPreferences: Preferences;
-    nextSheetsConfig: GoogleSheetsSyncConfig | null; nextDriveConnection: DriveConnection | null;
-    nextLastSynced: Date | null;
-  }) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const uid = cu.id;
-    await Promise.all([
-      replaceCollection('categories', payload.nextExpenseCategories, expenseCategoriesRef.current.map((i) => i.id)),
-      replaceCollection('income_categories', payload.nextIncomeCategories, incomeCategoriesRef.current.map((i) => i.id)),
-      replaceCollection('transactions', payload.nextTransactions, transactionsRef.current.map((i) => i.id), true),
-      replaceCollection('income', payload.nextIncome, incomeRef.current.map((i) => i.id)),
-      saveUserProfilePatch({
-        preferences: normalizePreferences(payload.nextPreferences),
-        googleSheetsConfig: payload.nextSheetsConfig, driveConnection: payload.nextDriveConnection,
-        lastSyncedAt: payload.nextLastSynced ? payload.nextLastSynced.toISOString() : null,
-      }),
-    ]);
-    clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories');
-  }, [replaceCollection, saveUserProfilePatch]);
-
-  const upsertBudgetDataInFirestore = useCallback(async (payload: {
-    nextExpenseCategories: ExpenseCategory[]; nextIncomeCategories: IncomeCategory[];
-    nextTransactions: Transaction[]; nextIncome: Income[]; nextPreferences: Preferences;
-    nextSheetsConfig: GoogleSheetsSyncConfig | null; nextDriveConnection: DriveConnection | null;
-    nextLastSynced: Date | null;
-  }) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const uid = cu.id;
-    if (payload.nextExpenseCategories.length > 0) await supabase.from('categories').upsert(payload.nextExpenseCategories.map((i) => ({ ...i, user_id: uid, updated_at: getIsoNow() })));
-    if (payload.nextIncomeCategories.length > 0) await supabase.from('income_categories').upsert(payload.nextIncomeCategories.map((i) => ({ ...i, user_id: uid, updated_at: getIsoNow() })));
-    if (payload.nextTransactions.length > 0) await supabase.from('transactions').upsert(payload.nextTransactions.map((i) => ({ ...i, user_id: uid, updated_at: getIsoNow() })));
-    if (payload.nextIncome.length > 0) await supabase.from('income').upsert(payload.nextIncome.map((i) => ({ ...i, user_id: uid })));
-    clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories');
-    await saveUserProfilePatch({
-      preferences: normalizePreferences(payload.nextPreferences),
-      googleSheetsConfig: payload.nextSheetsConfig, driveConnection: payload.nextDriveConnection,
-      lastSyncedAt: payload.nextLastSynced ? payload.nextLastSynced.toISOString() : null,
-    });
-  }, [saveUserProfilePatch]);
+    if (error) throw error;
+    const expense = createDefaultExpenseCategories();
+    const incomeDefaults = createDefaultIncomeCategories();
+    await saveExpenseCategories(nu.id, expense);
+    await saveIncomeCategories(nu.id, incomeDefaults);
+    applyExpenseCategories(expense, nu.id);
+    applyIncomeCategories(incomeDefaults, nu.id);
+  }, [applyExpenseCategories, applyIncomeCategories]);
 
   const beginGoogleAuth = async (withDriveScopes = false) => { await signInWithGoogle(withDriveScopes); };
 
@@ -573,9 +447,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const storedOwnerEmail = readStoredGoogleAccessTokenOwnerEmail();
       if (googleSheetsAccessToken && storedOwnerEmail && nextUser.email && storedOwnerEmail !== nextUser.email.trim().toLowerCase()) storeAccessToken(null);
       setBudgetId(nextUser.uid); setAuthError(null);
-      const cached = loadTransactionsCache(nextUser.uid);
-      if (cached.length > 0) setTransactions(cached);
-      if (uidChanged) setLoading(true);
+      if (uidChanged) { setLoading(true); setDataReady(false); }
     });
     return () => { subscription.unsubscribe(); };
   }, [googleSheetsAccessToken, resetBudgetState]);
@@ -583,90 +455,74 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     if (!user) return;
     const uid = user.uid;
-    const loadedState = { profile: false, categories: false, incomeCategories: false, transactions: false, income: false, recurringRules: false };
-    const remotePresence = { profile: false, categories: false, incomeCategories: false, transactions: false, income: false, recurringRules: false };
-    let seedingStarted = false;
-    const markLoaded = () => {
-      if (Object.values(loadedState).every(Boolean)) {
-        setAuthError(null); setLoading(false);
-        if (!Object.values(remotePresence).some(Boolean) && !seedingStarted) {
-          seedingStarted = true;
-          void seedUserFromLocalState().catch((error) => { console.error("Failed to seed local state into Supabase", error); setAuthError(formatAuthBootstrapError(error)); });
-        } else if (Object.values(remotePresence).some(Boolean)) { clearLocalState(); }
-      }
+    let cancelled = false;
+
+    const applyProfileRow = (row: Record<string, unknown>) => {
+      applyProfile({
+        preferences: row.preferences as Preferences,
+        googleSheetsConfig: (row.google_sheets_config as GoogleSheetsSyncConfig) || null,
+        driveConnection: (row.drive_connection as DriveConnection) || null,
+        plaidConnection: (row.plaid_connection as PlaidConnection) || null,
+        plaidCategoryMappings: Array.isArray(row.plaid_category_mappings) ? row.plaid_category_mappings : [],
+        tellerConnection: (row.teller_connection as TellerConnection) || null,
+        tellerCategoryMappings: Array.isArray(row.teller_category_mappings) ? row.teller_category_mappings : [],
+        lastSyncedAt: (row.last_synced_at as string) || null,
+        aiConfig: (row.ai_config as AiProviderConfig) || null,
+      });
+      setOnboardingCompleted(row.onboarding_completed == null ? true : Boolean(row.onboarding_completed));
+      setOnboardingStep(typeof row.onboarding_step === "number" ? row.onboarding_step : 0);
     };
-    const handleLoadError = (scope: string, error: unknown) => { console.error(`Supabase ${scope} load failed`, error); setAuthError(formatAuthBootstrapError(error)); setLoading(false); };
+    const loadRules = async () => {
+      const rules = await loadTable<RecurringRule & { user_id: string }>("recurring_rules", uid);
+      return rules.map((rule) => ({ ...rule, uid: rule.user_id }));
+    };
+    const cachedOr = async <T,>(name: string, load: () => Promise<T[]>) => readSessionCache<T>(uid, name) || load();
 
-    const subscriptions: { unsubscribe: () => void }[] = [];
-    const profileChannel = supabase.channel(`profile-${uid}`);
-    profileChannel.on('postgres_changes' as any, { event: '*', schema: 'public', table: 'users', filter: `id=eq.${uid}` }, (payload: any) => {
-      const data = payload.new as Record<string, unknown> || {};
-      if (data && typeof data === 'object' && 'id' in data) {
-        remotePresence.profile = true;
-        setPreferences(normalizePreferences(data.preferences as Preferences | undefined | null));
-        setGoogleSheetsConfig(data.google_sheets_config as GoogleSheetsSyncConfig | null || null);
-        setDriveConnection(data.drive_connection as DriveConnection | null || null);
-        setPlaidConnection(data.plaid_connection as PlaidConnection | null || null);
-        setPlaidCategoryMappings(Array.isArray(data.plaid_category_mappings) ? data.plaid_category_mappings as PlaidCategoryMapping[] : []);
-        setTellerConnection(data.teller_connection as TellerConnection | null || null);
-        setTellerCategoryMappings(Array.isArray(data.teller_category_mappings) ? data.teller_category_mappings as TellerCategoryMapping[] : []);
-        setLastSynced(data.last_synced_at ? new Date(data.last_synced_at as string) : null);
-        setAiConfig(data.ai_config as AiProviderConfig | null || null);
-        setOnboardingCompleted(data.onboarding_completed == null ? true : Boolean(data.onboarding_completed));
-        setOnboardingStep(typeof data.onboarding_step === 'number' ? data.onboarding_step : 0);
-        loadedState.profile = true; markLoaded();
+    const load = async () => {
+      const cachedTransactions = readTransactionsCache(uid);
+      if (cachedTransactions.length > 0) applyTransactions(migrateTransactions(cachedTransactions));
+
+      const [profile, expense, incomeCats, allTransactions, incomeRows, rules] = await Promise.all([
+        supabase.from("users").select("*").eq("id", uid).maybeSingle(),
+        cachedOr("expenseCategories", () => loadTable<ExpenseCategory>("categories", uid)),
+        cachedOr("incomeCategories", () => loadTable<IncomeCategory>("income_categories", uid)),
+        syncTransactions(uid),
+        loadTable<Income>("income", uid),
+        cachedOr("recurringRules", loadRules),
+      ]);
+      if (cancelled) return;
+      if (profile.error) throw profile.error;
+
+      applyTransactions(migrateTransactions(allTransactions));
+      applyIncome(migrateIncomeRecords(incomeRows));
+      applyRecurringRules(rules, uid);
+      if (profile.data) {
+        applyProfileRow(profile.data);
+        applyExpenseCategories(migrateExpenseCategories(expense), expense.length > 0 ? uid : undefined);
+        applyIncomeCategories(incomeCats.length > 0 ? migrateIncomeCategories(incomeCats) : createDefaultIncomeCategories(), incomeCats.length > 0 ? uid : undefined);
+      } else {
+        await createNewAccount();
       }
-    }).subscribe();
-    subscriptions.push(profileChannel);
+      if (cancelled) return;
+      setAuthError(null); setDataReady(true); setLoading(false);
+    };
+    load().catch((error) => {
+      if (cancelled) return;
+      console.error("Failed to load the budget", error);
+      setAuthError(formatAuthBootstrapError(error)); setLoading(false);
+    });
 
-    // Initial profile fetch — realtime only fires on changes, not on first load
-    Promise.resolve(supabase.from('users').select('*').eq('id', uid).single()).then(({ data, error }) => {
-      if (error && error.code !== 'PGRST116') { handleLoadError('profile', error); return; }
-      if (data) {
-        remotePresence.profile = true;
-        setPreferences(normalizePreferences(data.preferences as Preferences | undefined | null));
-        setGoogleSheetsConfig(data.google_sheets_config as GoogleSheetsSyncConfig | null || null);
-        setDriveConnection(data.drive_connection as DriveConnection | null || null);
-        setPlaidConnection(data.plaid_connection as PlaidConnection | null || null);
-        setPlaidCategoryMappings(Array.isArray(data.plaid_category_mappings) ? data.plaid_category_mappings as PlaidCategoryMapping[] : []);
-        setTellerConnection(data.teller_connection as TellerConnection | null || null);
-        setTellerCategoryMappings(Array.isArray(data.teller_category_mappings) ? data.teller_category_mappings as TellerCategoryMapping[] : []);
-        setLastSynced(data.last_synced_at ? new Date(data.last_synced_at as string) : null);
-        setAiConfig(data.ai_config as AiProviderConfig | null || null);
-        setOnboardingCompleted((data as Record<string, unknown>).onboarding_completed == null ? true : Boolean((data as Record<string, unknown>).onboarding_completed));
-        setOnboardingStep(typeof (data as Record<string, unknown>).onboarding_step === 'number' ? (data as Record<string, unknown>).onboarding_step as number : 0);
-      }
-      loadedState.profile = true; markLoaded();
-    }).catch((err: unknown) => handleLoadError('profile', err));
-
-    const rulesChannel = supabase.channel(`recurring-rules-${uid}`);
-    rulesChannel.on('postgres_changes' as any, { event: '*', schema: 'public', table: 'recurring_rules', filter: `user_id=eq.${uid}` }, () => {
-      Promise.resolve(supabase.from('recurring_rules').select('*').eq('user_id', uid)).then(({ data }) => {
-        if (data) { const rules = data as unknown as RecurringRule[]; writeSessionCache(uid, 'recurringRules', rules); setRecurringRules(rules); }
-      }).catch((err: unknown) => handleLoadError('recurring rules listener', err));
-    }).subscribe();
-    subscriptions.push(rulesChannel);
-
-    const cachedCat = readSessionCache<ExpenseCategory>(uid, 'expenseCategories');
-    if (cachedCat) { remotePresence.categories = cachedCat.length > 0; setExpenseCategories(cachedCat.length > 0 ? migrateExpenseCategories(cachedCat) : createDefaultExpenseCategories()); loadedState.categories = true; markLoaded(); }
-    else { Promise.resolve(supabase.from('categories').select('*').eq('user_id', uid)).then(({ data, error }) => { if (error) { handleLoadError('categories', error); return; } const nc = (data || []) as unknown as ExpenseCategory[]; writeSessionCache(uid, 'expenseCategories', nc); remotePresence.categories = nc.length > 0; setExpenseCategories(nc.length > 0 ? migrateExpenseCategories(nc) : createDefaultExpenseCategories()); loadedState.categories = true; markLoaded(); }).catch((err: unknown) => handleLoadError('categories', err)); }
-
-    const cachedIC = readSessionCache<IncomeCategory>(uid, 'incomeCategories');
-    if (cachedIC) { remotePresence.incomeCategories = cachedIC.length > 0; setIncomeCategories(cachedIC.length > 0 ? migrateIncomeCategories(cachedIC) : createDefaultIncomeCategories()); loadedState.incomeCategories = true; markLoaded(); }
-    else { Promise.resolve(supabase.from('income_categories').select('*').eq('user_id', uid)).then(({ data, error }) => { if (error) { handleLoadError('income categories', error); return; } const nic = (data || []) as unknown as IncomeCategory[]; writeSessionCache(uid, 'incomeCategories', nic); remotePresence.incomeCategories = nic.length > 0; setIncomeCategories(nic.length > 0 ? migrateIncomeCategories(nic) : createDefaultIncomeCategories()); loadedState.incomeCategories = true; markLoaded(); }).catch((err: unknown) => handleLoadError('income categories', err)); }
-
-    const cachedTx = loadTransactionsCache(uid);
-    if (cachedTx.length > 0) { remotePresence.transactions = true; setTransactions(cachedTx); transactionsRef.current = cachedTx; }
-    Promise.resolve(incrementalTransactionSync(uid)).then((merged) => { remotePresence.transactions = merged.length > 0; setTransactions(merged); transactionsRef.current = merged; loadedState.transactions = true; markLoaded(); }).catch((err: unknown) => handleLoadError("transactions", err));
-
-    Promise.resolve(supabase.from('income').select('*').eq('user_id', uid)).then(({ data, error }) => { if (error) { handleLoadError('income', error); return; } const ni = migrateIncomeRecords((data || []) as unknown as Income[]); remotePresence.income = ni.length > 0; setIncome(ni); loadedState.income = true; markLoaded(); }).catch((err: unknown) => handleLoadError("income", err));
-
-    const cachedRR = readSessionCache<RecurringRule>(uid, 'recurringRules');
-    if (cachedRR) { remotePresence.recurringRules = cachedRR.length > 0; setRecurringRules(cachedRR); loadedState.recurringRules = true; markLoaded(); }
-    else { Promise.resolve(supabase.from('recurring_rules').select('*').eq('user_id', uid)).then(({ data, error }) => { if (error) { handleLoadError('recurring rules', error); return; } const nrr = (data || []) as unknown as RecurringRule[]; writeSessionCache(uid, 'recurringRules', nrr); remotePresence.recurringRules = nrr.length > 0; setRecurringRules(nrr); loadedState.recurringRules = true; markLoaded(); }).catch((err: unknown) => handleLoadError('recurring rules', err)); }
-
-    return () => { subscriptions.forEach((s) => s.unsubscribe()); };
-  }, [seedUserFromLocalState, user]);
+    // Changes made on another device.
+    const channel = supabase.channel(`budget-${uid}`)
+      .on("postgres_changes" as any, { event: "UPDATE", schema: "public", table: "users", filter: `id=eq.${uid}` }, (payload: any) => {
+        if (payload.new?.id === uid) applyProfileRow(payload.new);
+      })
+      .on("postgres_changes" as any, { event: "*", schema: "public", table: "recurring_rules", filter: `user_id=eq.${uid}` }, () => {
+        void loadRules().then((rules) => { if (!cancelled) applyRecurringRules(rules, uid); }).catch((error) => console.error("Failed to refresh recurring rules", error));
+      })
+      .subscribe();
+    return () => { cancelled = true; void supabase.removeChannel(channel); };
+  }, [applyExpenseCategories, applyIncome, applyIncomeCategories, applyProfile, applyRecurringRules, applyTransactions, createNewAccount, user]);
 
   const ensureSignedInWithDriveScopes = async () => {
     let currentToken = googleSheetsAccessToken;
@@ -711,18 +567,36 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setDriveSyncError(null);
   };
 
+  /** Makes the app match the Drive copy. Saves the new rows first, so a failure never loses data. */
   const loadBudgetFromDrive = async () => {
     const token = googleSheetsAccessToken; const cc = driveConnectionRef.current;
     if (!token || !cc?.budgetFileId) throw new Error("No Drive budget file connected yet.");
     setIsSyncing(true); loadingDriveRef.current = true;
     try {
-      const raw = await readBudgetFileContent(token, cc.budgetFileId);
-      const parsed = parseBudgetDataFile(raw);
-      await replaceBudgetDataInFirestore({
-        nextExpenseCategories: parsed.expenseCategories.length > 0 ? parsed.expenseCategories : createDefaultExpenseCategories(),
-        nextIncomeCategories: parsed.incomeCategories, nextTransactions: parsed.transactions, nextIncome: parsed.income,
-        nextPreferences: preferencesRef.current, nextSheetsConfig: parsed.googleSheetsConfig,
-        nextDriveConnection: { ...cc, lastRestoreAt: getIsoNow(), lastError: null }, nextLastSynced: new Date(),
+      const uid = await requireUserId();
+      const parsed = parseBudgetDataFile(await readBudgetFileContent(token, cc.budgetFileId));
+      const next = {
+        expenseCategories: parsed.expenseCategories.length > 0 ? parsed.expenseCategories : expenseCategoriesRef.current,
+        incomeCategories: parsed.incomeCategories.length > 0 ? parsed.incomeCategories : incomeCategoriesRef.current,
+        transactions: migrateTransactions(parsed.transactions), income: migrateIncomeRecords(parsed.income),
+      };
+      const missing = (current: Array<{ id: string }>, kept: Array<{ id: string }>) => {
+        const ids = new Set(kept.map((item) => item.id));
+        return current.filter((item) => !ids.has(item.id)).map((item) => item.id);
+      };
+      await saveExpenseCategories(uid, next.expenseCategories);
+      await saveIncomeCategories(uid, next.incomeCategories);
+      await saveTransactions(uid, next.transactions);
+      await saveIncome(uid, next.income);
+      await softDeleteRows("categories", uid, missing(expenseCategoriesRef.current, next.expenseCategories));
+      await softDeleteRows("income_categories", uid, missing(incomeCategoriesRef.current, next.incomeCategories));
+      await softDeleteRows("transactions", uid, missing(transactionsRef.current, next.transactions));
+      await softDeleteRows("income", uid, missing(incomeRef.current, next.income));
+      applyExpenseCategories(next.expenseCategories, uid); applyIncomeCategories(next.incomeCategories, uid);
+      applyTransactions(next.transactions, uid); applyIncome(next.income);
+      await saveUserProfilePatch({
+        ...(parsed.googleSheetsConfig ? { googleSheetsConfig: parsed.googleSheetsConfig } : {}),
+        driveConnection: { ...cc, lastRestoreAt: getIsoNow(), lastError: null }, lastSyncedAt: getIsoNow(),
       });
       setDriveSyncError(null);
     } finally { loadingDriveRef.current = false; setIsSyncing(false); }
@@ -746,14 +620,18 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const budgetFile = await ensureBudgetFile(token, { folderId: folder.folderId, budgetFileName: DEFAULT_BUDGET_FILE_NAME }, JSON.stringify(payload, null, 2));
       const nextConnection: DriveConnection = { folderId: folder.folderId, folderName: folder.folderName, folderUrl: folder.folderUrl, budgetFileId: budgetFile.fileId, budgetFileName: budgetFile.fileName, connectedAt: getIsoNow(), lastMirrorAt: null, lastRestoreAt: null, lastError: null };
       await saveUserProfilePatch({ driveConnection: nextConnection }); setDriveSyncError(null);
-      try { await loadBudgetFromDrive(); } catch { await saveBudgetToDrive(); }
+      // Only an empty budget is filled from Drive. Connecting must never replace existing data.
+      if (transactionsRef.current.length === 0 && incomeRef.current.length === 0) await loadBudgetFromDrive();
+      else await saveBudgetToDrive();
     } finally { setIsSyncing(false); }
   };
 
   const disconnectDriveFolder = () => { void saveUserProfilePatch({ driveConnection: null }); setDriveSyncError(null); };
 
+  const driveFolderId = driveConnection?.folderId;
   useEffect(() => {
-    if (!googleSheetsAccessToken || !driveConnection || loadingDriveRef.current) return;
+    // Wait for the full budget: saving earlier would replace the Drive copy with an empty one.
+    if (!dataReady || !googleSheetsAccessToken || !driveFolderId || loadingDriveRef.current) return;
     if (autoSaveTimerRef.current) window.clearTimeout(autoSaveTimerRef.current);
     autoSaveTimerRef.current = window.setTimeout(() => {
       setBackingUp(true);
@@ -764,642 +642,437 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }).finally(() => setBackingUp(false));
     }, 1200);
     return () => { if (autoSaveTimerRef.current) window.clearTimeout(autoSaveTimerRef.current); };
-  }, [driveConnection, expenseCategories, googleSheetsAccessToken, googleSheetsConfig, income, incomeCategories, transactions]);
+    // Not driveConnection itself: each save updates it, which would start the next save forever.
+  }, [dataReady, driveFolderId, expenseCategories, googleSheetsAccessToken, income, incomeCategories, transactions]);
 
   const signIn = async () => { await beginGoogleAuth(false); };
 
-  const logout = async () => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    const uid = cu?.id;
-    clearLocalState();
-    if (uid) { clearTransactionsCache(uid); clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories'); clearSessionCache(uid, 'recurringRules'); }
+  const clearBrowserData = (uid?: string) => {
+    localStorage.removeItem(LOCAL_STATE_KEY);
+    if (uid) {
+      clearTransactionsCache(uid);
+      clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories'); clearSessionCache(uid, 'recurringRules');
+    }
+    // The AI conversation and other per-tab state.
+    Object.keys(sessionStorage).filter((key) => /^vibebudget/i.test(key)).forEach((key) => sessionStorage.removeItem(key));
     storeAccessToken(null);
-    await supabase.auth.signOut();
+  };
+
+  const logout = async () => {
+    clearBrowserData(user?.uid);
+    const { error } = await supabase.auth.signOut();
+    if (error) await supabase.auth.signOut({ scope: "local" }); // Offline: at least sign out here.
   };
 
   const deleteAccount = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) throw new Error("Not signed in.");
-    const res = await fetch("/api/account/delete", {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || "Failed to delete account.");
-    }
-    // Clear all local state then sign out (auth user is gone server-side)
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    const uid = cu?.id;
-    clearLocalState();
-    if (uid) { clearTransactionsCache(uid); clearSessionCache(uid, 'expenseCategories'); clearSessionCache(uid, 'incomeCategories'); clearSessionCache(uid, 'recurringRules'); }
-    storeAccessToken(null);
-    await supabase.auth.signOut();
+    const uid = await requireUserId();
+    await apiJson("/api/account/delete", { method: "DELETE" });
+    clearBrowserData(uid);
+    // Saved sheet mappings and import history belong to the deleted account too.
+    Object.keys(localStorage).filter((key) => /^(googleSheetImport|vibebudget|vb_|settings_|impex_)/i.test(key)).forEach((key) => localStorage.removeItem(key));
+    await supabase.auth.signOut({ scope: "local" });
   };
 
-  const buildSheetRowsForPull = async (
-    token: string,
-    config: GoogleSheetsSyncConfig,
-    mode: GoogleSheetsSyncMode,
-  ): Promise<{ rows: any[]; count: number }> => {
-    const allRows: any[] = [];
-    let totalCount = 0;
-    const expMapping = config.expenseMapping;
-    const incMapping = config.incomeMapping;
-    const expenseReady = Boolean(expMapping.date && expMapping.vendor && expMapping.amount && expMapping.category);
-    const incomeReady = Boolean(incMapping.date && incMapping.source && incMapping.amount && incMapping.category);
-    const readDraftValues = async (sheetName: string, draft: SheetRangeDraft | undefined): Promise<{ values: string[]; dataStartRowNumber: number }> => {
-      const sanitizedSheetName = normalizeSheetName(sheetName);
-      const startCell = draft?.startCell || "";
-      const parsedStart = parseA1CellReference(startCell);
-      if (!parsedStart) return { values: [], dataStartRowNumber: 2 };
-      const dataStartRowNumber = parsedStart.rowIndex + 1;
-      const columnLetter = parsedStart.cellRef.replace(/[0-9]+$/, "");
-      if (draft?.noEnd || !draft?.endCell) {
-        // Open-ended column read (col{start}:col) captures EVERY data row: backdated
-        // rows that sorting pushed above the previous max, and rows past internal blank
-        // gaps. The old empty-run walker stopped after 3 blank rows and read each column
-        // independently, which truncated long sheets and misaligned columns.
-        const range = `'${sanitizedSheetName.replace(/'/g, "''")}'!${columnLetter}${dataStartRowNumber}:${columnLetter}`;
-        const response = await getSheetValues(token, config.spreadsheetId, range);
-        const rows = response.values || [];
-        const values = rows.map((row) => (row[0] || "").trim());
-        return { values, dataStartRowNumber };
-      }
-      const range = `'${sanitizedSheetName.replace(/'/g, "''")}'!${parsedStart.cellRef}:${draft.endCell}`;
-      const response = await getSheetValues(token, config.spreadsheetId, range);
-      const rows = response.values || [];
-      const values = rows.slice(1).map((row) => (row[0] || "").trim());
-      return { values, dataStartRowNumber };
+  /** Classifies rows from a sheet or bank feed. Unlike a CSV, their categories are created when missing. */
+  const previewRows = (
+    source: ImportSource,
+    rows: { expenses: unknown[]; income: unknown[] },
+    deleted: { transactions: Transaction[]; income: Income[] },
+  ): ImportBatch => {
+    const existing = {
+      transactions: [...transactionsRef.current, ...deleted.transactions], income: [...incomeRef.current, ...deleted.income],
+      incomeCategories: incomeCategoriesRef.current,
+      expenseCategories: [
+        ...expenseCategoriesRef.current,
+        ...rows.expenses.map((row: any) => ({ id: "", name: normalizeExpenseCategoryName(String((Array.isArray(row) ? row : row.__row)[3] || "")), target_amount: 0 })),
+      ].filter((category) => category.name),
     };
-    const readErrors: string[] = [];
-    if (expenseReady) {
-      try {
-        const expDate = await readDraftValues(config.expensesSheetName, config.expenseRangeDrafts?.date);
-        const expVendor = await readDraftValues(config.expensesSheetName, config.expenseRangeDrafts?.vendor);
-        const expAmount = await readDraftValues(config.expensesSheetName, config.expenseRangeDrafts?.amount);
-        const expCategory = await readDraftValues(config.expensesSheetName, config.expenseRangeDrafts?.category);
-        const expNotes = await readDraftValues(config.expensesSheetName, config.expenseRangeDrafts?.notes);
-        const expStartRow = expDate.dataStartRowNumber || config.expensesDataStartRow || 2;
-        const expRowCount = Math.max(expDate.values.length, expVendor.values.length, expAmount.values.length, expCategory.values.length, expNotes.values.length);
-        for (let offset = 0; offset < expRowCount; offset += 1) {
-          // Always scan every row regardless of mode — content-based dedup (stable source
-          // id + fallback fingerprint) decides what is new vs. already imported. Row-number
-          // cursors broke whenever the sheet was re-sorted by date.
-          const absRowIndex = expStartRow + offset - 1;
-          const date = (expDate.values[offset] || "").trim();
-          const vendor = (expVendor.values[offset] || "").trim();
-          const amountRaw = (expAmount.values[offset] || "").trim();
-          const category = (expCategory.values[offset] || "").trim();
-          const notes = (expNotes.values[offset] || "").trim();
-          const amount = Number.parseFloat(amountRaw.replace(/[^-0-9.]/g, "")) || 0;
-          if (!date || !vendor || amount <= 0) continue;
-          const normalizedDate = normalizeDateString(date) || date;
-          const sourceId = getStableImportedExpenseId({
-            date: normalizedDate,
-            vendor,
-            amount,
-            category_name: category,
-            notes,
-          });
-          totalCount += 1;
-          allRows.push({
-            __row: [date, vendor, amount, category, notes],
-            __sourceId: sourceId,
-            __rowNumber: absRowIndex,
-            __rawDescription: [normalizedDate, vendor, amount, category, notes].join(", "),
-          });
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Unknown Google Sheets read error";
-        readErrors.push(`Expenses read failed (${config.expensesSheetName}): ${message}`);
-      }
-    }
-    if (incomeReady) {
-      try {
-        const incDate = await readDraftValues(config.incomeSheetName, config.incomeRangeDrafts?.date);
-        const incSource = await readDraftValues(config.incomeSheetName, config.incomeRangeDrafts?.source);
-        const incAmount = await readDraftValues(config.incomeSheetName, config.incomeRangeDrafts?.amount);
-        const incCategory = await readDraftValues(config.incomeSheetName, config.incomeRangeDrafts?.category);
-        const incNotes = await readDraftValues(config.incomeSheetName, config.incomeRangeDrafts?.notes);
-        const incStartRow = incDate.dataStartRowNumber || config.incomeDataStartRow || 2;
-        const incRowCount = Math.max(incDate.values.length, incSource.values.length, incAmount.values.length, incCategory.values.length, incNotes.values.length);
-        for (let offset = 0; offset < incRowCount; offset += 1) {
-          // Scan every row; content dedup decides new vs. already imported (see expenses above).
-          const absRowIndex = incStartRow + offset - 1;
-          const date = (incDate.values[offset] || "").trim();
-          const source = (incSource.values[offset] || "").trim();
-          const amountRaw = (incAmount.values[offset] || "").trim();
-          const category = (incCategory.values[offset] || "").trim();
-          const notes = (incNotes.values[offset] || "").trim();
-          const amount = Number.parseFloat(amountRaw.replace(/[^-0-9.]/g, "")) || 0;
-          if (!date || !source || amount <= 0) continue;
-          const normalizedDate = normalizeDateString(date) || date;
-          const sourceId = getStableImportedIncomeId({
-            date: normalizedDate,
-            source,
-            amount,
-            category,
-            notes,
-          });
-          totalCount += 1;
-          allRows.push({
-            __row: [date, source, amount, category, notes],
-            __sourceId: sourceId,
-            __rowNumber: absRowIndex,
-            __rawDescription: [normalizedDate, source, amount, category, notes].join(", "),
-          });
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Unknown Google Sheets read error";
-        readErrors.push(`Income read failed (${config.incomeSheetName}): ${message}`);
-      }
-    }
-    if (allRows.length === 0 && readErrors.length > 0) throw new Error(readErrors.join(" | "));
-    return { rows: allRows, count: totalCount };
+    const expense = previewImportBatch({ source, payload: rows.expenses, options: { type: "expenses", hasHeader: false }, existing });
+    const incomeBatch = previewImportBatch({ source, payload: rows.income, options: { type: "income", hasHeader: false }, existing });
+    const expenseIds = new Set(existing.transactions.map((item) => item.id));
+    const sum = (key: keyof ImportBatch["summary"]) => expense.summary[key] + incomeBatch.summary[key];
+    return {
+      ...expense,
+      records: [...expense.records, ...incomeBatch.records],
+      ignoredRows: expense.ignoredRows + incomeBatch.ignoredRows,
+      warnings: [...expense.warnings, ...incomeBatch.warnings],
+      unmatchedExistingIds: [
+        ...(expense.unmatchedExistingIds || []).filter((id) => expenseIds.has(id)),
+        ...(incomeBatch.unmatchedExistingIds || []).filter((id) => !expenseIds.has(id)),
+      ],
+      summary: { total: sum("total"), new: sum("new"), duplicate: sum("duplicate"), warning: sum("warning"), invalid: sum("invalid") },
+    };
   };
 
-  const syncGoogleSheets = async (direction: GoogleSheetsSyncDirection = "pull", options?: GoogleSheetsSyncOptions): Promise<GooglePullSummary | void> => {
+  const previewGoogleSheetsPull = async (mode: GoogleSheetsSyncMode = "incremental"): Promise<GooglePullPreviewResult> => {
+    const config = sheetsConfigRef.current;
+    if (!googleSheetsAccessToken || !config) throw new Error("Configure Google Sheets first.");
+    const uid = await requireUserId();
+    const [sheet, deleted] = await Promise.all([readSheetForPull(googleSheetsAccessToken, config), loadDeletedImports(uid, "google_sheet")]);
+    const batch = previewRows("google_sheet", sheet, deleted);
+    const unmatched = new Set(batch.unmatchedExistingIds);
+    // Only rows that a pull created. Rows from the one-time importer may come from another sheet.
+    const isMissing = (item: Transaction | Income) => unmatched.has(item.id) && /^sheet-(expense|income)-/.test(item.source_id || "");
+    return {
+      mode,
+      fetched: sheet.expenses.length + sheet.income.length,
+      cursor: { expenses: sheet.expenses.length, income: sheet.income.length },
+      batch,
+      ...(mode === "full_reconcile" ? {
+        missingFromSheet: {
+          // An empty tab is far more likely to be a mistake than a wish to delete everything.
+          transactions: sheet.expenses.length > 0 ? transactionsRef.current.filter(isMissing) : [],
+          income: sheet.income.length > 0 ? incomeRef.current.filter(isMissing) : [],
+        },
+      } : {}),
+    };
+  };
+
+  const recordPull = async (pullSummary: GooglePullSummary) => {
+    setGooglePullSummary(pullSummary); setGoogleSheetsError(null);
+    const config = sheetsConfigRef.current;
+    if (!config) return;
+    await saveUserProfilePatch({ googleSheetsConfig: { ...config, lastPullSummary: pullSummary, lastPullAt: getIsoNow(), lastSyncedAt: getIsoNow(), lastError: null } });
+  };
+
+  const syncGoogleSheets = async (_direction: GoogleSheetsSyncDirection = "pull", options?: GoogleSheetsSyncOptions): Promise<GooglePullSummary | void> => {
     if (!googleSheetsAccessToken || !sheetsConfigRef.current) throw new Error("Configure Google Sheets first.");
     if (syncInFlightRef.current) return;
     syncInFlightRef.current = true;
-    setGoogleSheetsSyncing(true);
-    setGoogleSheetsError(null);
-    setGooglePullSummary(null);
+    setGoogleSheetsSyncing(true); setGoogleSheetsError(null); setGooglePullSummary(null);
     try {
-      if (direction === "pull" || direction === "both") {
-        const mode = options?.mode || "incremental";
-        const { rows, count } = await buildSheetRowsForPull(googleSheetsAccessToken, sheetsConfigRef.current, mode);
-        let fetched = count;
-        let imported = 0; let duplicateSkipped = 0; let invalidSkipped = 0;
-        const expenseRows = rows.filter((r: any) => !r.__sourceId?.includes("income-"));
-        const incomeRows = rows.filter((r: any) => r.__sourceId?.includes("income-"));
-        if (rows.length > 0) {
-          if (expenseRows.length > 0) {
-            const batch = previewImportBatch({ source: "google_sheet", payload: expenseRows, options: { type: "expenses", hasHeader: false }, existing: { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current } });
-            const summary = await commitImport(batch, { includeDuplicates: false });
-            imported += summary.imported; duplicateSkipped += batch.summary.duplicate; invalidSkipped += batch.summary.invalid;
-          }
-          if (incomeRows.length > 0) {
-            const batch = previewImportBatch({ source: "google_sheet", payload: incomeRows, options: { type: "income", hasHeader: false }, existing: { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current } });
-            const summary = await commitImport(batch, { includeDuplicates: false });
-            imported += summary.imported; duplicateSkipped += batch.summary.duplicate; invalidSkipped += batch.summary.invalid;
-          }
-        }
-        const netNew = imported;
-        const pullSummary: GooglePullSummary = { fetched, imported, duplicateSkipped, invalidSkipped, netNew, mode };
-        setGooglePullSummary(pullSummary);
-        const configAfterPull = sheetsConfigRef.current;
-        if (configAfterPull && mode === "incremental") {
-          const newCursor: Record<string, number> = { ...(configAfterPull.incrementalCursor || {}) };
-          const maxExpenseRow = expenseRows.reduce((max: number, r: any) => Math.max(max, getGoogleSheetPullRowNumber(r)), newCursor.expenses || 0);
-          const maxIncomeRow = incomeRows.reduce((max: number, r: any) => Math.max(max, getGoogleSheetPullRowNumber(r)), newCursor.income || 0);
-          newCursor.expenses = Math.max(newCursor.expenses || 0, maxExpenseRow); newCursor.income = Math.max(newCursor.income || 0, maxIncomeRow);
-          const nextConfig: GoogleSheetsSyncConfig = { ...configAfterPull, incrementalCursor: newCursor, lastPullSummary: pullSummary, lastPullAt: getIsoNow(), lastError: null };
-          await saveUserProfilePatch({ googleSheetsConfig: nextConfig }); setGoogleSheetsError(null); return pullSummary;
-        }
-        const configAfterPullSimple = sheetsConfigRef.current;
-        if (configAfterPullSimple) {
-          const nextConfig: GoogleSheetsSyncConfig = { ...configAfterPullSimple, lastPullSummary: pullSummary, lastPullAt: getIsoNow(), lastError: null };
-          await saveUserProfilePatch({ googleSheetsConfig: nextConfig });
-        }
-        setGoogleSheetsError(null); return pullSummary;
-      }
+      const { mode, fetched, batch } = await previewGoogleSheetsPull(options?.mode || "incremental");
+      const { imported } = await commitImport(batch, { includeDuplicates: false });
+      const pullSummary: GooglePullSummary = {
+        fetched, imported, duplicateSkipped: batch.summary.duplicate, invalidSkipped: batch.summary.invalid, netNew: imported, mode,
+      };
+      await recordPull(pullSummary);
+      return pullSummary;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Google Sheets sync failed.";
       setGoogleSheetsError(message);
-      if (sheetsConfigRef.current) await saveUserProfilePatch({ googleSheetsConfig: { ...sheetsConfigRef.current, lastError: message } });
+      const config = sheetsConfigRef.current;
+      // Best effort: failing to note the error must not hide the error itself.
+      if (config) await saveUserProfilePatch({ googleSheetsConfig: { ...config, lastError: message } }).catch(() => undefined);
       throw error;
     } finally { syncInFlightRef.current = false; setGoogleSheetsSyncing(false); }
   };
 
-  const previewGoogleSheetsPull = async (mode: GoogleSheetsSyncMode = "incremental"): Promise<GooglePullPreviewResult> => {
-    if (!googleSheetsAccessToken || !sheetsConfigRef.current) throw new Error("Configure Google Sheets first.");
-    const { rows, count } = await buildSheetRowsForPull(googleSheetsAccessToken, sheetsConfigRef.current, mode);
-    const expenseRows = rows.filter((r: any) => !r.__sourceId?.includes("income-"));
-    const incomeRows = rows.filter((r: any) => r.__sourceId?.includes("income-"));
-    const expenseBatch = previewImportBatch({
-      source: "google_sheet",
-      payload: expenseRows,
-      options: { type: "expenses", hasHeader: false },
-      existing: {
-        transactions: transactionsRef.current,
-        income: incomeRef.current,
-        expenseCategories: expenseCategoriesRef.current,
-        incomeCategories: incomeCategoriesRef.current,
-      },
-    });
-    const incomeBatch = previewImportBatch({
-      source: "google_sheet",
-      payload: incomeRows,
-      options: { type: "income", hasHeader: false },
-      existing: {
-        transactions: transactionsRef.current,
-        income: incomeRef.current,
-        expenseCategories: expenseCategoriesRef.current,
-        incomeCategories: incomeCategoriesRef.current,
-      },
-    });
-    const cursorBase = sheetsConfigRef.current.incrementalCursor || {};
-    const maxExpenseRow = expenseRows.reduce((max: number, r: any) => Math.max(max, getGoogleSheetPullRowNumber(r)), cursorBase.expenses || 0);
-    const maxIncomeRow = incomeRows.reduce((max: number, r: any) => Math.max(max, getGoogleSheetPullRowNumber(r)), cursorBase.income || 0);
-    const batch: ImportBatch = {
-      id: `google-sheet-preview-${Date.now()}`,
-      source: "google_sheet",
-      createdAt: new Date().toISOString(),
-      records: [...expenseBatch.records, ...incomeBatch.records],
-      ignoredRows: expenseBatch.ignoredRows + incomeBatch.ignoredRows,
-      warnings: [...expenseBatch.warnings, ...incomeBatch.warnings],
-      summary: {
-        total: expenseBatch.summary.total + incomeBatch.summary.total,
-        new: expenseBatch.summary.new + incomeBatch.summary.new,
-        duplicate: expenseBatch.summary.duplicate + incomeBatch.summary.duplicate,
-        warning: expenseBatch.summary.warning + incomeBatch.summary.warning,
-        invalid: expenseBatch.summary.invalid + incomeBatch.summary.invalid,
-      },
-    };
-    return {
-      mode,
-      fetched: count,
-      cursor: { expenses: maxExpenseRow, income: maxIncomeRow },
-      batch,
-    };
-  };
-
-  const commitGoogleSheetsPullPreview = async (preview: GooglePullPreviewResult, recordIds: string[]): Promise<GooglePullSummary> => {
-    const selected = new Set(recordIds);
-    const selectedRecords = preview.batch.records.filter((record) => selected.has(record.id));
-    const commitSummary = await commitImport(preview.batch, { includeDuplicates: false, recordIds });
-    const duplicateSkipped = selectedRecords.filter((record) => record.status === "duplicate").length;
-    const invalidSkipped = selectedRecords.filter((record) => record.status === "invalid").length;
-    const pullSummary: GooglePullSummary = {
-      fetched: preview.fetched,
-      imported: commitSummary.imported,
-      duplicateSkipped,
-      invalidSkipped,
-      netNew: commitSummary.imported,
-      mode: preview.mode,
-    };
-    const currentConfig = sheetsConfigRef.current;
-    if (currentConfig) {
-      const nextConfig: GoogleSheetsSyncConfig = {
-        ...currentConfig,
-        incrementalCursor: {
-          ...(currentConfig.incrementalCursor || {}),
-          expenses: Math.max(currentConfig.incrementalCursor?.expenses || 0, preview.cursor.expenses || 0),
-          income: Math.max(currentConfig.incrementalCursor?.income || 0, preview.cursor.income || 0),
-        },
-        lastPullSummary: pullSummary,
-        lastPullAt: getIsoNow(),
-        lastError: null,
-      };
-      await saveUserProfilePatch({ googleSheetsConfig: nextConfig });
-      setGoogleSheetsConfig(nextConfig);
+  const commitGoogleSheetsPullPreview = async (preview: GooglePullPreviewResult, recordIds: string[], removeMissing = false): Promise<GooglePullSummary> => {
+    // A row ticked by hand is imported even when it looks like a duplicate.
+    const { imported } = await commitImport(preview.batch, { includeDuplicates: true, recordIds });
+    if (removeMissing && preview.missingFromSheet) {
+      const uid = await requireUserId();
+      const txIds = preview.missingFromSheet.transactions.map((item) => item.id);
+      const incomeIds = preview.missingFromSheet.income.map((item) => item.id);
+      // Without its source id, a row that returns to the sheet later is imported again.
+      await patchRows("transactions", uid, txIds, { deleted: true, source_id: null });
+      await patchRows("income", uid, incomeIds, { deleted: true, source_id: null });
+      applyTransactions(transactionsRef.current.filter((item) => !txIds.includes(item.id)), uid);
+      applyIncome(incomeRef.current.filter((item) => !incomeIds.includes(item.id)));
     }
-    setGooglePullSummary(pullSummary);
-    setGoogleSheetsError(null);
+    const picked = new Set(recordIds);
+    const left = preview.batch.records.filter((record) => !picked.has(record.id));
+    const pullSummary: GooglePullSummary = {
+      fetched: preview.fetched, imported, netNew: imported, mode: preview.mode,
+      duplicateSkipped: left.filter((record) => record.status === "duplicate").length,
+      invalidSkipped: left.filter((record) => record.status === "invalid").length,
+    };
+    await recordPull(pullSummary);
     return pullSummary;
   };
 
+  const refreshTransactionsNow = useCallback(async (): Promise<number> => {
+    const uid = await requireUserId();
+    const [rows, incomeRows] = await Promise.all([syncTransactions(uid), loadTable<Income>("income", uid)]);
+    applyTransactions(migrateTransactions(rows)); applyIncome(migrateIncomeRecords(incomeRows));
+    return rows.length;
+  }, [applyIncome, applyTransactions]);
+
   const addTransaction = async (data: Omit<Transaction, "id">) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const id = crypto.randomUUID();
-    await supabase.from('transactions').upsert({ id, user_id: cu.id, ...data, updated_at: getIsoNow() });
+    const uid = await requireUserId();
+    const item: Transaction = { ...data, id: crypto.randomUUID(), updated_at: getIsoNow() };
+    await saveTransactions(uid, [item]);
+    applyTransactions([...transactionsRef.current, item], uid);
   };
 
-  const refreshTransactionsNow = useCallback(async (): Promise<number> => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const merged = await incrementalTransactionSync(cu.id);
-    setTransactions(merged); transactionsRef.current = merged;
-    return merged.length;
-  }, []);
-
   const updateTransaction = async (id: string, data: Partial<Transaction>) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = transactionsRef.current.find((i) => i.id === id);
-    if (!existing) return;
-    await supabase.from('transactions').upsert({ ...existing, ...data, id, user_id: cu.id, updated_at: getIsoNow() });
+    const uid = await requireUserId();
+    const { id: _id, ...patch } = data;
+    await patchRows("transactions", uid, [id], patch);
+    applyTransactions(transactionsRef.current.map((item) => item.id === id ? { ...item, ...patch } : item), uid);
   };
 
   const deleteTransaction = async (id: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    await supabase.from('transactions').update({ deleted: true, updated_at: getIsoNow() }).eq('id', id).eq('user_id', cu.id);
+    const uid = await requireUserId();
+    await softDeleteRows("transactions", uid, [id]);
+    applyTransactions(transactionsRef.current.filter((item) => item.id !== id), uid);
   };
 
-  const addIncome = async (data: Omit<Income, "id">) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const categoryId = await ensureIncomeCategoryId(data.category);
-    const id = crypto.randomUUID();
-    await supabase.from('income').upsert({ id, user_id: cu.id, ...data, category_id: data.category_id || categoryId, updated_at: getIsoNow() });
-  };
-
-  const updateIncome = async (id: string, data: Partial<Income>) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = incomeRef.current.find((i) => i.id === id);
-    if (!existing) return;
-    const categoryId = data.category ? await ensureIncomeCategoryId(data.category) : undefined;
-    await supabase.from('income').upsert({ ...existing, ...data, id, user_id: cu.id, category_id: categoryId || data.category_id || existing.category_id, updated_at: getIsoNow() });
-  };
-
-  const deleteIncome = async (id: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    await supabase.from('income').delete().eq('id', id).eq('user_id', cu.id);
-  };
-
-  const ensureExpenseCategoryId = async (name: string) => {
-    const nn = normalizeExpenseCategoryName(name);
-    const existing = expenseCategoriesRef.current.find((c) => normalizeCategoryName(c.name) === nn);
-    if (existing) return existing.id;
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const nextCategory: ExpenseCategory = { id: crypto.randomUUID(), name: nn, target_amount: 0 };
-    await supabase.from('categories').upsert({ id: nextCategory.id, user_id: cu.id, name: nextCategory.name, target_amount: nextCategory.target_amount, deleted: false, updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'expenseCategories');
-    return nextCategory.id;
-  };
-
-  const ensureIncomeCategoryId = async (name: string) => {
+  const ensureIncomeCategoryId = async (uid: string, name: string) => {
     const nn = normalizeCategoryName(name);
     const existing = incomeCategoriesRef.current.find((c) => normalizeCategoryName(c.name) === nn);
     if (existing) return existing.id;
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const nextCategory: IncomeCategory = { id: crypto.randomUUID(), name: nn, target_amount: 0 };
-    await supabase.from('income_categories').upsert({ id: nextCategory.id, user_id: cu.id, name: nextCategory.name, target_amount: nextCategory.target_amount, deleted: false, updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'incomeCategories');
-    return nextCategory.id;
+    const created: IncomeCategory = { id: crypto.randomUUID(), name: nn, target_amount: 0 };
+    await saveIncomeCategories(uid, [created]);
+    applyIncomeCategories([...incomeCategoriesRef.current, created].sort((a, b) => a.name.localeCompare(b.name)), uid);
+    return created.id;
+  };
+
+  const addIncome = async (data: Omit<Income, "id">) => {
+    const uid = await requireUserId();
+    const item: Income = { ...data, id: crypto.randomUUID(), category_id: data.category_id || await ensureIncomeCategoryId(uid, data.category) };
+    await saveIncome(uid, [item]);
+    applyIncome([...incomeRef.current, item]);
+  };
+
+  const updateIncome = async (id: string, data: Partial<Income>) => {
+    const uid = await requireUserId();
+    const { id: _id, ...patch } = data;
+    if (patch.category) patch.category_id = await ensureIncomeCategoryId(uid, patch.category);
+    await patchRows("income", uid, [id], patch);
+    applyIncome(incomeRef.current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  };
+
+  const deleteIncome = async (id: string) => {
+    const uid = await requireUserId();
+    await softDeleteRows("income", uid, [id]);
+    applyIncome(incomeRef.current.filter((item) => item.id !== id));
   };
 
   const createRecurringRule = async (data: Omit<RecurringRule, "id" | "uid" | "created_at" | "updated_at" | "frequency">) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const id = crypto.randomUUID(); const now = getIsoNow();
-    const payload: RecurringRule = { ...data, id, uid: cu.id, frequency: "monthly", day_of_month: Math.max(1, Math.min(28, Math.trunc(data.day_of_month || 1))), created_at: now, updated_at: now };
-    await supabase.from('recurring_rules').upsert({ ...payload, user_id: cu.id });
-    clearSessionCache(cu.id, 'recurringRules');
-    return id;
+    const uid = await requireUserId();
+    const now = getIsoNow();
+    const rule: RecurringRule = { ...data, id: crypto.randomUUID(), uid, frequency: "monthly", day_of_month: Math.max(1, Math.min(28, Math.trunc(data.day_of_month || 1))), created_at: now, updated_at: now };
+    await saveRecurringRules(uid, [rule]);
+    applyRecurringRules([...recurringRulesRef.current, rule], uid);
+    return rule.id;
   };
 
   const updateRecurringRule = async (id: string, data: Partial<Pick<RecurringRule, "is_active" | "end_date" | "amount" | "notes">>) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = recurringRulesRef.current.find((i) => i.id === id);
-    if (!existing) return;
-    await supabase.from('recurring_rules').upsert({ ...existing, ...data, id, uid: cu.id, user_id: cu.id, updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'recurringRules');
+    const uid = await requireUserId();
+    await patchRows("recurring_rules", uid, [id], data);
+    applyRecurringRules(recurringRulesRef.current.map((rule) => rule.id === id ? { ...rule, ...data } : rule), uid);
   };
 
   const deleteRecurringRule = async (id: string) => { await updateRecurringRule(id, { is_active: false, end_date: getTodayStr() }); };
 
   const generateRecurringTransactions = useCallback(async () => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
+    const uid = await requireUserId();
     const today = getTodayStr();
-    const rules = recurringRulesRef.current.filter((r) => r.is_active);
-    if (rules.length === 0) return { generated: 0, skipped: 0 };
     const expenseKeys = new Set(transactionsRef.current.filter((i) => i.recurring_rule_id).map((i) => `${i.recurring_rule_id}::${i.date}`));
     const incomeKeys = new Set(incomeRef.current.filter((i) => i.recurring_rule_id).map((i) => `${i.recurring_rule_id}::${i.date}`));
-    let generated = 0; let skipped = 0;
-    const txUpserts: any[] = []; const incUpserts: any[] = []; const ruleUpserts: any[] = [];
-    for (const rule of rules) {
-      const dueOccurrences = materializeRule(rule, today);
-      for (const occurrence of dueOccurrences) {
-        const key = `${rule.id}::${occurrence.dueDate}`;
-        if (rule.type === "expense") {
-          if (expenseKeys.has(key)) { skipped += 1; continue; }
-          txUpserts.push({ id: crypto.randomUUID(), user_id: cu.id, date: occurrence.dueDate, vendor: rule.vendor || "Recurring expense", amount: rule.amount, currency: rule.original_currency, category_id: rule.category_id || "", category_name: rule.category_name || "Misc.", notes: rule.notes || "", recurring_rule_id: rule.id, is_recurring_instance: true, updated_at: getIsoNow() });
-          expenseKeys.add(key); generated += 1;
-        } else {
-          if (incomeKeys.has(key)) { skipped += 1; continue; }
-          incUpserts.push({ id: crypto.randomUUID(), user_id: cu.id, date: occurrence.dueDate, source: rule.source || "Recurring income", amount: rule.amount, currency: rule.original_currency, category_id: rule.category_id, category: rule.category || "Recurring", notes: rule.notes || "", recurring_rule_id: rule.id, is_recurring_instance: true, updated_at: getIsoNow() });
-          incomeKeys.add(key); generated += 1;
-        }
+    let skipped = 0;
+    const newTransactions: Transaction[] = []; const newIncome: Income[] = []; const changedRules: RecurringRule[] = [];
+    for (const rule of recurringRulesRef.current.filter((r) => r.is_active)) {
+      const occurrences = materializeRule(rule, today);
+      for (const { dueDate } of occurrences) {
+        if ((rule.type === "expense" ? expenseKeys : incomeKeys).has(`${rule.id}::${dueDate}`)) { skipped += 1; continue; }
+        const shared = {
+          // Two devices generating at once produce the same id, so the entry exists once.
+          id: `recurring-${rule.id}-${dueDate}`, date: dueDate, amount: rule.amount, currency: rule.original_currency,
+          notes: rule.notes || "", recurring_rule_id: rule.id, is_recurring_instance: true, updated_at: getIsoNow(),
+        };
+        if (rule.type === "expense") newTransactions.push({ ...shared, vendor: rule.vendor || "Recurring expense", category_id: rule.category_id || "", category_name: rule.category_name || "Misc." });
+        else newIncome.push({ ...shared, source: rule.source || "Recurring income", category_id: rule.category_id, category: rule.category || "Recurring" });
       }
-      ruleUpserts.push({ ...rule, id: rule.id, user_id: cu.id, last_generated_month: dueOccurrences.length > 0 ? dueOccurrences[dueOccurrences.length - 1].month : rule.last_generated_month, updated_at: getIsoNow() });
+      if (occurrences.length > 0) changedRules.push({ ...rule, last_generated_month: occurrences[occurrences.length - 1].month });
     }
-    if (txUpserts.length > 0) await supabase.from('transactions').upsert(txUpserts);
-    if (incUpserts.length > 0) await supabase.from('income').upsert(incUpserts);
-    if (ruleUpserts.length > 0) await supabase.from('recurring_rules').upsert(ruleUpserts);
-    clearSessionCache(cu.id, 'recurringRules');
-    return { generated, skipped };
-  }, []);
+    await saveTransactions(uid, newTransactions, true);
+    await saveIncome(uid, newIncome, true);
+    for (const rule of changedRules) await patchRows("recurring_rules", uid, [rule.id], { last_generated_month: rule.last_generated_month });
+    if (newTransactions.length > 0) applyTransactions([...transactionsRef.current, ...newTransactions], uid);
+    if (newIncome.length > 0) applyIncome([...incomeRef.current, ...newIncome]);
+    if (changedRules.length > 0) {
+      const byId = new Map(changedRules.map((rule) => [rule.id, rule]));
+      applyRecurringRules(recurringRulesRef.current.map((rule) => byId.get(rule.id) || rule), uid);
+    }
+    return { generated: newTransactions.length + newIncome.length, skipped };
+  }, [applyIncome, applyRecurringRules, applyTransactions]);
 
   const getUpcomingRecurring = (days = 30) => computeUpcoming(recurringRulesRef.current.filter((r) => r.is_active), getTodayStr(), days);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !dataReady) return;
     const sessionKey = `vibebudget-recurring-generated-${user.uid}`;
     if (sessionStorage.getItem(sessionKey)) return;
     sessionStorage.setItem(sessionKey, "1");
-    void generateRecurringTransactions().catch(() => undefined);
-  }, [generateRecurringTransactions, user]);
+    void generateRecurringTransactions().catch((error) => {
+      sessionStorage.removeItem(sessionKey);
+      console.error("Failed to add recurring entries", error);
+    });
+  }, [dataReady, generateRecurringTransactions, user]);
+
+  // The whole category is saved, not just the change: a default category may not be stored yet.
+  const saveExpenseCategory = async (category: ExpenseCategory) => {
+    const uid = await requireUserId();
+    await saveExpenseCategories(uid, [category]);
+    applyExpenseCategories([...expenseCategoriesRef.current.filter((item) => item.id !== category.id), category].sort((a, b) => a.name.localeCompare(b.name)), uid);
+    return uid;
+  };
+  const saveIncomeCategory = async (category: IncomeCategory) => {
+    const uid = await requireUserId();
+    await saveIncomeCategories(uid, [category]);
+    applyIncomeCategories([...incomeCategoriesRef.current.filter((item) => item.id !== category.id), category].sort((a, b) => a.name.localeCompare(b.name)), uid);
+    return uid;
+  };
 
   const updateExpenseCategoryTarget = async (id: string, target: number) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = expenseCategoriesRef.current.find((i) => i.id === id);
-    if (!existing) return;
-    await supabase.from('categories').upsert({ ...existing, user_id: cu.id, target_amount: target, updated_at: getIsoNow() });
+    const existing = expenseCategoriesRef.current.find((item) => item.id === id);
+    if (existing) await saveExpenseCategory({ ...existing, target_amount: target });
   };
-
   const updateIncomeCategoryTarget = async (id: string, target: number) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = incomeCategoriesRef.current.find((i) => i.id === id);
-    if (!existing) return;
-    await supabase.from('income_categories').upsert({ ...existing, user_id: cu.id, target_amount: target, updated_at: getIsoNow() });
+    const existing = incomeCategoriesRef.current.find((item) => item.id === id);
+    if (existing) await saveIncomeCategory({ ...existing, target_amount: target });
   };
-
   const updateCategoryTarget = updateExpenseCategoryTarget;
 
+  // Adding a name that already exists updates its target instead of creating a twin.
   const addExpenseCategory = async (name: string, targetAmount: number) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const next: ExpenseCategory = { id: crypto.randomUUID(), name: name.trim(), target_amount: targetAmount };
-    await supabase.from('categories').upsert({ ...next, user_id: cu.id, deleted: false, updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'expenseCategories');
+    const existing = expenseCategoriesRef.current.find((item) => normalizeCategoryName(item.name) === normalizeCategoryName(name));
+    await saveExpenseCategory({ ...(existing || { id: crypto.randomUUID(), name: name.trim() }), target_amount: targetAmount });
   };
-
   const addIncomeCategory = async (name: string, targetAmount: number) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const next: IncomeCategory = { id: crypto.randomUUID(), name: name.trim(), target_amount: targetAmount };
-    await supabase.from('income_categories').upsert({ ...next, user_id: cu.id, deleted: false, updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'incomeCategories');
+    const existing = incomeCategoriesRef.current.find((item) => normalizeCategoryName(item.name) === normalizeCategoryName(name));
+    await saveIncomeCategory({ ...(existing || { id: crypto.randomUUID(), name: name.trim() }), target_amount: targetAmount });
   };
 
   const deleteExpenseCategory = async (id: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    await supabase.from('categories').update({ deleted: true, updated_at: getIsoNow() }).eq('id', id).eq('user_id', cu.id);
-    clearSessionCache(cu.id, 'expenseCategories');
+    const uid = await requireUserId();
+    await softDeleteRows("categories", uid, [id]);
+    applyExpenseCategories(expenseCategoriesRef.current.filter((item) => item.id !== id), uid);
   };
-
   const deleteIncomeCategory = async (id: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    await supabase.from('income_categories').update({ deleted: true, updated_at: getIsoNow() }).eq('id', id).eq('user_id', cu.id);
-    clearSessionCache(cu.id, 'incomeCategories');
+    const uid = await requireUserId();
+    await softDeleteRows("income_categories", uid, [id]);
+    applyIncomeCategories(incomeCategoriesRef.current.filter((item) => item.id !== id), uid);
   };
 
+  // Entries store the category name as well, so a rename has to reach them.
   const updateExpenseCategoryName = async (id: string, name: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = expenseCategoriesRef.current.find((c) => c.id === id);
+    const existing = expenseCategoriesRef.current.find((item) => item.id === id);
     if (!existing) return;
-    await supabase.from('categories').upsert({ ...existing, user_id: cu.id, name: name.trim(), updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'expenseCategories');
+    const uid = await saveExpenseCategory({ ...existing, name: name.trim() });
+    await renameCategoryOnRows("expense", uid, id, name.trim());
+    applyTransactions(transactionsRef.current.map((item) => item.category_id === id ? { ...item, category_name: name.trim() } : item), uid);
   };
-
   const updateIncomeCategoryName = async (id: string, name: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const existing = incomeCategoriesRef.current.find((c) => c.id === id);
+    const existing = incomeCategoriesRef.current.find((item) => item.id === id);
     if (!existing) return;
-    await supabase.from('income_categories').upsert({ ...existing, user_id: cu.id, name: name.trim(), updated_at: getIsoNow() });
-    clearSessionCache(cu.id, 'incomeCategories');
+    const uid = await saveIncomeCategory({ ...existing, name: name.trim() });
+    await renameCategoryOnRows("income", uid, id, name.trim());
+    applyIncome(incomeRef.current.map((item) => item.category_id === id ? { ...item, category: name.trim() } : item));
   };
 
   const previewImport = (source: ImportSource, payload: string | unknown[] | Record<string, unknown>, options?: ImportPreviewOptions) =>
     previewImportBatch({ source, payload, options, existing: { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current } });
 
   const commitImport = async (batch: ImportBatch, options: ImportCommitOptions = {}, onProgress?: (current: number, total: number) => void): Promise<ImportCommitSummary> => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    let nextExpenseCategories = migrateExpenseCategories([...expenseCategoriesRef.current]);
-    let nextIncomeCategories = migrateIncomeCategories([...incomeCategoriesRef.current]);
-    let nextTransactions = [...transactionsRef.current];
-    let nextIncome = [...incomeRef.current];
+    const uid = await requireUserId();
+    const allowedIds = options.recordIds ? new Set(options.recordIds) : null;
+    const records = batch.records.filter((record) => (
+      (!allowedIds || allowedIds.has(record.id)) && record.status !== "invalid" && (record.status !== "duplicate" || options.includeDuplicates)
+    ));
+
+    const nextExpenseCategories = migrateExpenseCategories([...expenseCategoriesRef.current]);
+    const nextIncomeCategories = migrateIncomeCategories([...incomeCategoriesRef.current]);
     const touchedExpenseCategories = new Map<string, ExpenseCategory>();
     const touchedIncomeCategories = new Map<string, IncomeCategory>();
+    const makeCategoryPicker = <T extends ExpenseCategory | IncomeCategory>(categories: T[], touched: Map<string, T>) => {
+      const byName = new Map(categories.map((category) => [normalizeCategoryName(category.name), category]));
+      return (name: string): T => {
+        let category = byName.get(name);
+        if (!category) {
+          category = { id: crypto.randomUUID(), name, target_amount: 0 } as T;
+          categories.push(category); byName.set(name, category);
+        }
+        touched.set(category.id, category);
+        return category;
+      };
+    };
+    const pickExpenseCategory = makeCategoryPicker(nextExpenseCategories, touchedExpenseCategories);
+    const pickIncomeCategory = makeCategoryPicker(nextIncomeCategories, touchedIncomeCategories);
+
+    const nextTransactions = new Map(transactionsRef.current.map((item) => [item.id, item]));
+    const nextIncome = new Map(incomeRef.current.map((item) => [item.id, item]));
+    const indexBySource = <T extends Transaction | Income>(items: Iterable<T>) =>
+      new Map([...items].filter((item) => item.source_id).map((item) => [`${item.import_source}|${item.source_id}`, item]));
+    const transactionsBySource = indexBySource(nextTransactions.values());
+    const incomeBySource = indexBySource(nextIncome.values());
     const touchedTransactions = new Map<string, Transaction>();
-    const touchedIncomeRecords = new Map<string, Income>();
-    const allowedIds = options.recordIds ? new Set(options.recordIds) : null;
-    const records = batch.records.filter((r) => { if (allowedIds && !allowedIds.has(r.id)) return false; if (r.status === "invalid") return false; if (r.status === "duplicate" && !options.includeDuplicates) return false; return true; });
-    let skipped = batch.records.length - records.length;
-    const getOrCreateExpenseCategoryId = (name: string) => {
-      const nn = normalizeExpenseCategoryName(name);
-      const existing = nextExpenseCategories.find((i) => normalizeCategoryName(i.name) === nn);
-      if (existing) { touchedExpenseCategories.set(existing.id, existing); return existing.id; }
-      const created: ExpenseCategory = { id: crypto.randomUUID(), name: nn, target_amount: 0 };
-      nextExpenseCategories = [...nextExpenseCategories, created].sort((a, b) => a.name.localeCompare(b.name));
-      touchedExpenseCategories.set(created.id, created); return created.id;
-    };
-    const getOrCreateIncomeCategoryId = (name: string) => {
-      const nn = normalizeCategoryName(name);
-      const existing = nextIncomeCategories.find((i) => normalizeCategoryName(i.name) === nn);
-      if (existing) { touchedIncomeCategories.set(existing.id, existing); return existing.id; }
-      const created: IncomeCategory = { id: crypto.randomUUID(), name: nn, target_amount: 0 };
-      nextIncomeCategories = [...nextIncomeCategories, created].sort((a, b) => a.name.localeCompare(b.name));
-      touchedIncomeCategories.set(created.id, created); return created.id;
-    };
-    records.forEach((record, index) => {
-      if (record.kind === "expenseCategory") { /* handled below */ }
-      if (record.kind === "incomeCategory") { /* handled below */ }
+    const touchedIncome = new Map<string, Income>();
+
+    for (const record of records) {
+      const amount = record.amount || 0;
+      if (record.kind === "expenseCategory") { pickExpenseCategory(normalizeExpenseCategoryName(record.merchant || "")).target_amount = amount; continue; }
+      if (record.kind === "incomeCategory") { pickIncomeCategory(normalizeCategoryName(record.merchant || "")).target_amount = amount; continue; }
+      const sourceKey = `${record.source}|${record.source_id}`;
+      const imported = {
+        date: record.date || getTodayStr(), amount, notes: record.notes || "", import_source: record.source, source_id: record.source_id,
+        import_batch_id: batch.id, raw_description: record.raw_description, status: "posted" as const, updated_at: getIsoNow(),
+        ...(record.currency ? { currency: record.currency } : {}),
+      };
+      const newId = (kind: string) => record.source_id
+        ? `${record.source}-${kind}-${record.source_id}`.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 120) : crypto.randomUUID();
       if (record.kind === "expense") {
-        const nn = normalizeExpenseCategoryName(record.category || FALLBACK_EXPENSE_CATEGORY_NAME);
-        const catId = getOrCreateExpenseCategoryId(nn);
-        const existingIndex = record.source_id ? nextTransactions.findIndex((i) => i.import_source === record.source && i.source_id === record.source_id) : -1;
-        const now = getIsoNow();
-        const payload: Transaction = {
-          id: existingIndex >= 0 ? nextTransactions[existingIndex].id : record.source_id ? `${record.source}-expense-${record.source_id}`.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 120) : crypto.randomUUID(),
-          date: record.date || getTodayStr(), vendor: record.merchant || "Imported expense", amount: record.amount || 0,
-          category_id: catId, category_name: nn, notes: record.notes || "", import_source: record.source,
-          source_id: record.source_id, import_batch_id: batch.id, raw_description: record.raw_description, status: "posted", updated_at: now,
-        };
-        if (existingIndex >= 0) nextTransactions[existingIndex] = payload; else nextTransactions.push(payload);
-        touchedTransactions.set(payload.id, payload);
+        const category = pickExpenseCategory(normalizeExpenseCategoryName(record.category || FALLBACK_EXPENSE_CATEGORY_NAME));
+        const existing = transactionsBySource.get(sourceKey);
+        const item: Transaction = { ...existing, ...imported, id: existing?.id || newId("expense"), vendor: record.merchant || "Imported expense", category_id: category.id, category_name: category.name };
+        nextTransactions.set(item.id, item); touchedTransactions.set(item.id, item);
+      } else if (record.kind === "income") {
+        const category = pickIncomeCategory(normalizeCategoryName(record.category || "Uncategorized"));
+        const existing = incomeBySource.get(sourceKey);
+        const item: Income = { ...existing, ...imported, id: existing?.id || newId("income"), source: record.merchant || "Imported income", category_id: category.id, category: category.name };
+        nextIncome.set(item.id, item); touchedIncome.set(item.id, item);
       }
-      if (record.kind === "income") {
-        const nn = normalizeCategoryName(record.category || "Uncategorized");
-        const catId = getOrCreateIncomeCategoryId(nn);
-        const existingIndex = record.source_id ? nextIncome.findIndex((i) => i.import_source === record.source && i.source_id === record.source_id) : -1;
-        const now = getIsoNow();
-        const payload: Income = {
-          id: existingIndex >= 0 ? nextIncome[existingIndex].id : record.source_id ? `${record.source}-income-${record.source_id}`.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 120) : crypto.randomUUID(),
-          date: record.date || getTodayStr(), source: record.merchant || "Imported income", amount: record.amount || 0,
-          category_id: existingIndex >= 0 ? nextIncome[existingIndex].category_id || catId : catId, category: nn, notes: record.notes || "",
-          import_source: record.source, source_id: record.source_id, import_batch_id: batch.id, raw_description: record.raw_description, status: "posted", updated_at: now,
-        };
-        if (existingIndex >= 0) nextIncome[existingIndex] = payload; else nextIncome.push(payload);
-        touchedIncomeRecords.set(payload.id, payload);
-      }
-      onProgress?.(index + 1, records.length);
-    });
-    const persistImport = upsertBudgetDataInFirestore({
-      nextExpenseCategories: Array.from(touchedExpenseCategories.values()), nextIncomeCategories: Array.from(touchedIncomeCategories.values()),
-      nextTransactions: Array.from(touchedTransactions.values()), nextIncome: Array.from(touchedIncomeRecords.values()),
-      nextPreferences: preferencesRef.current, nextSheetsConfig: sheetsConfigRef.current,
-      nextDriveConnection: driveConnectionRef.current, nextLastSynced: lastSynced,
-    });
-    setExpenseCategories(nextExpenseCategories); setIncomeCategories(nextIncomeCategories);
-    setTransactions(nextTransactions); setIncome(nextIncome);
-    expenseCategoriesRef.current = nextExpenseCategories; incomeCategoriesRef.current = nextIncomeCategories;
-    transactionsRef.current = nextTransactions; incomeRef.current = nextIncome;
-    saveTransactionsCache(cu.id, nextTransactions);
-    try { await persistImport; } catch (error) { console.error("Failed to persist imported data", error); setAuthError(error instanceof Error ? error.message : "Failed to persist imported data."); throw error; }
-    return { imported: records.length, skipped, invalid: batch.summary.invalid };
+    }
+
+    // Save first and show second, so the screen never lists entries that were not stored.
+    await saveExpenseCategories(uid, [...touchedExpenseCategories.values()]);
+    await saveIncomeCategories(uid, [...touchedIncomeCategories.values()]);
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+    applyExpenseCategories(nextExpenseCategories.sort(byName), uid); applyIncomeCategories(nextIncomeCategories.sort(byName), uid);
+    await saveTransactions(uid, [...touchedTransactions.values()]);
+    applyTransactions([...nextTransactions.values()], uid);
+    await saveIncome(uid, [...touchedIncome.values()]);
+    applyIncome([...nextIncome.values()]);
+    onProgress?.(records.length, records.length);
+    return { imported: records.length, skipped: batch.records.length - records.length, invalid: batch.summary.invalid };
   };
 
   const importData = async (type: string, rows: any[], isUpsert = false, onProgress?: (current: number, total: number) => void) => {
-    const source: ImportSource = "csv";
     const previewType = type === "targets" ? "expenseCategories" : type as ImportPreviewOptions["type"];
-    const batch = previewImport(source, rows, { type: previewType, hasHeader: false });
-    await commitImport(batch, { includeDuplicates: !isUpsert }, onProgress);
+    const batch = previewImport("csv", rows, { type: previewType, hasHeader: false });
+    return commitImport(batch, { includeDuplicates: !isUpsert }, onProgress);
   };
 
+  /** `imported` rows are new, `updated` rows were already in the app and are left alone, `skipped` rows are unusable. */
   const upsertGoogleSheetRows = async (type: "expenses" | "income", rows: any[]): Promise<{ imported: number; updated: number; skipped: number }> => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    let nextExpenseCategories = migrateExpenseCategories([...expenseCategoriesRef.current]);
-    let nextIncomeCategories = migrateIncomeCategories([...incomeCategoriesRef.current]);
-    let nextTransactions = [...transactionsRef.current]; let nextIncome = [...incomeRef.current];
-    let imported = 0; let updated = 0; let skipped = 0; const now = getIsoNow();
-    if (type === "expenses") { /* deduplicate and inject into nextTransactions based on sheet row identity */ }
-    if (type === "income") { /* same for income */ }
-    await upsertBudgetDataInFirestore({ nextExpenseCategories, nextIncomeCategories, nextTransactions, nextIncome, nextPreferences: preferencesRef.current, nextSheetsConfig: sheetsConfigRef.current, nextDriveConnection: driveConnectionRef.current, nextLastSynced: lastSynced });
-    setExpenseCategories(nextExpenseCategories); setIncomeCategories(nextIncomeCategories);
-    setTransactions(nextTransactions); setIncome(nextIncome);
-    expenseCategoriesRef.current = nextExpenseCategories; incomeCategoriesRef.current = nextIncomeCategories;
-    transactionsRef.current = nextTransactions; incomeRef.current = nextIncome;
-    saveTransactionsCache(cu.id, nextTransactions);
-    return { imported, updated, skipped };
+    const uid = await requireUserId();
+    const sheetRows = rows.map((row) => toSheetRow(type, row));
+    const batch = previewRows("google_sheet", { expenses: type === "expenses" ? sheetRows : [], income: type === "income" ? sheetRows : [] }, await loadDeletedImports(uid, "google_sheet"));
+    const { imported } = await commitImport(batch, { includeDuplicates: false });
+    return { imported, updated: batch.summary.duplicate, skipped: batch.summary.invalid };
   };
 
   const wipeData = async (type: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    if (type === "expenses") {
-      // Single bulk update — per-row loops time out on large datasets (1000+ rows)
-      await supabase.from('transactions').update({ deleted: true, updated_at: getIsoNow() }).eq('user_id', cu.id);
-      setTransactions([]); transactionsRef.current = []; clearTransactionsCache(cu.id);
-      return;
-    }
-    if (type === "income") {
-      await supabase.from('income').delete().eq('user_id', cu.id);
-      setIncome([]); incomeRef.current = []; clearSessionCache(cu.id, 'income');
-      return;
-    }
-    if (type === "categories" || type === "targets" || type === "expenseCategories") {
-      await supabase.from('categories').delete().eq('user_id', cu.id);
+    const uid = await requireUserId();
+    const idsNotIn = (current: Array<{ id: string }>, next: Array<{ id: string }>) => current.filter((item) => !next.some((kept) => kept.id === item.id)).map((item) => item.id);
+    if (type === "expenses") { await wipeTable("transactions", uid); applyTransactions([], uid); }
+    else if (type === "income") { await wipeTable("income", uid); applyIncome([]); }
+    else if (type === "categories" || type === "targets" || type === "expenseCategories") {
       const defaults = createDefaultExpenseCategories();
-      await supabase.from('categories').upsert(defaults.map((c) => ({ ...c, user_id: cu.id, deleted: false, updated_at: getIsoNow() })));
-      setExpenseCategories(defaults); expenseCategoriesRef.current = defaults; clearSessionCache(cu.id, 'expenseCategories');
-      return;
-    }
-    if (type === "incomeCategories") {
-      await supabase.from('income_categories').delete().eq('user_id', cu.id);
-      const ci = createIncomeCategoriesFromRecords(incomeRef.current);
-      if (ci.length > 0) { await supabase.from('income_categories').upsert(ci.map((c) => ({ ...c, user_id: cu.id, deleted: false, updated_at: getIsoNow() }))); }
-      setIncomeCategories(ci); incomeCategoriesRef.current = ci; clearSessionCache(cu.id, 'incomeCategories');
+      await saveExpenseCategories(uid, defaults);
+      await softDeleteRows("categories", uid, idsNotIn(expenseCategoriesRef.current, defaults));
+      applyExpenseCategories(defaults, uid);
+    } else if (type === "incomeCategories") {
+      // Keep the categories that income entries still use, without their targets.
+      const inUse = new Set(incomeRef.current.map((item) => item.category_id));
+      const used = incomeCategoriesRef.current.filter((item) => inUse.has(item.id)).map((item) => ({ ...item, target_amount: 0 }));
+      const next = used.length > 0 ? used : createDefaultIncomeCategories();
+      await saveIncomeCategories(uid, next);
+      await softDeleteRows("income_categories", uid, idsNotIn(incomeCategoriesRef.current, next));
+      applyIncomeCategories(next, uid);
     }
   };
 
@@ -1407,121 +1080,153 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const backupToDrive = async () => { await ensureSignedInWithDriveScopes(); setBackingUp(true); try { if (!driveConnectionRef.current) { await connectDriveFolder(); } else { await saveBudgetToDrive(); } } finally { setBackingUp(false); } };
   const syncToCloud = async () => { await loadBudgetFromDrive(); };
 
-  const plaidConnected = Boolean(plaidConnection);
-  const plaidApiFetch = useCallback(async <T,>(action: string, body: Record<string, unknown>): Promise<T> => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    const su = process.env.VITE_PLAID_SERVER_URL || ""; const uid = cu.id;
-    if (su) { const r = await fetch(`${su}/api/plaid/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, uid }) }); if (!r.ok) { const eb = await r.json().catch(() => ({})); throw new Error((eb as any).error || `Plaid ${action} failed (${r.status})`); } return r.json() as Promise<T>; }
-    const r = await fetch("/api/plaid", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...body, uid }) }); if (!r.ok) { const eb = await r.json().catch(() => ({})); throw new Error((eb as any).error || `Plaid ${action} failed (${r.status})`); } return r.json() as Promise<T>;
-  }, []);
+  // ─── Bank feeds ───
+  // Rows carry the bank's transaction id. Matching on it means that syncing twice adds nothing,
+  // and that the user's own edits and deletions survive the next sync.
+  const importBankRows = async (source: "plaid" | "bank_feed", rows: { expenses: BankRow[]; income: BankRow[] }): Promise<ImportCommitSummary> => {
+    const uid = await requireUserId();
+    const batch = previewRows(source, rows, await loadDeletedImports(uid, source));
+    return commitImport(batch, { includeDuplicates: false });
+  };
 
-  const connectPlaid = useCallback(async (publicToken: string) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
+  const plaidConnected = Boolean(plaidConnection);
+  const requirePlaid = () => {
+    if (!plaidConnection) throw new Error("Connect a bank account first.");
+    if (!plaidCredentials) throw new Error("Enter your Plaid client ID and secret again. They are not stored after you close the app.");
+    return { ...plaidCredentials, encryptedAccessToken: plaidConnection.encryptedAccessToken };
+  };
+
+  const connectPlaid = async (publicToken: string) => {
     if (!plaidCredentials) throw new Error("Configure your Plaid API credentials in Settings first.");
     setPlaidSyncing(true); setPlaidError(null);
     try {
-      const result = await plaidApiFetch<any>("exchange", { publicToken, clientId: plaidCredentials.clientId, secret: plaidCredentials.secret, environment: plaidCredentials.environment });
-      const connection: PlaidConnection = { itemId: result.itemId, institutionName: result.institutionName || "Unknown Bank", institutionId: result.institutionId, accounts: [], encryptedAccessToken: result.encryptedAccessToken, connectedAt: getIsoNow(), lastSyncAt: undefined, syncCursor: undefined };
-      await saveUserProfilePatch({ plaidConnection: connection }); setPlaidConnection(connection); setPlaidError(null);
-    } catch (error) { const message = error instanceof Error ? error.message : "Failed to connect Plaid."; setPlaidError(message); throw error; }
+      const result = await apiJson<{ itemId: string; institutionName?: string; institutionId?: string; encryptedAccessToken: string }>("/api/plaid", { body: { action: "exchange", publicToken, ...plaidCredentials } });
+      let accounts: PlaidAccount[] = [];
+      try { accounts = (await apiJson<{ accounts: PlaidAccount[] }>("/api/plaid", { body: { action: "accounts", ...plaidCredentials, encryptedAccessToken: result.encryptedAccessToken } })).accounts; }
+      catch (error) { console.warn("Plaid connected, but its account list could not be read", error); }
+      await saveUserProfilePatch({ plaidConnection: { itemId: result.itemId, institutionName: result.institutionName || "Unknown Bank", institutionId: result.institutionId, accounts, encryptedAccessToken: result.encryptedAccessToken, connectedAt: getIsoNow() } });
+    } catch (error) { setPlaidError(error instanceof Error ? error.message : "Failed to connect Plaid."); throw error; }
     finally { setPlaidSyncing(false); }
-  }, [plaidCredentials, plaidApiFetch, saveUserProfilePatch]);
+  };
 
-  const disconnectPlaid = useCallback(async () => { await saveUserProfilePatch({ plaidConnection: null, plaidCategoryMappings: [] }); setPlaidConnection(null); setPlaidCategoryMappings([]); setPlaidError(null); }, [saveUserProfilePatch]);
+  const disconnectPlaid = async () => {
+    // Ends access at Plaid too. Without the credentials, or if Plaid refuses, still forget the connection here.
+    if (plaidConnection && plaidCredentials) await apiJson("/api/plaid", { body: { action: "disconnect", ...requirePlaid() } }).catch((error) => console.warn("Plaid did not confirm the disconnect", error));
+    await saveUserProfilePatch({ plaidConnection: null, plaidCategoryMappings: [] });
+    setPlaidError(null);
+  };
 
-  const syncPlaidTransactions = useCallback(async (): Promise<ImportCommitSummary> => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in with Google first.");
-    if (!plaidCredentials || !plaidConnection) throw new Error("Connect a bank account first.");
+  const syncPlaidTransactions = async (): Promise<ImportCommitSummary> => {
     setPlaidSyncing(true); setPlaidError(null);
     try {
-      const result = await plaidApiFetch<any>("transactions", { encryptedAccessToken: plaidConnection.encryptedAccessToken, clientId: plaidCredentials.clientId, secret: plaidCredentials.secret, environment: plaidCredentials.environment, cursor: plaidConnection.syncCursor });
-      if (result.added.length === 0) { const uc: PlaidConnection = { ...plaidConnection, syncCursor: result.nextCursor, lastSyncAt: getIsoNow() }; await saveUserProfilePatch({ plaidConnection: uc }); setPlaidConnection(uc); return { imported: 0, skipped: 0, invalid: 0 }; }
-      const { mapPlaidCategory } = await import("../utils/plaidCategoryMap");
-      const importRows = result.added.map((tx: any) => { const cn = mapPlaidCategory(tx.category, plaidCategoryMappings); return [tx.date, tx.merchantName || tx.name, String(tx.amount), cn, `Plaid: ${tx.name}`]; });
-      const batch = previewImportBatch({ source: "plaid", payload: importRows, options: { type: "expenses", hasHeader: false }, existing: { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current } });
-      const summary = await commitImport(batch, { includeDuplicates: false });
-      const uc: PlaidConnection = { ...plaidConnection, syncCursor: result.nextCursor, lastSyncAt: getIsoNow() }; await saveUserProfilePatch({ plaidConnection: uc }); setPlaidConnection(uc);
-      return summary;
-    } catch (error) { const message = error instanceof Error ? error.message : "Failed to sync Plaid transactions."; setPlaidError(message); throw error; }
-    finally { setPlaidSyncing(false); }
-  }, [plaidCredentials, plaidConnection, plaidCategoryMappings, plaidApiFetch, saveUserProfilePatch, commitImport]);
+      const credentials = requirePlaid();
+      const connection = plaidConnection!;
+      const result = await apiJson<{ added: PlaidTransaction[]; modified: PlaidTransaction[]; removed: string[]; nextCursor: string }>("/api/plaid", {
+        // Earlier spending is normally in the budget already, from a sheet or by hand.
+        body: { action: "transactions", ...credentials, cursor: connection.syncCursor, startDate: connection.connectedAt.slice(0, 10) },
+      });
+      const toRow = (tx: PlaidTransaction): BankRow => ({
+        __sourceId: tx.transactionId, __currency: tx.currency, __rawDescription: `${tx.accountName}: ${tx.name}`,
+        __row: [tx.date, tx.merchantName || tx.name, tx.amount, tx.direction === "in" ? mapPlaidIncomeCategory(tx.category) : mapPlaidCategory(tx.category, plaidCategoryMappings), ""],
+      });
 
-  const fetchPlaidAccounts = useCallback(async (): Promise<import("../types").PlaidAccount[]> => {
-    const { data: { user: cu } } = await supabase.auth.getUser(); if (!cu) throw new Error("Sign in with Google first.");
-    if (!plaidCredentials || !plaidConnection) throw new Error("Connect a bank account first.");
-    const result = await plaidApiFetch<{ accounts: import("../types").PlaidAccount[] }>("accounts", { encryptedAccessToken: plaidConnection.encryptedAccessToken, clientId: plaidCredentials.clientId, secret: plaidCredentials.secret, environment: plaidCredentials.environment });
-    return result.accounts;
-  }, [plaidCredentials, plaidConnection, plaidApiFetch]);
+      const uid = await requireUserId();
+      for (const tx of result.modified) {
+        const patch = { date: tx.date, amount: tx.amount };
+        const isThis = (item: Transaction | Income) => item.import_source === "plaid" && item.source_id === tx.transactionId;
+        const expense = transactionsRef.current.find(isThis); const incomeItem = incomeRef.current.find(isThis);
+        if (expense) await updateTransaction(expense.id, patch);
+        else if (incomeItem) await updateIncome(incomeItem.id, patch);
+      }
+      const removed = new Set(result.removed);
+      const isRemoved = (item: Transaction | Income) => item.import_source === "plaid" && removed.has(item.source_id || "");
+      if (removed.size > 0) {
+        await softDeleteRows("transactions", uid, transactionsRef.current.filter(isRemoved).map((item) => item.id));
+        await softDeleteRows("income", uid, incomeRef.current.filter(isRemoved).map((item) => item.id));
+        applyTransactions(transactionsRef.current.filter((item) => !isRemoved(item)), uid);
+        applyIncome(incomeRef.current.filter((item) => !isRemoved(item)));
+      }
+      const summary = await importBankRows("plaid", {
+        expenses: result.added.filter((tx) => tx.direction === "out").map(toRow), income: result.added.filter((tx) => tx.direction === "in").map(toRow),
+      });
+      // Move the cursor last. If saving failed above, the next sync fetches the same changes again.
+      await saveUserProfilePatch({ plaidConnection: { ...connection, syncCursor: result.nextCursor, lastSyncAt: getIsoNow() } });
+      return summary;
+    } catch (error) { setPlaidError(error instanceof Error ? error.message : "Failed to sync Plaid transactions."); throw error; }
+    finally { setPlaidSyncing(false); }
+  };
+
+  const fetchPlaidAccounts = async () => (await apiJson<{ accounts: PlaidAccount[] }>("/api/plaid", { body: { action: "accounts", ...requirePlaid() } })).accounts;
 
   const tellerConnected = Boolean(tellerConnection);
-  const tellerApiFetch = useCallback(async <T,>(action: string, body: Record<string, unknown>): Promise<T> => {
-    const { data: { user: cu } } = await supabase.auth.getUser(); if (!cu) throw new Error("Sign in with Google first.");
-    const su = process.env.VITE_PLAID_SERVER_URL || ""; const uid = cu.id;
-    if (su) { const r = await fetch(`${su}/api/teller`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...body, uid }) }); if (!r.ok) { const eb = await r.json().catch(() => ({})); throw new Error((eb as any).error || `Teller ${action} failed (${r.status})`); } return r.json() as Promise<T>; }
-    const r = await fetch("/api/teller", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...body, uid }) }); if (!r.ok) { const eb = await r.json().catch(() => ({})); throw new Error((eb as any).error || `Teller ${action} failed (${r.status})`); } return r.json() as Promise<T>;
-  }, []);
+  const requireTeller = () => {
+    if (!tellerConnection) throw new Error("Connect a bank account first.");
+    if (!tellerCredentials) throw new Error("Enter your Teller application details again. They are not stored after you close the app.");
+    return { ...tellerCredentials, encryptedAccessToken: tellerConnection.encryptedAccessToken };
+  };
 
-  const connectTeller = useCallback(async (enrollment: import("../types").TellerEnrollment) => {
-    const { data: { user: cu } } = await supabase.auth.getUser(); if (!cu) throw new Error("Sign in with Google first.");
+  const connectTeller = async (enrollment: TellerEnrollment) => {
     if (!tellerCredentials) throw new Error("Configure your Teller application credentials in Settings first.");
     setTellerSyncing(true); setTellerError(null);
     try {
-      const result = await tellerApiFetch<{ accounts: import("../types").TellerAccount[] }>("accounts", { accessToken: enrollment.accessToken, certificate: tellerCredentials.certificate, privateKey: tellerCredentials.privateKey, environment: tellerCredentials.environment });
-      const connection: TellerConnection = { enrollmentId: enrollment.enrollment.id, accessToken: enrollment.accessToken, institutionName: enrollment.enrollment.institution.name, institutionId: enrollment.enrollment.institution.id, userId: enrollment.user.id, accounts: result.accounts, connectedAt: getIsoNow(), lastSyncAt: undefined };
-      await saveUserProfilePatch({ tellerConnection: connection }); setTellerConnection(connection); setTellerError(null);
-    } catch (error) { const message = error instanceof Error ? error.message : "Failed to connect Teller."; setTellerError(message); throw error; }
+      const result = await apiJson<{ accounts: TellerAccount[]; encryptedAccessToken: string }>("/api/teller", { body: { action: "connect", accessToken: enrollment.accessToken, ...tellerCredentials } });
+      await saveUserProfilePatch({ tellerConnection: {
+        enrollmentId: enrollment.enrollment.id, encryptedAccessToken: result.encryptedAccessToken, institutionName: enrollment.enrollment.institution.name,
+        institutionId: enrollment.enrollment.institution.id, userId: enrollment.user.id, accounts: result.accounts, connectedAt: getIsoNow(),
+      } });
+    } catch (error) { setTellerError(error instanceof Error ? error.message : "Failed to connect Teller."); throw error; }
     finally { setTellerSyncing(false); }
-  }, [tellerCredentials, tellerApiFetch, saveUserProfilePatch]);
+  };
 
-  const disconnectTeller = useCallback(async () => { await saveUserProfilePatch({ tellerConnection: null, tellerCategoryMappings: [] }); setTellerConnection(null); setTellerCategoryMappings([]); setTellerError(null); }, [saveUserProfilePatch]);
+  const disconnectTeller = async () => {
+    if (tellerConnection && tellerCredentials) await apiJson("/api/teller", { body: { action: "disconnect", ...requireTeller() } }).catch((error) => console.warn("Teller did not confirm the disconnect", error));
+    await saveUserProfilePatch({ tellerConnection: null, tellerCategoryMappings: [] });
+    setTellerError(null);
+  };
 
-  const syncTellerTransactions = useCallback(async (): Promise<ImportCommitSummary> => {
-    const { data: { user: cu } } = await supabase.auth.getUser(); if (!cu) throw new Error("Sign in with Google first.");
-    if (!tellerCredentials || !tellerConnection) throw new Error("Connect a bank account first.");
+  const syncTellerTransactions = async (): Promise<ImportCommitSummary> => {
     setTellerSyncing(true); setTellerError(null);
     try {
-      const result = await tellerApiFetch<{ transactions: import("../types").TellerTransaction[] }>("sync-all", { accessToken: tellerConnection.accessToken, certificate: tellerCredentials.certificate, privateKey: tellerCredentials.privateKey, environment: tellerCredentials.environment, accounts: tellerConnection.accounts });
-      if (result.transactions.length === 0) { const uc: TellerConnection = { ...tellerConnection, lastSyncAt: getIsoNow() }; await saveUserProfilePatch({ tellerConnection: uc }); setTellerConnection(uc); return { imported: 0, skipped: 0, invalid: 0 }; }
-      const { mapTellerCategory } = await import("../utils/tellerCategoryMap");
-      const importRows = result.transactions.filter((tx: any) => tx.type === "withdrawal").map((tx: any) => { const cn = mapTellerCategory({ description: tx.description, details: tx.details }, tellerCategoryMappings); return [tx.date, tx.details?.merchant || tx.description, String(tx.amount), cn, `Teller: ${tx.description}`]; });
-      if (importRows.length === 0) { const uc: TellerConnection = { ...tellerConnection, lastSyncAt: getIsoNow() }; await saveUserProfilePatch({ tellerConnection: uc }); setTellerConnection(uc); return { imported: 0, skipped: 0, invalid: 0 }; }
-      const batch = previewImportBatch({ source: "bank_feed", payload: importRows, options: { type: "expenses", hasHeader: false }, existing: { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current } });
-      const summary = await commitImport(batch, { includeDuplicates: false });
-      const uc: TellerConnection = { ...tellerConnection, lastSyncAt: getIsoNow() }; await saveUserProfilePatch({ tellerConnection: uc }); setTellerConnection(uc);
+      const credentials = requireTeller();
+      const connection = tellerConnection!;
+      const result = await apiJson<{ transactions: TellerTransaction[]; errors: Array<{ account: string; error: string }> }>("/api/teller", {
+        body: { action: "sync-all", ...credentials, startDate: connection.connectedAt.slice(0, 10), lastSyncDate: connection.lastSyncAt?.slice(0, 10) },
+      });
+      const toRow = (tx: TellerTransaction): BankRow => ({
+        __sourceId: tx.transactionId, __currency: tx.currency, __rawDescription: tx.description,
+        __row: [tx.date, tx.details?.counterparty || tx.description, tx.amount, tx.direction === "in" ? mapTellerIncomeCategory(tx) : mapTellerCategory(tx, tellerCategoryMappings), ""],
+      });
+      const summary = await importBankRows("bank_feed", {
+        expenses: result.transactions.filter((tx) => tx.direction === "out").map(toRow), income: result.transactions.filter((tx) => tx.direction === "in").map(toRow),
+      });
+      if (result.errors.length > 0) setTellerError(`Could not read ${result.errors.map((item) => `${item.account} (${item.error})`).join(", ")}. The other accounts were synced.`);
+      // Keep the old date after a partial failure, so the failed account is not left with a gap.
+      else await saveUserProfilePatch({ tellerConnection: { ...connection, lastSyncAt: getIsoNow() } });
       return summary;
-    } catch (error) { const message = error instanceof Error ? error.message : "Failed to sync Teller transactions."; setTellerError(message); throw error; }
+    } catch (error) { setTellerError(error instanceof Error ? error.message : "Failed to sync Teller transactions."); throw error; }
     finally { setTellerSyncing(false); }
-  }, [tellerCredentials, tellerConnection, tellerCategoryMappings, tellerApiFetch, saveUserProfilePatch, commitImport]);
+  };
 
-  const fetchTellerAccounts = useCallback(async (): Promise<import("../types").TellerAccount[]> => {
-    const { data: { user: cu } } = await supabase.auth.getUser(); if (!cu) throw new Error("Sign in with Google first.");
-    if (!tellerCredentials || !tellerConnection) throw new Error("Connect a bank account first.");
-    const result = await tellerApiFetch<{ accounts: import("../types").TellerAccount[] }>("accounts", { accessToken: tellerConnection.accessToken, certificate: tellerCredentials.certificate, privateKey: tellerCredentials.privateKey, environment: tellerCredentials.environment });
-    return result.accounts;
-  }, [tellerCredentials, tellerConnection, tellerApiFetch]);
+  const fetchTellerAccounts = async () => (await apiJson<{ accounts: TellerAccount[] }>("/api/teller", { body: { action: "accounts", ...requireTeller() } })).accounts;
 
-  const saveAiConfigFn = useCallback(async (config: AiProviderConfig | null) => {
-    if (!user) throw new Error("Sign in with Google first.");
-    await saveUserProfilePatch({ aiConfig: config });
-    setAiConfig(config);
-  }, [user, saveUserProfilePatch]);
+  // Typed one letter at a time in Settings, so wait for a pause before saving.
+  const mappingSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveMappingsSoon = (patch: Partial<UserProfileDocument>) => {
+    applyProfile(patch);
+    if (mappingSaveTimerRef.current) clearTimeout(mappingSaveTimerRef.current);
+    mappingSaveTimerRef.current = setTimeout(() => {
+      void saveUserProfilePatch(patch).catch((error) => console.error("Failed to save category overrides", error));
+    }, 800);
+  };
 
-  const saveOnboardingStep = useCallback(async (step: number) => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in first.");
-    setOnboardingStep(step);
-    await supabase.from('users').update({ onboarding_step: step }).eq('id', cu.id);
-  }, []);
+  const saveAiConfigFn = async (config: AiProviderConfig | null) => { await saveUserProfilePatch({ aiConfig: config }); };
 
-  const completeOnboarding = useCallback(async () => {
-    const { data: { user: cu } } = await supabase.auth.getUser();
-    if (!cu) throw new Error("Sign in first.");
-    setOnboardingCompleted(true);
-    await supabase.from('users').update({ onboarding_completed: true, onboarding_step: 6 }).eq('id', cu.id);
-  }, []);
+  const saveOnboarding = async (columns: { onboarding_step: number; onboarding_completed?: boolean }) => {
+    const { error } = await supabase.from('users').update(columns).eq('id', await requireUserId());
+    if (error) throw error;
+  };
+  const saveOnboardingStep = async (step: number) => { setOnboardingStep(step); await saveOnboarding({ onboarding_step: step }); };
+  const completeOnboarding = async () => { await saveOnboarding({ onboarding_completed: true, onboarding_step: 6 }); setOnboardingCompleted(true); };
 
   return (
     <FirebaseContext.Provider
@@ -1542,16 +1247,21 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         googleSheetsSyncing, googleSheetsError, connectGoogleSheets: async () => { await ensureSignedInWithDriveScopes(); },
         disconnectGoogleSheets: () => { storeAccessToken(null); setGoogleSheetsError(null); },
         inspectGoogleSheetsSpreadsheet: async (...args) => { if (!googleSheetsAccessToken) throw new Error("Sign in with Google first."); return inspectSpreadsheet(googleSheetsAccessToken!, ...args); },
-        previewGoogleSheetColumn: async () => ({ headerValue: "", samples: [], last: null }),
+        previewGoogleSheetColumn: async (spreadsheetUrl, sheetName, startCell, endCell) => {
+          const spreadsheetId = parseSpreadsheetId(spreadsheetUrl);
+          if (!googleSheetsAccessToken) throw new Error("Sign in with Google first.");
+          if (!spreadsheetId) throw new Error("Invalid spreadsheet URL.");
+          return previewSheetColumn(googleSheetsAccessToken, spreadsheetId, sheetName, startCell, endCell);
+        },
         saveGoogleSheetsConfig: async (config) => { if (!user) throw new Error("Sign in with Google first."); const prev = sheetsConfigRef.current; const pv = prev?.mappingVersion || 0; const payload: GoogleSheetsSyncConfig = { ...config, mappingSavedAt: getIsoNow(), mappingVersion: pv + 1, incrementalCursor: prev?.incrementalCursor || config.incrementalCursor, lastPullSummary: prev?.lastPullSummary || config.lastPullSummary || null, connectedAt: prev?.connectedAt || getIsoNow(), connectedBy: user.email || user.uid, lastError: null, lastSyncedAt: prev?.lastSyncedAt || null, lastPullAt: prev?.lastPullAt || null, lastPushAt: prev?.lastPushAt || null }; await saveUserProfilePatch({ googleSheetsConfig: payload }); setGoogleSheetsConfig(payload); setGoogleSheetsError(null); },
-        syncGoogleSheets, previewGoogleSheetsPull, commitGoogleSheetsPullPreview, validateGoogleSheetsMapping: () => ({ valid: true, missing: [] }), googlePullSummary,
+        syncGoogleSheets, previewGoogleSheetsPull, commitGoogleSheetsPullPreview, googlePullSummary,
         backingUp, isSyncing, lastSynced, driveConnection, driveConnected: Boolean(driveConnection),
         driveSyncError, connectDriveFolder, previewBudgetFromDrive, loadBudgetFromDrive, disconnectDriveFolder,
         googleSheetsAccessToken, plaidConnected, plaidConnection, plaidSyncing, plaidError,
         plaidCredentials, plaidCategoryMappings, connectPlaid, disconnectPlaid, syncPlaidTransactions,
-        fetchPlaidAccounts, setPlaidCredentials, setPlaidCategoryMappings, tellerConnected, tellerConnection,
+        fetchPlaidAccounts, setPlaidCredentials, setPlaidCategoryMappings: (mappings) => saveMappingsSoon({ plaidCategoryMappings: mappings }), tellerConnected, tellerConnection,
         tellerSyncing, tellerError, tellerCredentials, tellerCategoryMappings, connectTeller, disconnectTeller,
-        syncTellerTransactions, fetchTellerAccounts, setTellerCredentials, setTellerCategoryMappings,
+        syncTellerTransactions, fetchTellerAccounts, setTellerCredentials, setTellerCategoryMappings: (mappings) => saveMappingsSoon({ tellerCategoryMappings: mappings }),
         aiConfig, saveAiConfig: saveAiConfigFn,
         deleteAccount,
       }}
