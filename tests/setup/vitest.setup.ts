@@ -21,3 +21,9 @@ if (typeof window !== "undefined") {
 afterEach(() => {
   cleanup();
 });
+
+if (typeof window !== "undefined") window.scrollTo = (() => undefined) as typeof window.scrollTo;
+// Every browser has these; jsdom does not.
+const readBlob = (blob: Blob) => new Promise<ArrayBuffer>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result as ArrayBuffer); reader.onerror = () => reject(reader.error); reader.readAsArrayBuffer(blob); });
+if (!Blob.prototype.text) Blob.prototype.text = function () { return readBlob(this).then((data) => new TextDecoder().decode(data)); };
+if (!Blob.prototype.arrayBuffer) Blob.prototype.arrayBuffer = function () { return readBlob(this); };

@@ -1,66 +1,28 @@
 import React from "react";
-import {
-  ArrowRight,
-  BookOpen,
-  Cloud,
-  Database,
-  Settings,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
-import type { SettingsTab } from "./Settings";
+import { ArrowRight, FileSpreadsheet, FileUp, Landmark, Settings, Sparkles, Tag } from "lucide-react";
+import type { SettingsScreen } from "./settings/screens";
 
 interface ChecklistItem {
   label: string;
   description: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   targetView: "settings";
-  targetSection: SettingsTab;
+  targetSection: SettingsScreen;
 }
 
 interface GettingStartedChecklistProps {
-  onNavigate: (view: "settings", section: SettingsTab) => void;
+  onNavigate: (view: "settings", section: SettingsScreen) => void;
 }
 
 const ITEMS: ChecklistItem[] = [
-  {
-    label: "View Setup Guide",
-    description: "Open the Data Hub to learn about importing and managing your budget data.",
-    icon: BookOpen,
-    targetView: "settings",
-    targetSection: "data",
-  },
-  {
-    label: "Set Up Integrations",
-    description: "Connect to Plaid or Teller for automatic bank feed imports.",
-    icon: Cloud,
-    targetView: "settings",
-    targetSection: "finance_feeds",
-  },
-  {
-    label: "Import Your Data",
-    description: "Upload a CSV, Excel file, or connect to Google Sheets.",
-    icon: Database,
-    targetView: "settings",
-    targetSection: "data",
-  },
-  {
-    label: "Configure AI",
-    description: "Set up AI-powered transaction extraction from documents and screenshots.",
-    icon: Sparkles,
-    targetView: "settings",
-    targetSection: "ai",
-  },
-  {
-    label: "Manage Categories",
-    description: "Set up expense and income categories with budget targets.",
-    icon: Wrench,
-    targetView: "settings",
-    targetSection: "maintenance",
-  },
+  { label: "Connect a Google Sheet", description: "Bring in entries, categories and targets from your own sheet.", icon: FileSpreadsheet, targetView: "settings", targetSection: "google-sheet" },
+  { label: "Import a file", description: "Excel or CSV, for example from your bank.", icon: FileUp, targetView: "settings", targetSection: "import" },
+  { label: "Set your targets", description: "Choose your categories and a monthly amount for each.", icon: Tag, targetView: "settings", targetSection: "categories" },
+  { label: "Connect a bank", description: "Optional. Needs your own Plaid or Teller keys.", icon: Landmark, targetView: "settings", targetSection: "bank" },
+  { label: "Set up the AI assistant", description: "Optional. Use your own key for chat and receipts.", icon: Sparkles, targetView: "settings", targetSection: "ai" },
 ];
 
-const ITEMS_MAP: Record<string, { targetView: "settings"; targetSection: SettingsTab }> = {};
+const ITEMS_MAP: Record<string, { targetView: "settings"; targetSection: SettingsScreen }> = {};
 for (const item of ITEMS) {
   ITEMS_MAP[item.label] = { targetView: item.targetView, targetSection: item.targetSection };
 }

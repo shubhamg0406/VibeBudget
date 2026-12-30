@@ -1,142 +1,67 @@
 import React, { useState } from "react";
-import { ChevronLeft } from "lucide-react";
-import { WelcomeStep } from "./steps/WelcomeStep";
-import { CurrencyStep } from "./steps/CurrencyStep";
-import { CategoriesStep } from "./steps/CategoriesStep";
-import { FirstTransactionStep } from "./steps/FirstTransactionStep";
-import { DoneStep } from "./steps/DoneStep";
+import { ChevronRight, FileSpreadsheet, FileUp, PencilLine } from "lucide-react";
 import { useFirebase } from "../../contexts/FirebaseContext";
+import { readAfterGoogle } from "../../utils/afterGoogle";
+import { FileScreen } from "../settings/FileScreen";
+import { SheetScreen } from "../settings/SheetScreen";
+import type { SettingsScreen } from "../settings/screens";
+import { CategoriesStep } from "./steps/CategoriesStep";
+import { CurrencyStep } from "./steps/CurrencyStep";
+import { DoneStep } from "./steps/DoneStep";
 
-interface OnboardingWizardProps {
-  onComplete: () => void;
-  onNavigateToSettings: (tab: string) => void;
-}
+interface OnboardingWizardProps { onComplete: () => void; onNavigateToSettings: (screen: SettingsScreen) => void }
+type Start = "sheet" | "file" | "hand";
 
-const TOTAL_STEPS = 5;
-
-const STEP_LABELS = [
-  "Welcome",
-  "Currency",
-  "Budgets",
-  "First Transaction",
-  "Done",
+const STEPS = ["Currency", "Your entries", "Done"];
+const CHOICES: Array<{ id: Start; icon: React.ReactNode; title: string; text: string }> = [
+  { id: "sheet", icon: <FileSpreadsheet size={22} />, title: "From a Google Sheet", text: "Any layout. Refresh it later with one tap." },
+  { id: "file", icon: <FileUp size={22} />, title: "From a file", text: "Excel or CSV, for example from your bank." },
+  { id: "hand", icon: <PencilLine size={22} />, title: "By hand", text: "Set monthly targets now and add entries as you go." },
 ];
 
-export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
-  onComplete,
-}) => {
+export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, onNavigateToSettings }) => {
   const { saveOnboardingStep, onboardingStep } = useFirebase();
+  // Coming back from Google continues with the sheet. Saved steps of the longer, earlier wizard are capped.
+  const [start, setStart] = useState<Start | null>(() => (readAfterGoogle()?.screen === "google-sheet" ? "sheet" : null));
+  const [step, setStep] = useState(() => (start ? 1 : Math.min(Math.max(onboardingStep, 0), STEPS.length - 1)));
+  const [imported, setImported] = useState(false);
 
-  const [step, setStep] = useState<number>(() =>
-    Math.min(Math.max(onboardingStep, 0), TOTAL_STEPS - 1)
-  );
+  const goTo = (next: number) => { setStep(next); setStart(null); void saveOnboardingStep(next).catch(() => undefined); };
+  const finishImport = () => { setImported(true); goTo(2); };
 
-  const [currencySet, setCurrencySet] = useState(false);
-  const [budgetsSet, setBudgetsSet] = useState(false);
-  const [transactionAdded, setTransactionAdded] = useState(false);
-
-  const advanceTo = (nextStep: number) => {
-    setStep(nextStep);
-    void saveOnboardingStep(nextStep).catch(() => undefined);
+  const content = () => {
+    if (step === 0) return <CurrencyStep onNext={() => goTo(1)} />;
+    if (step === 2) return <DoneStep imported={imported} onFinish={onComplete} onNavigateToSettings={onNavigateToSettings} />;
+    if (start === "sheet") return <SheetScreen onBack={() => setStart(null)} backLabel="Back" onImported={finishImport} />;
+    if (start === "file") return <FileScreen onBack={() => setStart(null)} backLabel="Back" onImported={finishImport} />;
+    if (start === "hand") return <CategoriesStep onNext={() => goTo(2)} onSkip={() => goTo(2)} />;
+    return (
+      <div className="space-y-5">
+        <div className="space-y-1"><h2 className="text-2xl font-bold tracking-tight">How do you want to start?</h2><p className="text-sm text-fintech-muted">You can do the others later in Settings.</p></div>
+        <div className="space-y-3">
+          {CHOICES.map((choice) => (
+            <button key={choice.id} onClick={() => setStart(choice.id)} className="flex min-h-[72px] w-full items-center gap-4 rounded-2xl border border-[var(--app-border)] px-4 py-3 text-left hover:bg-[var(--app-ghost)]">
+              <span className="text-fintech-accent">{choice.icon}</span>
+              <span className="flex-1"><span className="block text-[15px] font-semibold">{choice.title}</span><span className="block text-[13px] text-fintech-muted">{choice.text}</span></span>
+              <ChevronRight size={18} className="text-fintech-muted" />
+            </button>
+          ))}
+        </div>
+        <button onClick={() => goTo(2)} className="min-h-11 w-full text-sm font-semibold text-fintech-muted">Skip for now</button>
+      </div>
+    );
   };
-
-  const handleBack = () => {
-    if (step > 0) advanceTo(step - 1);
-  };
-
-  const progressPercent = (step / (TOTAL_STEPS - 1)) * 100;
-
-  const renderStep = () => {
-    switch (step) {
-      case 0:
-        return <WelcomeStep onNext={() => advanceTo(1)} />;
-      case 1:
-        return (
-          <CurrencyStep
-            onNext={() => { setCurrencySet(true); advanceTo(2); }}
-          />
-        );
-      case 2:
-        return (
-          <CategoriesStep
-            onNext={() => { setBudgetsSet(true); advanceTo(3); }}
-            onSkip={() => advanceTo(3)}
-          />
-        );
-      case 3:
-        return (
-          <FirstTransactionStep
-            onNext={() => { setTransactionAdded(true); advanceTo(4); }}
-            onSkip={() => advanceTo(4)}
-          />
-        );
-      case 4:
-        return (
-          <DoneStep
-            currencySet={currencySet}
-            budgetsSet={budgetsSet}
-            transactionAdded={transactionAdded}
-            onFinish={onComplete}
-          />
-        );
-      default:
-        return null;
-    }
-  };
-
-  const canGoBack = step > 0 && step < TOTAL_STEPS - 1;
-  const isFirstOrLast = step === 0 || step === TOTAL_STEPS - 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--app-shell)] p-4">
-      <div
-        className="w-full max-w-2xl rounded-2xl border bg-[var(--app-panel)] shadow-2xl flex flex-col overflow-hidden"
-        style={{ borderColor: "var(--app-border)" }}
-      >
-        {/* Progress bar */}
-        <div className="h-1.5 w-full bg-[var(--app-shell)] flex-shrink-0">
-          <div
-            className="h-full bg-fintech-accent transition-all duration-500 ease-out"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-
-        {/* Step label + counter */}
-        <div
-          className="flex items-center justify-between px-6 py-3 border-b"
-          style={{ borderColor: "var(--app-border)" }}
-        >
-          <span className="text-xs font-medium text-fintech-muted uppercase tracking-wider">
-            {STEP_LABELS[step]}
-          </span>
-          <span className="text-xs text-fintech-muted">
-            Step {step + 1} of {TOTAL_STEPS}
-          </span>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-8">
-          {renderStep()}
-        </div>
-
-        {/* Footer */}
-        {!isFirstOrLast && canGoBack && (
-          <div
-            className="flex items-center justify-between px-6 py-4 border-t"
-            style={{ borderColor: "var(--app-border)" }}
-          >
-            <button
-              onClick={handleBack}
-              className="flex items-center gap-1.5 text-sm text-fintech-muted hover:text-[var(--app-text)] transition-colors"
-            >
-              <ChevronLeft size={16} />
-              Back
-            </button>
-            <span className="text-xs text-fintech-muted">
-              {TOTAL_STEPS - step - 1} step{TOTAL_STEPS - step - 1 !== 1 ? "s" : ""} remaining
-            </span>
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-[var(--app-shell)]">
+      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col p-4 sm:justify-center">
+        <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] shadow-xl">
+          <div className="flex items-center justify-between border-b border-[var(--app-border)] px-4 py-3 text-[13px] text-fintech-muted sm:px-6">
+            {step === 1 ? <button onClick={() => (start ? setStart(null) : goTo(0))} className="font-semibold text-fintech-accent">Back</button> : <span className="font-semibold">VibeBudget</span>}
+            <span>Step {step + 1} of {STEPS.length}: {STEPS[step]}</span>
           </div>
-        )}
+          <div className="px-4 py-6 sm:px-6">{content()}</div>
+        </div>
       </div>
     </div>
   );

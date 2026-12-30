@@ -9,7 +9,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 - Deployment modes: Hosted ([vibebudget-chi.vercel.app](https://vibebudget-chi.vercel.app)) / Self-Hosted (own Supabase + Vercel) / Local Dev
 - Provider integrations: Plaid, Teller, Google Sheets, Google Drive, document OCR
-- AI chat powered by Gemini (server-side) or DeepSeek (BYOK via Settings → AI)
+- AI chat powered by Gemini (server-side) or DeepSeek (BYOK via Settings → AI assistant)
 - `VITE_SELF_HOSTED=true` gates Setup tab and self-hosted features; hidden in hosted mode
 - Vercel Hobby allows 12 serverless functions and all 12 are used: extend an existing route instead of adding one
 - Every `api/` route goes through `authenticatedRoute` in `src/server/http.ts`
@@ -88,12 +88,13 @@ vibebudget/
 │   ├── components/          # 32+ React components
 │   │   ├── account/         # Account management
 │   │   ├── transactions/    # Transactions views
-│   │   ├── import/          # Import flows (CSV, Google Sheets, OCR)
 │   │   ├── plaid/           # Plaid bank feed UI
 │   │   ├── setup/           # Self-hosted setup (VITE_SELF_HOSTED only)
 │   │   ├── onboarding/      # Onboarding wizard
 │   │   ├── Dashboard.tsx    # Budget overview
-│   │   ├── Settings.tsx     # Settings tabs
+│   │   ├── Settings.tsx     # Settings page and its screens
+│   │   ├── settings/        # One file per settings screen, shared by onboarding
+│   │   │                    # (Google Sheet and file import live here)
 │   │   ├── AiChat.tsx       # Gemini AI chat panel
 │   │   ├── Layout.tsx       # Shell: sidebar (desktop lg:flex), header, profile menu, page animation
 │   │   └── nav/
@@ -187,11 +188,15 @@ vibebudget/
 
 **URL routing**: `VIEW_PATHS` in `Layout.tsx` maps `View` enum values to URL paths. Sidebar nav uses `useNavigate(VIEW_PATHS[item.id])`. When adding a new view, add it to `View` type, `PAGE_META`, and `VIEW_PATHS` in Layout, and register the route in `App.tsx`/`main.tsx`.
 
-**Auth flow** (`src/lib/auth.ts`): `signInWithGoogle(withDriveScopes?)` uses three paths — (1) native Capacitor: system browser via `@capacitor/browser`, PKCE code exchanged on `appUrlOpen` deep link `com.vibebudget.app://login-callback` (must be registered in Supabase Auth > URL Configuration > Redirect URLs); (2) embedded browser (electron/webview/wv/codex UA): direct redirect flow; (3) web: popup with automatic redirect fallback on popup-closed errors. Pass `withDriveScopes=true` to include `drive.file` + `spreadsheets.readonly` scopes for Google Sheets integration. Auth state handler in `SupabaseContext` also extracts `provider_token` from the Supabase session and stores it immediately via `storeAccessToken` on sign-in.
+**Auth flow** (`src/lib/auth.ts`): `signInWithGoogle(withDriveScopes?)` uses three paths — (1) native Capacitor: system browser via `@capacitor/browser`, PKCE code exchanged on `appUrlOpen` deep link `com.vibebudget.app://login-callback` (must be registered in Supabase Auth > URL Configuration > Redirect URLs); (2) embedded browser (electron/webview/wv/codex UA): direct redirect flow; (3) web: popup with automatic redirect fallback on popup-closed errors. Pass `withDriveScopes=true` to include `drive.file` (plus `spreadsheets.readonly` only while `VITE_GOOGLE_PICKER_API_KEY` is not set). Auth state handler in `SupabaseContext` also extracts `provider_token` from the Supabase session and stores it immediately via `storeAccessToken` on sign-in.
 
-**Google Sheets pull — content-based dedup**: Incremental pull no longer uses row-number cursors (they broke when sheets were re-sorted). Replaced with open-ended column reads (`col{N}:col`) via `getSheetValues` (removed `getSheetColumnValuesUntilEmptyRun`). Dedup uses stable source IDs from `importDedupe.ts` (`getStableImportedExpenseId` / `getStableImportedIncomeId`) + a fingerprint fallback. `normalizeDateString` is applied before ID generation. Do not reintroduce cursor-based row offsets.
-
-**Google Sheets pull preview workflow**: `SupabaseContext` exposes `previewGoogleSheetsPull(mode?)` → returns `GooglePullPreviewResult`; and `commitGoogleSheetsPullPreview(preview, recordIds)` → returns `GooglePullSummary`. `Settings.tsx` uses these to implement a "Preview Rows First" → review + select records → "Commit Selected" flow before writing data. New import sources that pull from Google Sheets should follow this pattern.
+**Google Sheet and file import** (`src/sheets/`): one read-only engine. `load.ts` gets a workbook (shared link, Sheets API or file), `detect.ts` finds entries, categories and targets by rules (no AI) on top of `src/tables`, `plan.ts` compares them with the budget, `apply.ts` saves the plan. The UI is `components/settings/{SheetScreen,FileScreen,SheetReview,useImport}`. Rules to keep:
+- `src/tables/` finds heading rows, matches columns and lists the open questions for any kind of list, from a `TableSchema`. Another app copies it, so keep React, budget words and imports from the rest of the app out of it (`tests/unit/tables.test.ts` checks this). The budget's schema is `ENTRY_LISTS` in `src/sheets/detect.ts`.
+- Entry ids are `<tag>-<hash of content>-<nth occurrence>`, with `source_id = <tag>`, so a repeat import writes nothing and identical rows stay separate. Never use row numbers.
+- Only entries with the sheet's own tag are changed or hidden. Entries hidden by an import, an undo or a wipe lose their `source_id`; only a row the user deleted keeps it, and so stays deleted.
+- Entries of the older sync (`import_source` "google_sheet", ids not starting with `gs-`) take over the id of their row: by old source id, then by content, then, on the first import only, by closest match. They keep their `source_id` when hidden, so an undo can link them again.
+- An import is journaled in `users.google_sheets_config` (`pending`, then `undo`), staged hidden, then shown at once. A failed or cut-off import is taken back.
+- The app never writes to a sheet.
 
 <!-- END AUTO-MANAGED -->
 
@@ -203,10 +208,8 @@ Recent design decisions from git history:
 - **Currency race condition fix** (d2034c5): Rewrote currency settings, fixed secondary currency race via `updateSingleExchangeRate` — don't reintroduce batch exchange rate updates
 - **Hosted/self-hosted split** (45de2fa): Setup tab hidden behind `VITE_SELF_HOSTED`; enforce this boundary strictly
 - **Onboarding simplification** (ed5daad): Integrations step removed from wizard — don't re-add without explicit request
-- **DataHub header button removed** (350ae95): Upload/DataHub trigger removed from `Layout.tsx` header — `DataHub` component still exists in `Settings.tsx`; do not re-add a header shortcut without explicit request
 - **Agent branch convention**: `agent/<agent>/<task-slug>` — enforced by `agent-start.mjs`
 - **Android platform added** (41a73ce): Capacitor Android scaffolded with `appId=com.vibebudget.app`. `google-services.json` not committed — push notifications disabled until added.
-- **Google pull preview + content dedup** (142172a): Row-number cursor sync replaced with content-based dedup (stable import IDs + fingerprints). `getSheetColumnValuesUntilEmptyRun` removed. `previewGoogleSheetsPull` / `commitGoogleSheetsPullPreview` added to context — use the preview-then-commit flow for all future Google Sheets pull features.
 
 <!-- END AUTO-MANAGED -->
 

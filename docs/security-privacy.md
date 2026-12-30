@@ -31,7 +31,7 @@ Limits are counted in the database (`consume_api_quota`), so they hold across se
 
 ## Deleting an account
 
-Settings → Maintenance → Delete My Account removes all rows first and the login last, so a failure can be retried. Encrypted backups may still contain the data.
+Settings → Delete account removes all rows first and the login last, so a failure can be retried. Encrypted backups may still contain the data.
 
 ## Reporting a problem
 

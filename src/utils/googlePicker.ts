@@ -20,7 +20,7 @@ function loadGapiScript(): Promise<void> {
     const script = document.createElement("script");
     script.src = "https://apis.google.com/js/api.js";
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Failed to load gapi script"));
+    script.onerror = () => reject(new Error("Google's file picker could not be loaded. Check your connection and try again."));
     document.head.appendChild(script);
   });
 }
@@ -31,12 +31,20 @@ function loadPickerApi(): Promise<void> {
   });
 }
 
+/** Google gives per-file access only when the picker names the project that asked. The client id starts with it. */
+async function projectNumber(accessToken: string): Promise<string> {
+  const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
+  const { azp, aud } = response.ok ? await response.json() as { azp?: string; aud?: string } : {} as { azp?: string; aud?: string };
+  const number = /^(\d+)-/.exec(azp || aud || "")?.[1];
+  if (!number) throw new Error("Your Google connection has expired. Connect Google again.");
+  return number;
+}
+
 export async function openGoogleSheetPicker(
   accessToken: string,
   apiKey?: string
 ): Promise<PickedSheet | null> {
-  await loadGapiScript();
-  await loadPickerApi();
+  const [appId] = await Promise.all([projectNumber(accessToken), loadGapiScript().then(loadPickerApi)]);
 
   return new Promise((resolve) => {
     const cb = (data: any) => {
@@ -55,6 +63,7 @@ export async function openGoogleSheetPicker(
 
     let builder = new window.google.picker.PickerBuilder()
       .addView(new window.google.picker.DocsView(window.google.picker.ViewId.SPREADSHEETS))
+      .setAppId(appId)
       .setOAuthToken(accessToken)
       .setCallback(cb);
 

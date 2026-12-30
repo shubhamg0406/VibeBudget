@@ -129,3 +129,16 @@ body {
     padding-bottom: 0;
   }
 }
+
+/* The import review has its own button at the bottom, so the tab bar steps aside. */
+:root[data-focus="review"] { --mobile-nav-offset: 0px; }
+:root[data-focus="review"] nav[aria-label="Primary"] { display: none; }
+
+/* An arrow on every row that opens in place. */
+summary[class*="min-h-"]::-webkit-details-marker { display: none; }
+summary[class*="min-h-"] { list-style: none; }
+summary[class*="min-h-"]::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 auto;
+  border-right: 2px solid var(--app-text-muted); border-bottom: 2px solid var(--app-text-muted); transform: rotate(45deg);
+}
+details[open] > summary[class*="min-h-"]::after { margin-top: 4px; transform: rotate(-135deg); }

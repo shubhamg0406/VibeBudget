@@ -3,6 +3,13 @@ import { Browser } from "@capacitor/browser";
 import { App } from "@capacitor/app";
 import { supabase } from "./supabase";
 
+/**
+ * With Google's file picker set up, the app only asks for the files that someone picks. Without it
+ * there is no way to pick one, so reading a private sheet needs the wider read-only permission.
+ */
+export const isPickerReady = Boolean(import.meta.env.VITE_GOOGLE_PICKER_API_KEY);
+export const GOOGLE_FILE_SCOPES = ["https://www.googleapis.com/auth/drive.file", ...(isPickerReady ? [] : ["https://www.googleapis.com/auth/spreadsheets.readonly"])];
+
 const isEmbeddedBrowser = () => {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent.toLowerCase();
@@ -63,7 +70,7 @@ export const signInWithGoogle = async (
   withDriveScopes = false,
 ): Promise<void> => {
   const scopes = withDriveScopes
-    ? ["https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/spreadsheets.readonly"]
+    ? GOOGLE_FILE_SCOPES
     : undefined;
 
   if (Capacitor.isNativePlatform()) {

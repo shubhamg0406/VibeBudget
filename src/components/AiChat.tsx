@@ -44,9 +44,9 @@ const readStoredMessages = (uid: string): ChatMessage[] => {
   }
 };
 
-export const AiChat: React.FC = () => {
+/** Opened from the button in the header. */
+export const AiChat: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { user, aiConfig } = useFirebase();
-  const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -120,18 +120,8 @@ export const AiChat: React.FC = () => {
 
   return (
     <>
-      {!isOpen && (
-        <button
-          onClick={() => setIsOpen(true)}
-          className="fixed bottom-24 right-4 z-[30] inline-flex h-14 w-14 items-center justify-center rounded-full bg-[linear-gradient(135deg,_#69f6b8_0%,_#06b77f_100%)] text-[#022616] shadow-xl transition hover:scale-[1.03] lg:bottom-8 lg:right-8"
-          aria-label="Open AI assistant"
-        >
-          <Sparkles size={22} />
-        </button>
-      )}
-
       {isOpen && (
-        <div className="fixed inset-0 z-[80] bg-[var(--app-overlay)]/90" onClick={() => setIsOpen(false)}>
+        <div className="fixed inset-0 z-[80] bg-[var(--app-overlay)]/90" onClick={() => onClose()}>
           <div
             className="absolute bottom-0 right-0 flex h-[78vh] w-full flex-col border-l border-t bg-[var(--app-panel)] shadow-2xl lg:h-screen lg:max-w-md"
             style={{ borderColor: "var(--app-border-strong)" }}
@@ -148,7 +138,7 @@ export const AiChat: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={() => onClose()}
                 className="rounded-lg border bg-[var(--app-panel-strong)] px-2 py-1 text-[var(--app-text-muted)] hover:text-[var(--app-text)]"
                 style={{ borderColor: "var(--app-border)" }}
                 aria-label="Close AI assistant"

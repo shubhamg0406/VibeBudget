@@ -25,12 +25,12 @@ const buildRules = (feature: AiFeature, userId: string, usesOwnKey: boolean): Ru
     {
       subject: userId, bucket: `${feature}:day`, windowSeconds: DAY,
       limit: envLimit(`AI_${NAME}_DAILY_LIMIT_PER_USER`, feature === "chat" ? 30 : 20),
-      message: "You have reached today's free AI limit. Add your own key in Settings → AI, or try again tomorrow.",
+      message: "You have reached today's free AI limit. Add your own key in Settings → AI assistant, or try again tomorrow.",
     },
     {
       subject: "global", bucket: `${feature}:day`, windowSeconds: DAY,
       limit: envLimit(`AI_${NAME}_DAILY_LIMIT_TOTAL`, 150),
-      message: "The shared AI allowance is used up for today. Add your own key in Settings → AI, or try again tomorrow.",
+      message: "The shared AI allowance is used up for today. Add your own key in Settings → AI assistant, or try again tomorrow.",
     },
   ];
 };

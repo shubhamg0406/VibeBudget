@@ -17,11 +17,11 @@ Built for people who want one clear financial command center: fast daily logging
 3. Use the **Dashboard** to see your balance, spending pace, and insights.
 4. Use the **Transactions** view to add, edit, search, and filter all records.
 5. Use **Stats** and **Monthly** for category-level analysis and month-by-month trends.
-6. Ask the **AI Chat** (floating button, bottom-right) anything about your finances.
+6. Ask the **AI Chat** (sparkle button, top right) anything about your finances.
 
 Optional:
 - Connect **Google Drive** for budget backup/restore.
-- Connect **Google Sheets** to pull in rows from a spreadsheet.
+- Read your budget from a **Google Sheet** in any layout.
 - Connect **Plaid** or **Teller** for automatic bank feed import.
 - Configure **AI provider** (Gemini or DeepSeek) for enhanced chat and document OCR.
 
@@ -89,7 +89,7 @@ Unified ledger for all expense and income records.
 - **Recurring transactions**: rules generate recurring instances. Badge shown on recurring rows.
 - **Duplicate detection**: panel identifies likely duplicates across import sources.
 - **OCR import**: scan a receipt or document to import transactions.
-- **Sheet refresh**: if a Google Sheets import is configured, pull latest rows from that view.
+- **Sheet refresh**: when a Google Sheet is connected, bring in its new and edited rows.
 - **Multi-currency**: original currency and base-currency converted amount shown.
 
 ### Stats
@@ -117,116 +117,27 @@ See [Settings Reference](#settings-reference) below.
 
 ### AI Chat
 
-Floating chat panel (sparkle button, bottom-right corner).
+Floating chat panel (sparkle button, top right).
 
-- Powered by Gemini on the backend (or a custom AI provider configured in Settings → AI).
+- Powered by Gemini on the backend (or a custom AI provider configured in Settings → Advanced → AI assistant).
 - Answers questions about your financial data: budgets, categories, spending trends, comparisons.
 - Starter prompts: "How am I tracking against my budget targets?", "What's my biggest spending category this month?", "Show me all transactions above $100", "How does this month compare to last month?", "Am I saving money?".
 - Chat history persists for the session; clears on sign-out.
-- Requires an AI provider configured either server-side (hosted) or in Settings → AI (self-hosted/BYOK).
+- Requires an AI provider configured either server-side (hosted) or in Settings → Advanced → AI assistant (self-hosted/BYOK).
 
 ---
 
 ## Settings Reference
 
-Settings is organized into tabs. Navigate to **Settings** from the sidebar or bottom nav.
+One page with four groups. Each row shows its state and opens one screen.
 
-### Data (Import / Export)
+- **Budget**: categories and monthly targets, currency and exchange rates.
+- **Connections**: Google Sheet, bank (Plaid or Teller).
+- **Your data**: import a file, export, backup and restore (file or Google Drive).
+- **Account**: sign out, delete account.
+- **Advanced**: AI assistant, clear data, and server setup for self-hosters.
 
-Full-featured data import and export hub.
-
-- **Import domains**: Expense Categories, Income Categories, Expense History, Income Records.
-- **Import from CSV**: upload a CSV file for any domain. Preview duplicates, warnings, and new records before committing. Option to upsert (update existing) or insert-only.
-- **Import from Google Sheets**: connect a Google Sheet and map columns to VibeBudget fields.
-- **Import history**: timestamped log of all past imports with counts (imported, skipped, invalid).
-- **Export**: download any domain as CSV or full budget as JSON.
-- **Live sync mode**: keep pulling new rows from a Google Sheet, or import it once.
-
-### Categories
-
-Manage expense and income categories.
-
-- **Expense categories**: add, rename, delete, reorder. Set monthly target amounts.
-- **Income categories**: add, rename, delete. Set monthly income targets.
-- Targets set here power the progress bars on the Dashboard and Stats views.
-
-### Currency
-
-Multi-currency configuration.
-
-- **Base currency**: choose your primary display currency (e.g., CAD, USD, EUR). All amounts on dashboards convert to this currency.
-- **Exchange rates**: add rates for any currency appearing in your transactions.
-  - **Live mode**: rate auto-fetched from Yahoo Finance. Stale after 24 hours.
-  - **Fixed mode**: you set the rate manually.
-  - **Per Transaction mode**: rate captured at the time each transaction was added.
-- Changing base currency prompts confirmation; existing records are unaffected, only display converts.
-
-### Connections
-
-Connect Google Drive and Google Sheets.
-
-**Google Drive**:
-- Connect a Drive folder as your backup destination.
-- **Backup**: save current budget data as `budget.json` to Drive.
-- **Restore**: load from the saved `budget.json`.
-- **Disconnect**: unlink the folder.
-
-**Google Sheets**:
-- Connect a Google Sheet for structured sync.
-- Pick a sheet with the Google Drive picker.
-- Configure sheet tab names for Expenses, Income, Expense Categories, Income Categories.
-- Map columns: define which spreadsheet columns map to which VibeBudget fields.
-- **Pull**: preview, then import new rows from the sheet into VibeBudget.
-- The sheet is never changed. Pulling again adds only new rows, even after sorting the sheet.
-- **Sync mode**: incremental (new rows only) or full reconcile, which can also remove entries whose sheet row is gone.
-- **Low-quota mode**: loads column previews only when you ask, for accounts near Google's request limits.
-- **Auto-sync**: optional periodic background sync on a configurable interval.
-
-### Bank Feeds
-
-Connect bank accounts for automatic transaction import.
-
-**Plaid**:
-- Enter Plaid credentials (Client ID, Secret, sandbox or production).
-- Connect bank accounts via the Plaid Link flow.
-- Sync transactions from connected accounts.
-- Map Plaid transaction categories to VibeBudget expense categories.
-- Disconnect at any time.
-
-**Teller**:
-- Enter Teller credentials (App ID, certificate, key, environment).
-- Connect accounts via the Teller Connect flow.
-- Sync transactions from connected accounts.
-- Map Teller categories to VibeBudget categories.
-- Disconnect at any time.
-
-### AI
-
-Configure the AI provider used by the AI Chat and document OCR.
-
-- **Provider**: Gemini (default) or DeepSeek.
-- **Model**: select the model version for the chosen provider.
-- **API Key**: enter your provider API key. It is saved in your profile and sent through the VibeBudget server to the provider.
-- Changes take effect immediately on the next chat message.
-- The hosted app includes a small shared daily allowance. Your own key replaces it.
-
-### Maintenance
-
-Controlled data cleanup operations.
-
-- **Per-domain wipe**: delete all records in a specific domain (Expense Categories, Income Categories, Expense History, Income Records).
-- Requires typing a confirmation phrase before executing.
-- 15-second window to cancel after confirmation.
-- **Export before wipe**: prompted to export data before proceeding.
-- **Delete Account**: permanently delete your account and all associated data. Irreversible.
-
-### Setup (Self-Hosted Only)
-
-Diagnostic panel — visible only when `VITE_SELF_HOSTED=true`.
-
-- Supabase and AI configuration status.
-- Owner and server secret setup.
-- No secrets are exposed; all checks are public-safe.
+**Google Sheet** import is read-only and needs no column mapping. Choose the sheet, check what was found, tap Import. One **Refresh** button keeps it up to date, and the last import can be undone. See the [Feature Guide](docs/feature-guide.md#google-sheet).
 
 ---
 
@@ -313,7 +224,7 @@ Free Supabase projects have no backups. [`ops/backup`](ops/backup/README.md) is 
 - **App data**: stored in Supabase Postgres. Row level security limits each person to their own rows. No shared budgets.
 - **Integrations** (all optional):
   - Google Drive: backup/restore `budget.json`.
-  - Google Sheets: read-only import and sync.
+  - Google Sheets: read-only import and refresh.
   - Plaid: automatic transaction import from bank accounts.
   - Teller: automatic transaction import from bank accounts.
   - AI provider: Gemini or DeepSeek for chat and document OCR.

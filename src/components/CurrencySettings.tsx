@@ -98,20 +98,11 @@ export const CurrencySettings: React.FC = () => {
   const handleSaveBase = async () => {
     await updatePreferences({ baseCurrency: pendingBase });
     setShowConfirm(false);
-    flash("success", `Primary currency updated to ${pendingBase}.`);
+    flash("success", `Main currency changed to ${pendingBase}.`);
   };
 
   return (
     <section className="space-y-5">
-      <div className="space-y-1">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <Globe size={18} className="text-fintech-accent" /> Currency
-        </h2>
-        <p className="text-sm text-fintech-muted">
-          Primary currency defines all budget rollups. FX rates cover non-base transactions.
-        </p>
-      </div>
-
       {/* Status */}
       {error && (
         <div className="rounded-xl border border-fintech-danger/20 bg-fintech-danger/10 px-4 py-3 text-sm text-fintech-danger">
@@ -128,17 +119,17 @@ export const CurrencySettings: React.FC = () => {
       {(missingCoverage.length > 0 || staleRates.length > 0) && (
         <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-3 text-xs text-fintech-warning space-y-1">
           {missingCoverage.length > 0 && (
-            <div>Missing FX coverage for currencies in your data: <span className="font-semibold">{missingCoverage.join(", ")}</span>.</div>
+            <div>You have entries in these currencies but no rate for them: <span className="font-semibold">{missingCoverage.join(", ")}</span>.</div>
           )}
           {staleRates.length > 0 && (
-            <div>Live rates older than 24h: <span className="font-semibold">{staleRates.join(", ")}</span>.</div>
+            <div>These rates are more than a day old: <span className="font-semibold">{staleRates.join(", ")}</span>.</div>
           )}
         </div>
       )}
 
       {/* Primary currency */}
       <div className="rounded-xl border bg-[var(--app-panel)] p-5 space-y-3" style={{ borderColor: "var(--app-border)" }}>
-        <div className="text-xs font-bold uppercase tracking-widest text-fintech-muted">Primary Currency</div>
+        <div className="text-xs font-bold uppercase tracking-widest text-fintech-muted">Main currency</div>
         <select
           value={pendingBase}
           onChange={(e) => setPendingBase(e.target.value)}
@@ -149,13 +140,13 @@ export const CurrencySettings: React.FC = () => {
             <option key={c.code} value={c.code}>{c.code} — {c.name} ({c.symbol})</option>
           ))}
         </select>
-        <p className="text-xs text-fintech-muted">Budget totals and analytics normalize into {pendingBase}.</p>
+        <p className="text-xs text-fintech-muted">Totals are shown in {pendingBase}.</p>
         <button
           onClick={() => setShowConfirm(true)}
           disabled={pendingBase === baseCurrency}
           className="rounded-xl bg-fintech-accent/10 px-4 py-2 text-sm font-bold text-fintech-accent disabled:opacity-40"
         >
-          Save Primary Currency
+          Save
         </button>
       </div>
 
@@ -163,12 +154,12 @@ export const CurrencySettings: React.FC = () => {
       <div className="rounded-xl border bg-[var(--app-panel)] p-5 space-y-4" style={{ borderColor: "var(--app-border)" }}>
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-bold">Secondary Currencies</h3>
+            <h3 className="font-bold">Other currencies</h3>
             <p className="mt-0.5 text-xs text-fintech-muted">
               Each foreign currency needs a rate to convert into {baseCurrency}.
             </p>
           </div>
-          <span className="text-xs text-fintech-muted">{exchangeRates.length} configured</span>
+          <span className="text-xs text-fintech-muted">{exchangeRates.length}</span>
         </div>
 
         {exchangeRates.length === 0 && (
@@ -277,7 +268,7 @@ export const CurrencySettings: React.FC = () => {
                   </div>
                   <p className="text-[10px] text-fintech-muted">
                     Example: 100 {rate.currency} × {rate.rateToBase || "?"} = {getCurrencySymbol(baseCurrency)}
-                    {rate.rateToBase ? (100 * rate.rateToBase).toFixed(2) : "?"} in budget rollups.
+                    {rate.rateToBase ? (100 * rate.rateToBase).toFixed(2) : "?"} in your totals.
                   </p>
                 </div>
               )}
@@ -335,15 +326,10 @@ export const CurrencySettings: React.FC = () => {
             className="w-full max-w-md rounded-2xl border bg-[var(--app-panel)] p-6 shadow-2xl"
             style={{ borderColor: "var(--app-border)" }}
           >
-            <h3 className="text-lg font-bold">Change Primary Currency</h3>
+            <h3 className="text-lg font-bold">Change main currency?</h3>
             <p className="mt-2 text-sm text-fintech-muted">
-              Budget totals, targets, and rollups will recalculate in{" "}
-              <span className="font-semibold text-[var(--app-text)]">{pendingBase}</span>. Raw
-              transaction rows remain unchanged.
-            </p>
-            <p className="mt-1 text-xs text-fintech-muted">
-              Example: transaction currency stays as entered, but dashboard and analysis normalize to
-              your primary currency.
+              All totals will be shown in{" "}
+              <span className="font-semibold text-[var(--app-text)]">{pendingBase}</span>. The amounts you entered stay as they are. Targets keep their number.
             </p>
             <div className="mt-5 flex gap-3">
               <button

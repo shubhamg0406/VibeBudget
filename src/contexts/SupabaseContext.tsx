@@ -1,29 +1,27 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import {
-  AiProviderConfig, Category, DriveConnection, ExpenseCategory, GooglePullSummary,
-  GooglePullPreviewResult,
-  GoogleSheetsInspectionResult, GoogleSheetsSyncConfig, GoogleSheetsSyncDirection,
-  GoogleSheetsSyncMode, GoogleSheetsSyncOptions, ImportBatch, ImportCommitOptions,
+  AiProviderConfig, Category, DriveConnection, ExpenseCategory, ImportBatch, ImportCommitOptions,
   ImportCommitSummary, ImportPreviewOptions, ImportSource, Income, IncomeCategory,
   PlaidCategoryMapping, PlaidConnection, PlaidCredentials, Preferences, RecurringRule, TellerCategoryMapping, TellerConnection, TellerCredentials,
   Transaction, UpcomingRecurringInstance,
 } from "../types";
-import {
-  inspectSpreadsheet,
-  parseSpreadsheetId,
-} from "../utils/googleSheetsSync";
+import { applyPlan, loadDeletedSheetRows, revertImport } from "../sheets/apply";
+import { readWorkbook } from "../sheets/detect";
+import { loadGoogleSheet, loadSharedSheet, SheetAccessError } from "../sheets/load";
+import { getConnection, hasChanges, needsReview, nextConnection, planImport, portableState, sheetTag, type Budget, type SheetPlan } from "../sheets/plan";
+import type { ImportJournal, SheetConnection, SheetState, SheetWorkbook } from "../sheets/types";
 import {
   createBudgetDataFile, ensureBudgetFile, ensureVibeBudgetFolder, parseBudgetDataFile,
   readBudgetFileContent, updateBudgetFileContent,
 } from "../utils/googleDrive";
-import { signInWithGoogle } from "../lib/auth";
+import { GOOGLE_FILE_SCOPES, signInWithGoogle } from "../lib/auth";
 import { computeUpcoming, materializeRule } from "../utils/recurring";
+import { normalizeCategoryName } from "../utils/categoryNames";
 import { getTodayStr } from "../utils/dateUtils";
 import { previewImportBatch } from "../utils/importPipeline";
 import { mapPlaidCategory, mapPlaidIncomeCategory } from "../utils/plaidCategoryMap";
 import { mapTellerCategory, mapTellerIncomeCategory } from "../utils/tellerCategoryMap";
-import { previewSheetColumn, readSheetForPull, toSheetRow } from "../utils/googleSheetsPull";
 import { apiJson } from "../lib/api";
 import {
   clearTransactionsCache, loadDeletedImports, loadTable, patchRows, readTransactionsCache, renameCategoryOnRows,
@@ -36,17 +34,8 @@ const GOOGLE_ACCESS_TOKEN_KEY = "vibebudgetGoogleAccessToken";
 const GOOGLE_ACCESS_TOKEN_EXPIRES_AT_KEY = "vibebudgetGoogleAccessTokenExpiresAt";
 const GOOGLE_ACCESS_TOKEN_OWNER_EMAIL_KEY = "vibebudgetGoogleAccessTokenOwnerEmail";
 const GOOGLE_ACCESS_TOKEN_TTL_MS = 50 * 60 * 1000;
-const GOOGLE_SHEETS_REQUIRED_SCOPES = [
-  "https://www.googleapis.com/auth/drive.file",
-  "https://www.googleapis.com/auth/spreadsheets.readonly",
-];
 const LOCAL_STATE_KEY = "vibebudgetLocalState";
 const DEFAULT_BUDGET_FILE_NAME = "budget.json";
-const LEGACY_CATEGORY_RENAMES: Record<string, string> = {
-  "Canada Transfer": "Canada Investments",
-  "India Transfer - Self": "India Transfer Investment",
-};
-
 const DEFAULT_CATEGORY_NAMES = [
   "Alcohol", "Canada Investments", "Car fuel", "Car maintenance", "Car Parking",
   "Clothing", "Donation", "Electronics", "Entertainment", "Gifts", "Going out food",
@@ -95,12 +84,10 @@ const hasRequiredSheetsScopes = async (token: string) => {
     if (!response.ok) return false;
     const payload = await response.json() as { scope?: string };
     const scopeSet = new Set(String(payload.scope || "").split(" ").filter(Boolean));
-    return GOOGLE_SHEETS_REQUIRED_SCOPES.every((scope) => scopeSet.has(scope));
+    return GOOGLE_FILE_SCOPES.every((scope) => scopeSet.has(scope));
   } catch { return false; }
 };
 
-const renameLegacyCategory = (name: string) => LEGACY_CATEGORY_RENAMES[name] || name;
-const normalizeCategoryName = (name: string) => renameLegacyCategory(name).trim().replace(/\s+/g, " ");
 const CANONICAL_EXPENSE_CATEGORY_NAMES = DEFAULT_CATEGORY_NAMES.map((n) => normalizeCategoryName(n)).sort((a, b) => a.localeCompare(b));
 const FALLBACK_EXPENSE_CATEGORY_NAME = "Misc.";
 
@@ -158,7 +145,7 @@ const normalizeProviderToken = (value: unknown): string | null => {
 
 interface UserProfileDocument {
   budgetId: string; email: string; displayName?: string | null; photoURL?: string | null;
-  preferences?: Preferences; googleSheetsConfig?: GoogleSheetsSyncConfig | null;
+  preferences?: Preferences; googleSheetsConfig?: SheetState | null;
   driveConnection?: DriveConnection | null; plaidConnection?: PlaidConnection | null;
   plaidCategoryMappings?: PlaidCategoryMapping[]; tellerConnection?: TellerConnection | null;
   tellerCategoryMappings?: TellerCategoryMapping[]; lastSyncedAt?: string | null;
@@ -218,17 +205,18 @@ export interface FirebaseContextType {
   previewImport: (source: ImportSource, payload: string | unknown[] | Record<string, unknown>, options?: ImportPreviewOptions) => ImportBatch;
   commitImport: (batch: ImportBatch, options?: ImportCommitOptions, onProgress?: (current: number, total: number) => void) => Promise<ImportCommitSummary>;
   importData: (type: string, data: any[], isUpsert?: boolean, onProgress?: (current: number, total: number) => void) => Promise<ImportCommitSummary>;
-  upsertGoogleSheetRows: (type: "expenses" | "income", rows: any[]) => Promise<{ imported: number; updated: number; skipped: number }>;
   wipeData: (type: string) => Promise<void>; backupToDrive: () => Promise<void>; syncToCloud: () => Promise<void>; shareBudget: (email: string) => Promise<void>;
-  googleSheetsConfig: GoogleSheetsSyncConfig | null; googleSheetsConnected: boolean; googleSheetsSyncing: boolean;
-  googleSheetsError: string | null; connectGoogleSheets: () => Promise<void>; disconnectGoogleSheets: () => void;
-  inspectGoogleSheetsSpreadsheet: (spreadsheetUrl: string, expensesSheetName: string, incomeSheetName: string, expenseCategoriesSheetName?: string, incomeCategoriesSheetName?: string) => Promise<GoogleSheetsInspectionResult>;
-  saveGoogleSheetsConfig: (config: Omit<GoogleSheetsSyncConfig, "connectedAt" | "connectedBy">) => Promise<void>;
-  syncGoogleSheets: (direction?: GoogleSheetsSyncDirection, options?: GoogleSheetsSyncOptions) => Promise<GooglePullSummary | void>;
-  previewGoogleSheetsPull: (mode?: GoogleSheetsSyncMode) => Promise<GooglePullPreviewResult>;
-  previewGoogleSheetColumn: (spreadsheetUrl: string, sheetName: string, startCell: string, endCell: string | null) => Promise<{ headerValue: string; samples: Array<{ cell: string; value: string }>; last: { cell: string; value: string } | null; }>;
-  commitGoogleSheetsPullPreview: (preview: GooglePullPreviewResult, recordIds: string[], removeMissing?: boolean) => Promise<GooglePullSummary>;
-  googlePullSummary: GooglePullSummary | null;
+  /** Google sign-in for files: needed for private sheets and for the Drive backup. */
+  googleSheetsConnected: boolean; connectGoogleSheets: () => Promise<void>; disconnectGoogleSheets: () => void;
+  googleSheetsConfig: SheetState | null; sheetConnection: SheetConnection | null; lastImport: ImportJournal | null;
+  readSheet: (spreadsheetId: string, access: SheetConnection["access"]) => Promise<SheetWorkbook>;
+  /** Loads the newest entries and returns the rows of this sheet that were deleted in the app. */
+  prepareSheetImport: (spreadsheetId?: string) => Promise<{ deletedIds: Set<string>; budget: Budget }>;
+  importSheet: (plan: SheetPlan, connection?: SheetConnection) => Promise<void>;
+  /** "review" means that something needs a look first, so nothing was saved. */
+  refreshSheet: () => Promise<{ status: "review" } | { status: "done"; added: number; changed: number; plan?: SheetPlan }>;
+  undoLastImport: () => Promise<void>; disconnectSheet: () => Promise<void>;
+  restoreSheetConnection: (state: SheetState | null) => Promise<void>;
   backingUp: boolean; isSyncing: boolean; lastSynced: Date | null; driveConnection: DriveConnection | null;
   driveConnected: boolean; driveSyncError: string | null; connectDriveFolder: (folderRef?: string) => Promise<void>;
   previewBudgetFromDrive: () => Promise<ImportBatch>; loadBudgetFromDrive: () => Promise<void>; disconnectDriveFolder: () => void;
@@ -274,16 +262,13 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [income, setIncome] = useState<Income[]>([]);
   const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
-  const [googleSheetsConfig, setGoogleSheetsConfig] = useState<GoogleSheetsSyncConfig | null>(null);
+  const [googleSheetsConfig, setGoogleSheetsConfig] = useState<SheetState | null>(null);
   const [driveConnection, setDriveConnection] = useState<DriveConnection | null>(null);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
   const [googleSheetsAccessToken, setGoogleSheetsAccessToken] = useState<string | null>(() => readStoredGoogleAccessToken());
-  const [googleSheetsSyncing, setGoogleSheetsSyncing] = useState(false);
-  const [googlePullSummary, setGooglePullSummary] = useState<GooglePullSummary | null>(null);
   const [aiConfig, setAiConfig] = useState<AiProviderConfig | null>(null);
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(false);
   const [onboardingStep, setOnboardingStep] = useState<number>(0);
-  const [googleSheetsError, setGoogleSheetsError] = useState<string | null>(null);
   const [driveSyncError, setDriveSyncError] = useState<string | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -369,7 +354,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       preferences: DEFAULT_PREFERENCES, googleSheetsConfig: null, driveConnection: null, plaidConnection: null, plaidCategoryMappings: [],
       tellerConnection: null, tellerCategoryMappings: [], lastSyncedAt: null, aiConfig: null,
     });
-    setAuthError(null); setGoogleSheetsError(null); setGooglePullSummary(null); setDriveSyncError(null);
+    setAuthError(null); setDriveSyncError(null);
     setPlaidSyncing(false); setPlaidError(null); setPlaidCredentials(null);
     setTellerSyncing(false); setTellerError(null); setTellerCredentials(null);
     setOnboardingCompleted(false); setOnboardingStep(0);
@@ -460,7 +445,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const applyProfileRow = (row: Record<string, unknown>) => {
       applyProfile({
         preferences: row.preferences as Preferences,
-        googleSheetsConfig: (row.google_sheets_config as GoogleSheetsSyncConfig) || null,
+        googleSheetsConfig: (row.google_sheets_config as SheetState) || null,
         driveConnection: (row.drive_connection as DriveConnection) || null,
         plaidConnection: (row.plaid_connection as PlaidConnection) || null,
         plaidCategoryMappings: Array.isArray(row.plaid_category_mappings) ? row.plaid_category_mappings : [],
@@ -557,7 +542,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const saveBudgetToDrive = async () => {
     const token = googleSheetsAccessToken; const cc = driveConnectionRef.current;
     if (!token || !cc) throw new Error("Connect your VibeBudget Drive folder first.");
-    const payload = createBudgetDataFile(expenseCategoriesRef.current, incomeCategoriesRef.current, transactionsRef.current, incomeRef.current, sheetsConfigRef.current);
+    const payload = createBudgetDataFile(expenseCategoriesRef.current, incomeCategoriesRef.current, transactionsRef.current, incomeRef.current, portableState(sheetsConfigRef.current));
     const content = JSON.stringify(payload, null, 2);
     const ensuredFile = await ensureBudgetFile(token, cc, content);
     const nextConnection: DriveConnection = { ...cc, budgetFileId: ensuredFile.fileId, budgetFileName: ensuredFile.fileName, lastMirrorAt: getIsoNow(), lastError: null };
@@ -595,7 +580,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       applyExpenseCategories(next.expenseCategories, uid); applyIncomeCategories(next.incomeCategories, uid);
       applyTransactions(next.transactions, uid); applyIncome(next.income);
       await saveUserProfilePatch({
-        ...(parsed.googleSheetsConfig ? { googleSheetsConfig: parsed.googleSheetsConfig } : {}),
+        ...(parsed.googleSheetsConfig ? { googleSheetsConfig: portableState(parsed.googleSheetsConfig) } : {}),
         driveConnection: { ...cc, lastRestoreAt: getIsoNow(), lastError: null }, lastSyncedAt: getIsoNow(),
       });
       setDriveSyncError(null);
@@ -616,7 +601,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setIsSyncing(true);
     try {
       const folder = await ensureVibeBudgetFolder(token, folderRef);
-      const payload = createBudgetDataFile(expenseCategoriesRef.current, incomeCategoriesRef.current, transactionsRef.current, incomeRef.current, sheetsConfigRef.current);
+      const payload = createBudgetDataFile(expenseCategoriesRef.current, incomeCategoriesRef.current, transactionsRef.current, incomeRef.current, portableState(sheetsConfigRef.current));
       const budgetFile = await ensureBudgetFile(token, { folderId: folder.folderId, budgetFileName: DEFAULT_BUDGET_FILE_NAME }, JSON.stringify(payload, null, 2));
       const nextConnection: DriveConnection = { folderId: folder.folderId, folderName: folder.folderName, folderUrl: folder.folderUrl, budgetFileId: budgetFile.fileId, budgetFileName: budgetFile.fileName, connectedAt: getIsoNow(), lastMirrorAt: null, lastRestoreAt: null, lastError: null };
       await saveUserProfilePatch({ driveConnection: nextConnection }); setDriveSyncError(null);
@@ -704,90 +689,104 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   };
 
-  const previewGoogleSheetsPull = async (mode: GoogleSheetsSyncMode = "incremental"): Promise<GooglePullPreviewResult> => {
-    const config = sheetsConfigRef.current;
-    if (!googleSheetsAccessToken || !config) throw new Error("Configure Google Sheets first.");
-    const uid = await requireUserId();
-    const [sheet, deleted] = await Promise.all([readSheetForPull(googleSheetsAccessToken, config), loadDeletedImports(uid, "google_sheet")]);
-    const batch = previewRows("google_sheet", sheet, deleted);
-    const unmatched = new Set(batch.unmatchedExistingIds);
-    // Only rows that a pull created. Rows from the one-time importer may come from another sheet.
-    const isMissing = (item: Transaction | Income) => unmatched.has(item.id) && /^sheet-(expense|income)-/.test(item.source_id || "");
-    return {
-      mode,
-      fetched: sheet.expenses.length + sheet.income.length,
-      cursor: { expenses: sheet.expenses.length, income: sheet.income.length },
-      batch,
-      ...(mode === "full_reconcile" ? {
-        missingFromSheet: {
-          // An empty tab is far more likely to be a mistake than a wish to delete everything.
-          transactions: sheet.expenses.length > 0 ? transactionsRef.current.filter(isMissing) : [],
-          income: sheet.income.length > 0 ? incomeRef.current.filter(isMissing) : [],
-        },
-      } : {}),
-    };
-  };
-
-  const recordPull = async (pullSummary: GooglePullSummary) => {
-    setGooglePullSummary(pullSummary); setGoogleSheetsError(null);
-    const config = sheetsConfigRef.current;
-    if (!config) return;
-    await saveUserProfilePatch({ googleSheetsConfig: { ...config, lastPullSummary: pullSummary, lastPullAt: getIsoNow(), lastSyncedAt: getIsoNow(), lastError: null } });
-  };
-
-  const syncGoogleSheets = async (_direction: GoogleSheetsSyncDirection = "pull", options?: GoogleSheetsSyncOptions): Promise<GooglePullSummary | void> => {
-    if (!googleSheetsAccessToken || !sheetsConfigRef.current) throw new Error("Configure Google Sheets first.");
-    if (syncInFlightRef.current) return;
-    syncInFlightRef.current = true;
-    setGoogleSheetsSyncing(true); setGoogleSheetsError(null); setGooglePullSummary(null);
-    try {
-      const { mode, fetched, batch } = await previewGoogleSheetsPull(options?.mode || "incremental");
-      const { imported } = await commitImport(batch, { includeDuplicates: false });
-      const pullSummary: GooglePullSummary = {
-        fetched, imported, duplicateSkipped: batch.summary.duplicate, invalidSkipped: batch.summary.invalid, netNew: imported, mode,
-      };
-      await recordPull(pullSummary);
-      return pullSummary;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Google Sheets sync failed.";
-      setGoogleSheetsError(message);
-      const config = sheetsConfigRef.current;
-      // Best effort: failing to note the error must not hide the error itself.
-      if (config) await saveUserProfilePatch({ googleSheetsConfig: { ...config, lastError: message } }).catch(() => undefined);
-      throw error;
-    } finally { syncInFlightRef.current = false; setGoogleSheetsSyncing(false); }
-  };
-
-  const commitGoogleSheetsPullPreview = async (preview: GooglePullPreviewResult, recordIds: string[], removeMissing = false): Promise<GooglePullSummary> => {
-    // A row ticked by hand is imported even when it looks like a duplicate.
-    const { imported } = await commitImport(preview.batch, { includeDuplicates: true, recordIds });
-    if (removeMissing && preview.missingFromSheet) {
-      const uid = await requireUserId();
-      const txIds = preview.missingFromSheet.transactions.map((item) => item.id);
-      const incomeIds = preview.missingFromSheet.income.map((item) => item.id);
-      // Without its source id, a row that returns to the sheet later is imported again.
-      await patchRows("transactions", uid, txIds, { deleted: true, source_id: null });
-      await patchRows("income", uid, incomeIds, { deleted: true, source_id: null });
-      applyTransactions(transactionsRef.current.filter((item) => !txIds.includes(item.id)), uid);
-      applyIncome(incomeRef.current.filter((item) => !incomeIds.includes(item.id)));
-    }
-    const picked = new Set(recordIds);
-    const left = preview.batch.records.filter((record) => !picked.has(record.id));
-    const pullSummary: GooglePullSummary = {
-      fetched: preview.fetched, imported, netNew: imported, mode: preview.mode,
-      duplicateSkipped: left.filter((record) => record.status === "duplicate").length,
-      invalidSkipped: left.filter((record) => record.status === "invalid").length,
-    };
-    await recordPull(pullSummary);
-    return pullSummary;
-  };
-
   const refreshTransactionsNow = useCallback(async (): Promise<number> => {
     const uid = await requireUserId();
     const [rows, incomeRows] = await Promise.all([syncTransactions(uid), loadTable<Income>("income", uid)]);
     applyTransactions(migrateTransactions(rows)); applyIncome(migrateIncomeRecords(incomeRows));
     return rows.length;
   }, [applyIncome, applyTransactions]);
+
+  // ─── Sheets and files ───
+  const saveSheetState = useCallback((patch: SheetState) =>
+    saveUserProfilePatch({ googleSheetsConfig: { ...sheetsConfigRef.current, ...patch } }), [saveUserProfilePatch]);
+
+  const readSheet = async (spreadsheetId: string, access: SheetConnection["access"]) => {
+    if (access === "link") return loadSharedSheet(spreadsheetId);
+    const token = readStoredGoogleAccessToken();
+    if (!token) throw new SheetAccessError("Your Google connection has expired. Connect Google again.");
+    return loadGoogleSheet(token, spreadsheetId);
+  };
+
+  /** Another device may have changed the budget, so comparisons always start from what is stored. */
+  const reloadBudget = useCallback(async (): Promise<Budget> => {
+    const uid = await requireUserId();
+    const [, expense, incomeCats] = await Promise.all([
+      refreshTransactionsNow(), loadTable<ExpenseCategory>("categories", uid), loadTable<IncomeCategory>("income_categories", uid),
+    ]);
+    if (expense.length > 0) applyExpenseCategories(migrateExpenseCategories(expense), uid);
+    if (incomeCats.length > 0) applyIncomeCategories(migrateIncomeCategories(incomeCats), uid);
+    return { transactions: transactionsRef.current, income: incomeRef.current, expenseCategories: expenseCategoriesRef.current, incomeCategories: incomeCategoriesRef.current };
+  }, [applyExpenseCategories, applyIncomeCategories, refreshTransactionsNow]);
+
+  const prepareSheetImport = async (spreadsheetId?: string) => {
+    const uid = await requireUserId();
+    const [budget, deletedIds] = await Promise.all([reloadBudget(), spreadsheetId ? loadDeletedSheetRows(uid, sheetTag(spreadsheetId)) : new Set<string>()]);
+    return { budget, deletedIds };
+  };
+
+  const recoverImport = useCallback(async () => {
+    const pending = sheetsConfigRef.current?.pending;
+    if (!pending) return;
+    // A fresh one may still be running in another window.
+    if (Date.now() - new Date(pending.at).getTime() < 2 * 60_000) throw new Error("Another import is still running. Please try again in two minutes.");
+    await revertImport(await requireUserId(), pending, sheetsConfigRef.current, saveSheetState);
+    await reloadBudget();
+  }, [reloadBudget, saveSheetState]);
+
+  const importSheet = async (plan: SheetPlan, connection?: SheetConnection) => {
+    if (syncInFlightRef.current) throw new Error("An import is already running.");
+    syncInFlightRef.current = true;
+    try {
+      const uid = await requireUserId();
+      await recoverImport();
+      // Nothing new: keep the last real import as the one that can be undone.
+      if (!hasChanges(plan)) { if (connection) await saveSheetState({ connection }); return; }
+      // The starting categories may exist only on screen so far.
+      await saveExpenseCategories(uid, expenseCategoriesRef.current, true);
+      await saveIncomeCategories(uid, incomeCategoriesRef.current, true);
+      try { await applyPlan(uid, plan, sheetsConfigRef.current, saveSheetState, connection); }
+      finally { await reloadBudget().catch((error) => console.error("Failed to reload after an import", error)); }
+    } finally { syncInFlightRef.current = false; }
+  };
+
+  const refreshSheet: FirebaseContextType["refreshSheet"] = async () => {
+    const connection = getConnection(sheetsConfigRef.current);
+    if (!connection) throw new Error("Connect a Google Sheet first.");
+    const reading = readWorkbook(await readSheet(connection.spreadsheetId, connection.access), connection.corrections);
+    const { budget, deletedIds } = await prepareSheetImport(connection.spreadsheetId);
+    const plan = planImport({ reading, budget, deletedIds, connection, switches: connection.switches, addLookalikes: connection.addLookalikes, source: "google_sheet", normalizeName: normalizeCategoryName,
+      currency: connection.currency && connection.currency !== preferencesRef.current.baseCurrency ? connection.currency : undefined });
+    if (needsReview(reading, plan, connection)) return { status: "review" };
+    await importSheet(plan, nextConnection(connection, reading, plan));
+    return { status: "done", added: plan.added, changed: plan.changed, plan };
+  };
+
+  const undoLastImport = async () => {
+    const journal = sheetsConfigRef.current?.undo;
+    if (!journal) throw new Error("There is no import to undo.");
+    if (syncInFlightRef.current) throw new Error("An import is already running.");
+    syncInFlightRef.current = true;
+    try {
+      const uid = await requireUserId();
+      // Kept as pending while it runs, so an undo that is cut off is finished later.
+      await saveSheetState({ pending: { ...journal, at: getIsoNow() }, undo: null });
+      await revertImport(uid, journal, sheetsConfigRef.current, saveSheetState);
+      await reloadBudget();
+    } finally { syncInFlightRef.current = false; }
+  };
+
+  const disconnectSheet = () => saveSheetState({ connection: null, undo: null });
+  const restoreSheetConnection = async (state: SheetState | null) => { if (state) await saveSheetState(portableState(state)!); };
+
+  const pendingImport = googleSheetsConfig?.pending;
+  useEffect(() => {
+    if (!dataReady || !pendingImport || syncInFlightRef.current) return;
+    const wait = Math.max(0, 2 * 60_000 + 1000 - (Date.now() - new Date(pendingImport.at).getTime()));
+    const timer = window.setTimeout(() => {
+      if (!syncInFlightRef.current && sheetsConfigRef.current?.pending) void recoverImport().catch((error) => console.error("Failed to take back an unfinished import", error));
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [dataReady, pendingImport, recoverImport]);
 
   const addTransaction = async (data: Omit<Transaction, "id">) => {
     const uid = await requireUserId();
@@ -1046,18 +1045,12 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return commitImport(batch, { includeDuplicates: !isUpsert }, onProgress);
   };
 
-  /** `imported` rows are new, `updated` rows were already in the app and are left alone, `skipped` rows are unusable. */
-  const upsertGoogleSheetRows = async (type: "expenses" | "income", rows: any[]): Promise<{ imported: number; updated: number; skipped: number }> => {
-    const uid = await requireUserId();
-    const sheetRows = rows.map((row) => toSheetRow(type, row));
-    const batch = previewRows("google_sheet", { expenses: type === "expenses" ? sheetRows : [], income: type === "income" ? sheetRows : [] }, await loadDeletedImports(uid, "google_sheet"));
-    const { imported } = await commitImport(batch, { includeDuplicates: false });
-    return { imported, updated: batch.summary.duplicate, skipped: batch.summary.invalid };
-  };
-
   const wipeData = async (type: string) => {
     const uid = await requireUserId();
     const idsNotIn = (current: Array<{ id: string }>, next: Array<{ id: string }>) => current.filter((item) => !next.some((kept) => kept.id === item.id)).map((item) => item.id);
+    // An undo would bring back entries from before the wipe. Categories may be created again by a refresh.
+    const sheets = sheetsConfigRef.current;
+    if (sheets?.undo || sheets?.connection) await saveSheetState({ undo: null, ...(sheets.connection && /categories|targets/i.test(type) ? { connection: { ...sheets.connection, categoryMap: {} } } : {}) });
     if (type === "expenses") { await wipeTable("transactions", uid); applyTransactions([], uid); }
     else if (type === "income") { await wipeTable("income", uid); applyIncome([]); }
     else if (type === "categories" || type === "targets" || type === "expenseCategories") {
@@ -1097,7 +1090,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const connectPlaid = async (publicToken: string) => {
-    if (!plaidCredentials) throw new Error("Configure your Plaid API credentials in Settings first.");
+    if (!plaidCredentials) throw new Error("Add your Plaid keys in Settings → Bank first.");
     setPlaidSyncing(true); setPlaidError(null);
     try {
       const result = await apiJson<{ itemId: string; institutionName?: string; institutionId?: string; encryptedAccessToken: string }>("/api/plaid", { body: { action: "exchange", publicToken, ...plaidCredentials } });
@@ -1166,7 +1159,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const connectTeller = async (enrollment: TellerEnrollment) => {
-    if (!tellerCredentials) throw new Error("Configure your Teller application credentials in Settings first.");
+    if (!tellerCredentials) throw new Error("Add your Teller keys in Settings → Bank first.");
     setTellerSyncing(true); setTellerError(null);
     try {
       const result = await apiJson<{ accounts: TellerAccount[]; encryptedAccessToken: string }>("/api/teller", { body: { action: "connect", accessToken: enrollment.accessToken, ...tellerCredentials } });
@@ -1242,19 +1235,11 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateExpenseCategoryTarget, updateIncomeCategoryTarget, updateCategoryTarget,
         addExpenseCategory, addIncomeCategory, deleteExpenseCategory, deleteIncomeCategory,
         updateExpenseCategoryName, updateIncomeCategoryName,
-        previewImport, commitImport, importData, upsertGoogleSheetRows, wipeData, backupToDrive,
+        previewImport, commitImport, importData, wipeData, backupToDrive,
         syncToCloud, shareBudget, googleSheetsConfig, googleSheetsConnected: Boolean(googleSheetsAccessToken && user),
-        googleSheetsSyncing, googleSheetsError, connectGoogleSheets: async () => { await ensureSignedInWithDriveScopes(); },
-        disconnectGoogleSheets: () => { storeAccessToken(null); setGoogleSheetsError(null); },
-        inspectGoogleSheetsSpreadsheet: async (...args) => { if (!googleSheetsAccessToken) throw new Error("Sign in with Google first."); return inspectSpreadsheet(googleSheetsAccessToken!, ...args); },
-        previewGoogleSheetColumn: async (spreadsheetUrl, sheetName, startCell, endCell) => {
-          const spreadsheetId = parseSpreadsheetId(spreadsheetUrl);
-          if (!googleSheetsAccessToken) throw new Error("Sign in with Google first.");
-          if (!spreadsheetId) throw new Error("Invalid spreadsheet URL.");
-          return previewSheetColumn(googleSheetsAccessToken, spreadsheetId, sheetName, startCell, endCell);
-        },
-        saveGoogleSheetsConfig: async (config) => { if (!user) throw new Error("Sign in with Google first."); const prev = sheetsConfigRef.current; const pv = prev?.mappingVersion || 0; const payload: GoogleSheetsSyncConfig = { ...config, mappingSavedAt: getIsoNow(), mappingVersion: pv + 1, incrementalCursor: prev?.incrementalCursor || config.incrementalCursor, lastPullSummary: prev?.lastPullSummary || config.lastPullSummary || null, connectedAt: prev?.connectedAt || getIsoNow(), connectedBy: user.email || user.uid, lastError: null, lastSyncedAt: prev?.lastSyncedAt || null, lastPullAt: prev?.lastPullAt || null, lastPushAt: prev?.lastPushAt || null }; await saveUserProfilePatch({ googleSheetsConfig: payload }); setGoogleSheetsConfig(payload); setGoogleSheetsError(null); },
-        syncGoogleSheets, previewGoogleSheetsPull, commitGoogleSheetsPullPreview, googlePullSummary,
+        connectGoogleSheets: ensureSignedInWithDriveScopes, disconnectGoogleSheets: () => storeAccessToken(null),
+        sheetConnection: getConnection(googleSheetsConfig), lastImport: googleSheetsConfig?.undo || null,
+        readSheet, prepareSheetImport, importSheet, refreshSheet, undoLastImport, disconnectSheet, restoreSheetConnection,
         backingUp, isSyncing, lastSynced, driveConnection, driveConnected: Boolean(driveConnection),
         driveSyncError, connectDriveFolder, previewBudgetFromDrive, loadBudgetFromDrive, disconnectDriveFolder,
         googleSheetsAccessToken, plaidConnected, plaidConnection, plaidSyncing, plaidError,

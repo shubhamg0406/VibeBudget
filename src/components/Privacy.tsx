@@ -77,8 +77,8 @@ export const Privacy: React.FC = () => (
 
       <Section title="Taking or deleting your data">
         <Bullets items={[
-          ["Export", "Settings → Data downloads everything as CSV, Excel or JSON."],
-          ["Delete your account", "Settings → Maintenance → Delete My Account removes your login and all your rows from the live database right away."],
+          ["Export", "Settings → Export or Backup downloads everything as CSV, Excel or JSON."],
+          ["Delete your account", "Settings → Delete account removes your login and all your rows from the live database right away."],
           ["Backups", "encrypted database backups may still contain deleted data. They are used only to recover from a failure."],
           ["Files in your own Drive", "are yours, and stay until you delete them."],
         ]} />

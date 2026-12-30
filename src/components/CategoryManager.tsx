@@ -313,7 +313,7 @@ export function CategoryManager() {
       </div>
 
       <p className="text-xs text-fintech-muted">
-        Click any name or target to edit inline. Enter to save, Escape to cancel. Expense targets appear in your Dashboard budget view.
+        Press Enter to save or Escape to cancel. Targets show on the dashboard.
       </p>
     </div>
   );

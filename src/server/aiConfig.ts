@@ -17,6 +17,6 @@ export const resolveAiConfig = (raw: unknown, serverKey?: ServerAiKey): Resolved
     return { config: { provider: own.provider, model, apiKey: own.apiKey.trim() }, usesOwnKey: true };
   }
   const apiKey = serverKey?.apiKey || process.env.GEMINI_API_KEY || "";
-  if (!apiKey) throw new HttpError(500, "AI is not configured. Add your own key in Settings → AI, or set GEMINI_API_KEY on the server.");
+  if (!apiKey) throw new HttpError(500, "AI is not configured. Add your own key in Settings → AI assistant, or set GEMINI_API_KEY on the server.");
   return { config: { provider: "gemini", model: serverKey?.model || process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL, apiKey }, usesOwnKey: false };
 };

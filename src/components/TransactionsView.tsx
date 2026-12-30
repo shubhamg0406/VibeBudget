@@ -20,14 +20,15 @@ import { motion, AnimatePresence } from "motion/react";
 import { TransactionEntry } from "./TransactionEntry";
 import { TransactionIcon } from "./TransactionIcon";
 import { compareDateStrings, formatDisplayDate, getMonthYearLabel, isDateInRange } from "../utils/dateUtils";
+import { useNavigate } from "react-router-dom";
+import { SheetAccessError } from "../sheets/load";
+import { isGoingToGoogle, rememberAfterGoogle } from "../utils/afterGoogle";
+import { timeAgo } from "./settings/timeAgo";
+import { describeImport } from "./settings/useImport";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { EmptyState } from "./common/EmptyState";
 import { convertToBaseCurrency, getCurrencySymbol } from "../utils/currencyUtils";
 import { getCategoryDropdownNames } from "../utils/categoryOptions";
-import {
-  hasSavedTransactionSheetImportConfig,
-  refreshSavedTransactionSheetImports,
-} from "../utils/publicSheetImport";
 import { BottomSheet } from "./common/BottomSheet";
 import { FAB } from "./common/FAB";
 import { BulkAddModal } from "./BulkAddModal";
@@ -80,15 +81,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     updateRecurringRule,
     deleteRecurringRule,
     deleteTransaction,
-    googleSheetsConfig,
+    sheetConnection,
     googleSheetsConnected,
-    googleSheetsSyncing,
-    googleSheetsError,
-    googleSheetsAccessToken,
     connectGoogleSheets,
-    upsertGoogleSheetRows,
-    syncGoogleSheets,
+    refreshSheet,
   } = useFirebase();
+  const navigate = useNavigate();
   const [showUpcoming, setShowUpcoming] = useState(false);
   const [viewRuleId, setViewRuleId] = useState<string | null>(null);
   const [sheetRefreshStatus, setSheetRefreshStatus] = useState<{
@@ -96,7 +94,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     message: string;
   } | null>(null);
   const [sheetRefreshLoading, setSheetRefreshLoading] = useState(false);
-  const [hasSavedSheetImport, setHasSavedSheetImport] = useState(false);
   
   // Advanced filters
   const [minAmount, setMinAmount] = useState("");
@@ -190,10 +187,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     }
   }, [categoryOptions, selectedCategory]);
 
-  useEffect(() => {
-    setHasSavedSheetImport(hasSavedTransactionSheetImportConfig());
-  }, []);
-
   const totalIncoming = sortedAndFiltered
     .filter((item) => item.type === "income")
     .reduce((sum, item) => sum + convertToBaseCurrency(item.amount, item.currency, preferences), 0);
@@ -204,9 +197,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const upcoming = useMemo(() => (showUpcoming ? getUpcomingRecurring(30) : []), [getUpcomingRecurring, showUpcoming, recurringRules]);
   const upcomingExpense = upcoming.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
   const upcomingIncome = upcoming.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
-  const lastSheetRefresh = googleSheetsConfig?.lastPullAt || googleSheetsConfig?.lastSyncedAt || null;
-  const canRefreshFromSheets = Boolean(googleSheetsConfig || hasSavedSheetImport);
-  const isSheetRefreshing = googleSheetsSyncing || sheetRefreshLoading;
+  const lastSheetRefresh = sheetConnection?.lastRefreshAt || null;
+  const isSheetRefreshing = sheetRefreshLoading;
 
   const handleSheetRefresh = async () => {
     if (isSheetRefreshing) return;
@@ -215,34 +207,22 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     setSheetRefreshLoading(true);
 
     try {
-      if (googleSheetsConfig && !googleSheetsConnected) {
+      const canRead = sheetConnection?.access === "link" || googleSheetsConnected;
+      if (canRead && sheetConnection?.lastRefreshAt) {
+        const result = await refreshSheet();
+        if (result.status === "done") { setSheetRefreshStatus({ type: "success", message: describeImport({ ...result, removed: 0 }) }); return; }
+      } else if (!canRead) {
+        rememberAfterGoogle({ screen: "google-sheet", action: "refresh" });
         await connectGoogleSheets();
+        return;
       }
-
-      if (googleSheetsConfig) {
-        await syncGoogleSheets("pull");
-      } else {
-        const result = await refreshSavedTransactionSheetImports(googleSheetsAccessToken, upsertGoogleSheetRows);
-        const totalImported = result.expenses + result.income;
-        if (totalImported === 0) {
-          setSheetRefreshStatus({
-            type: "info",
-            message: "Saved Google Sheet import refreshed. No new transaction rows were added.",
-          });
-          return;
-        }
-      }
-
-      setSheetRefreshStatus({
-        type: "success",
-        message: "Google Sheet changes fetched and added to transactions.",
-      });
+      // Something needs a look first: removed rows, a missing tab, or the first check.
+      navigate("/settings/google-sheet?review");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to refresh from Google Sheets.";
-      setSheetRefreshStatus({
-        type: message.includes("Redirecting to Google") ? "info" : "error",
-        message,
-      });
+      if (error instanceof SheetAccessError) { navigate("/settings/google-sheet?review"); return; }
+      setSheetRefreshStatus(isGoingToGoogle(error)
+        ? { type: "info", message: "Opening Google…" }
+        : { type: "error", message: error instanceof Error ? error.message : "The sheet could not be refreshed. Please try again." });
     } finally {
       setSheetRefreshLoading(false);
     }
@@ -257,25 +237,35 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </p>
           {lastSheetRefresh && (
             <p className="mt-1 text-[11px] text-fintech-muted">
-              Last sheet pull: {new Date(lastSheetRefresh).toLocaleString()}
+              Google Sheet refreshed {timeAgo(lastSheetRefresh)}
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canRefreshFromSheets && (
+          {sheetConnection && (
             <button
               type="button"
               onClick={() => void handleSheetRefresh()}
               disabled={isSheetRefreshing}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-accent transition-colors hover:bg-fintech-accent/10 disabled:opacity-50"
               style={{ borderColor: "var(--app-border)" }}
-              aria-label="Refresh transactions from Google Sheets"
+              aria-label="Refresh from Google Sheet"
             >
               <RefreshCw size={15} className={isSheetRefreshing ? "animate-spin" : undefined} />
               <span>{isSheetRefreshing ? "Refreshing" : "Refresh"}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowBulkAdd(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-accent transition-colors hover:bg-fintech-accent/10"
+            style={{ borderColor: "var(--app-border)" }}
+            title="Add several entries from a photo or a file"
+          >
+            <ScanLine size={15} />
+            <span>Scan</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowDuplicatePanel((prev) => !prev)}
@@ -293,17 +283,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
       </header>
 
-      {canRefreshFromSheets && (sheetRefreshStatus || googleSheetsError) && (
+      {sheetConnection && sheetRefreshStatus && (
         <div
           className={`rounded-lg border px-4 py-3 text-sm ${
-            sheetRefreshStatus?.type === "success"
+            sheetRefreshStatus.type === "success"
               ? "border-fintech-success/30 bg-fintech-success/10 text-fintech-success"
-              : sheetRefreshStatus?.type === "info"
+              : sheetRefreshStatus.type === "info"
                 ? "border-fintech-import/30 bg-fintech-import/10 text-fintech-import"
                 : "border-fintech-danger/30 bg-fintech-danger/10 text-fintech-danger"
           }`}
         >
-          {sheetRefreshStatus?.message || googleSheetsError}
+          {sheetRefreshStatus.message}
         </div>
       )}
 
@@ -824,16 +814,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       </section>
 
       {/* Floating Action Button */}
-      <div className="pointer-events-none fixed bottom-24 right-24 z-40 lg:bottom-8 lg:right-28 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setShowBulkAdd(true)}
-          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--app-panel)] text-fintech-accent shadow-lg transition-all hover:bg-fintech-accent/10 hover:scale-105 active:scale-95"
-          style={{ borderColor: "var(--app-border)" }}
-          title="Scan / bulk import from file or photo"
-        >
-          <ScanLine size={20} />
-        </button>
+      <div className="pointer-events-none fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8">
         <FAB onClick={() => setShowAddModal(true)} className="pointer-events-auto" />
       </div>
 

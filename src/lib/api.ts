@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "./supabase";
 
-const HOSTED_API = "https://vibebudget-chi.vercel.app";
+export const HOSTED_API = "https://vibebudget-chi.vercel.app";
 
 /** The website and its API share an origin. The Android app ships only the website part. */
 const getApiBase = () => {

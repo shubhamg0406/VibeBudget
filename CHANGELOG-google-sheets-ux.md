@@ -67,5 +67,3 @@ Implemented a clear mapping-first, then pull experience for Google Sheets with r
 - Auth/connect Google scopes unchanged
 - All 74 existing tests continue to pass
 
-## Manual Test Script
-See `docs/manual-test-google-sheets-ux.md`

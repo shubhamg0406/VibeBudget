@@ -56,7 +56,7 @@ const SECTIONS: DocSection[] = [
     children: [
       { id: "dashboard", label: "Dashboard" },
       { id: "transactions", label: "Transactions & Income" },
-      { id: "settings", label: "Settings & Data Hub" },
+      { id: "settings", label: "Settings" },
       { id: "integrations-guide", label: "Integrations" },
       { id: "imports", label: "Imports" },
     ],
@@ -281,7 +281,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
         <List items={[
           <>Gemini: create a key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">Google AI Studio</a>.</>,
           <>DeepSeek: create a key at <a href="https://platform.deepseek.com" target="_blank" rel="noopener noreferrer" className="text-fintech-accent underline">platform.deepseek.com</a>.</>,
-          "Enter it in Settings → AI. It is saved in your profile so it works on all your devices. Clear it there to remove it.",
+          "Enter it in Settings → AI assistant. It is saved in your profile so it works on all your devices. Clear it there to remove it.",
         ]} />
       </Card>
       <Card title="What is sent">
@@ -295,11 +295,12 @@ const CONTENTS: Record<string, React.ReactNode> = {
       <h1 className="text-2xl font-bold tracking-tight">Google Drive & Sheets</h1>
       <Card title="Google Sheets">
         <List items={[
-          "Pick a sheet in Settings → Connections, map its columns and pull. Data flows one way, from the sheet into VibeBudget. The sheet is never changed.",
-          "Pulling again adds only new rows. Sorting the sheet or adding rows in the middle is fine.",
-          "Two identical rows in the sheet become two entries.",
-          "Entries you edited or deleted in VibeBudget stay that way.",
-          "A full reconcile also lists entries whose sheet row has changed or gone, and removes them only if you tick the box.",
+          "Open Settings → Google Sheet, connect Google and choose your sheet. It stays private. In the Android app, choose it once on the website first.",
+          "A sheet that is already shared by link can be read by pasting the link. Anyone who has that link can read the whole sheet, so do not share a private budget this way.",
+          "Any layout works: separate tabs, one list, signed amounts, debit and credit columns, or a grid with months. The sheet is never changed.",
+          "Refresh brings in new and edited rows. It asks first when rows would be removed or a tab is missing.",
+          "Only entries from this sheet are changed. What you add, delete or rename in the app stays that way.",
+          "Undo takes back the last import.",
         ]} />
       </Card>
       <Card title="Google Drive backup">
@@ -402,54 +403,42 @@ const CONTENTS: Record<string, React.ReactNode> = {
 
   "settings": (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Settings & Data Hub</h1>
-      <p className="text-sm text-fintech-muted">
-        Configure everything from currency to integrations to data management.
-      </p>
+      <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+      <p className="text-sm text-fintech-muted">One page. Each row shows its state and opens one screen.</p>
 
       <div className="space-y-4">
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Data Hub</h3>
+          <h3 className="text-sm font-bold">Budget</h3>
           <p className="mt-1 text-xs text-fintech-muted">
-            Import/export CSV, Excel, and budget JSON backups. Manage individual data domains
-            (expense categories, income categories, expenses, income).
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Currency</h3>
-          <p className="mt-1 text-xs text-fintech-muted">
-            Set your base currency and configure custom exchange rates for multi-currency tracking.
+            Categories with their monthly targets, your main currency, and rates for other currencies.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
           <h3 className="text-sm font-bold">Connections</h3>
           <p className="mt-1 text-xs text-fintech-muted">
-            Connect Google Drive for <code className="bg-[var(--app-ghost)] px-1 rounded">budget.json</code> backup/restore.
-            Connect Google Sheets to pull in rows with custom column mapping.
+            A Google Sheet that you refresh with one tap, and bank connections through Plaid or Teller.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Bank Feeds</h3>
+          <h3 className="text-sm font-bold">Your data</h3>
           <p className="mt-1 text-xs text-fintech-muted">
-            Configure Plaid or Teller credentials for automated bank transaction imports.
+            Import an Excel or CSV file, export everything, and back up to a file or to Google Drive.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">AI</h3>
+          <h3 className="text-sm font-bold">Account</h3>
           <p className="mt-1 text-xs text-fintech-muted">
-            Choose Gemini or DeepSeek provider, select model, and enter your API key.
-            Falls back to server-side <code className="bg-[var(--app-ghost)] px-1 rounded">GEMINI_API_KEY</code> if no per-user config is saved.
+            Sign out, or delete your account and all its data.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Maintenance</h3>
+          <h3 className="text-sm font-bold">Advanced</h3>
           <p className="mt-1 text-xs text-fintech-muted">
-            Wipe specific data domains or perform controlled resets. Export full budget as JSON before destructive operations.
+            AI assistant, clearing data, and the server check for self-hosters. Clearing asks first and says what you lose.
           </p>
         </div>
       </div>
@@ -471,12 +460,12 @@ const CONTENTS: Record<string, React.ReactNode> = {
           </thead>
           <tbody className="text-fintech-muted">
             <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Auth</td><td className="py-1.5 pr-4">Sign-in</td><td className="py-1.5">Supabase dashboard</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Drive</td><td className="py-1.5 pr-4">Backup & restore</td><td className="py-1.5">Settings → Connections</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Sheets</td><td className="py-1.5 pr-4">Import from a sheet</td><td className="py-1.5">Settings → Connections</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Gemini AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">DeepSeek AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Plaid</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Bank Feeds</td></tr>
-            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Teller</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Bank Feeds</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Drive</td><td className="py-1.5 pr-4">Backup & restore</td><td className="py-1.5">Settings → Backup and restore</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Google Sheets</td><td className="py-1.5 pr-4">Import from a sheet</td><td className="py-1.5">Settings → Google Sheet</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Gemini AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI assistant</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">DeepSeek AI</td><td className="py-1.5 pr-4">Chat & document OCR</td><td className="py-1.5">Settings → AI assistant</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Plaid</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Bank</td></tr>
+            <tr><td className="py-1.5 pr-4 font-medium text-[var(--app-text)]">Teller</td><td className="py-1.5 pr-4">Bank transaction import</td><td className="py-1.5">Settings → Bank</td></tr>
           </tbody>
         </table>
       </div>
@@ -489,34 +478,23 @@ const CONTENTS: Record<string, React.ReactNode> = {
 
       <div className="space-y-4">
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">CSV Import</h3>
-          <p className="mt-2 text-xs text-fintech-muted">
-            Upload CSV files for expenses, income, and categories. Auto-detects comma vs tab delimiters.
-            Supports date formats (MM-DD-YYYY, YYYY-MM-DD) and numeric amount parsing.
-          </p>
-          <p className="mt-2 text-xs text-fintech-muted">
-            Templates available in Settings → Data for each data domain.
+          <h3 className="text-sm font-bold">Files and Google Sheets</h3>
+          <p className="mt-1 text-xs text-fintech-muted">
+            Both use the same screen. The app finds your expenses, income, categories and targets by itself, whatever the layout. You check what was found, switch off what you don&apos;t want, and tap Import. Nothing is saved before that.
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Google Sheets Import</h3>
-          <p className="mt-2 text-xs text-fintech-muted">
-            Connect a Google Sheet and pull data into VibeBudget. Supports:
+          <h3 className="text-sm font-bold">Duplicates</h3>
+          <p className="mt-1 text-xs text-fintech-muted">
+            Importing the same thing twice adds nothing. Two identical purchases on one day stay two entries. Rows that look the same as entries from elsewhere are counted, and you choose what happens.
           </p>
-          <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-fintech-muted">
-            <li>Custom column mapping</li>
-            <li>Incremental and full-reconcile modes</li>
-            <li>Auto-sync on a configurable interval</li>
-            <li>Content-based deduplication</li>
-          </ul>
         </div>
 
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-          <h3 className="text-sm font-bold">Import Deduplication</h3>
-          <p className="mt-2 text-xs text-fintech-muted">
-            Imports check for duplicates by <code className="bg-[var(--app-ghost)] px-1 rounded">source_id</code> and field matching.
-            Records you already have are skipped. Two identical rows inside one file are both imported, with a note in the preview.
+          <h3 className="text-sm font-bold">Undo</h3>
+          <p className="mt-1 text-xs text-fintech-muted">
+            The last import can be taken back in one step. If an import fails halfway, nothing is kept.
           </p>
         </div>
       </div>
@@ -529,9 +507,9 @@ const CONTENTS: Record<string, React.ReactNode> = {
       <Card title="Using VibeBudget">
         <Rows rows={[
           ["Something looks out of date", "Reload the page. If that does not help, sign out and in again to reload everything."],
-          ["Google Sheets says to reconnect", "Google access lasts about an hour. Reconnect in Settings → Connections; your mapping is kept."],
-          ["AI limit reached", "Wait until tomorrow or add your own key in Settings → AI."],
-          ["Bank sync asks for credentials", "Provider keys are not stored after you close the tab. Enter them again in Settings → Bank Feeds."],
+          ["Google Sheets says to reconnect", "Google access lasts about an hour. Tap Connect Google in Settings → Google Sheet; your answers are kept."],
+          ["AI limit reached", "Wait until tomorrow or add your own key in Settings → AI assistant."],
+          ["Bank sync asks for credentials", "Provider keys are not stored after you close the tab. Enter them again in Settings → Bank."],
         ]} />
       </Card>
       <Card title="Running your own copy">
@@ -539,7 +517,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
           ["Sign-in returns to the wrong site", "Set the Site URL and redirect URLs in Supabase → Authentication → URL Configuration."],
           ["permission denied for table", "Run every file in supabase/migrations, in order."],
           ["Nothing loads after a quiet week", "The free Supabase project was paused. Restore it in the dashboard, then check that CRON_SECRET is set in Vercel."],
-          ["AI is not configured", "Set GEMINI_API_KEY in Vercel, or add a key in Settings → AI."],
+          ["AI is not configured", "Set GEMINI_API_KEY in Vercel, or add a key in Settings → AI assistant."],
           ["Bank connections cannot be opened", "PLAID_ENCRYPTION_PEPPER is missing or has changed. Connect the bank again."],
         ]} />
       </Card>

@@ -7,7 +7,7 @@ import { act, render, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeSession, startLocalSupabase, type LocalSupabase, type LocalUser } from "../support/localSupabase";
 import type { FirebaseContextType } from "../../src/contexts/SupabaseContext";
-import type { GoogleSheetsSyncConfig, PlaidTransaction } from "../../src/types";
+import type { PlaidTransaction } from "../../src/types";
 
 const user: LocalUser = { id: "11111111-1111-4111-8111-111111111111", email: "alice@example.com", name: "Alice" };
 const realFetch = globalThis.fetch;
@@ -15,8 +15,6 @@ const realFetch = globalThis.fetch;
 let local: LocalSupabase;
 let context: typeof import("../../src/contexts/SupabaseContext");
 let budget: FirebaseContextType;
-/** Tab name to grid of cells; the first row is the heading. */
-let sheet: Record<string, string[][]> = {};
 let api: Record<string, (body: any) => unknown> = {};
 
 const all = async (table: string, where = "true") =>
@@ -27,14 +25,6 @@ const fakeFetch = async (input: any, init?: RequestInit): Promise<Response> => {
   const url = String(input?.url || input);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   if (url.startsWith(local.url)) return realFetch(input, init);
-  if (url.startsWith("https://sheets.googleapis.com/")) {
-    const range = decodeURIComponent(url.split("/values/")[1] || "");
-    const [, tab, column, from, to] = range.match(/^'(.+)'!([A-Z])(\d+):[A-Z](\d*)$/) || [];
-    if (!sheet[tab]) return json({ error: { message: `Unable to parse range: ${range}` } }, 400);
-    const cells = sheet[tab].slice(Number(from) - 1, to ? Number(to) : undefined).map((row) => row[column.charCodeAt(0) - 65] || "");
-    while (cells.length > 0 && !cells[cells.length - 1]) cells.pop(); // Google leaves out trailing blanks.
-    return json({ values: cells.map((cell) => (cell ? [cell] : [])) });
-  }
   if (api[url]) return json(await api[url](JSON.parse(String(init?.body || "{}"))));
   throw new Error(`Unexpected request to ${url}`);
 };
@@ -68,22 +58,10 @@ beforeEach(async () => {
   localStorage.setItem("sb-127-auth-token", JSON.stringify(makeSession(user)));
   localStorage.setItem("vibebudgetGoogleAccessToken", "sheet-token");
   localStorage.setItem("vibebudgetGoogleAccessTokenExpiresAt", String(Date.now() + 3_600_000));
-  sheet = {}; api = {};
+  api = {};
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-
-const expenseHeader = ["Date", "Vendor", "Amount", "Category", "Notes"];
-const incomeHeader = ["Date", "Source", "Amount", "Category", "Notes"];
-const drafts = (names: string[]) => Object.fromEntries(names.map((name, index) => [name, { startCell: `${"ABCDE"[index]}1`, endCell: "", noEnd: true }]));
-const sheetConfig = {
-  spreadsheetId: "sheet-1", spreadsheetUrl: "https://docs.google.com/spreadsheets/d/sheet-1/edit", spreadsheetTitle: "Budget",
-  expensesSheetName: "Expenses", incomeSheetName: "Income",
-  expenseMapping: { date: "Date", vendor: "Vendor", amount: "Amount", category: "Category", notes: "Notes" },
-  incomeMapping: { date: "Date", source: "Source", amount: "Amount", category: "Category", notes: "Notes" },
-  expenseRangeDrafts: drafts(["date", "vendor", "amount", "category", "notes"]), incomeRangeDrafts: drafts(["date", "source", "amount", "category", "notes"]),
-  autoSync: false, syncIntervalSeconds: 30,
-} as unknown as GoogleSheetsSyncConfig;
 
 describe("accounts and entries", () => {
   it("creates a profile and default categories on first sign-in", async () => {
@@ -200,93 +178,6 @@ describe("deleting the account", () => {
     await run(() => budget.deleteAccount());
     await waitFor(() => expect(budget.user).toBeNull());
     expect(Object.keys({ ...localStorage, ...sessionStorage }).filter((key) => /sheet|chat|vb_tr/i.test(key))).toEqual([]);
-  });
-});
-
-describe("Google Sheets", () => {
-  const start = async () => {
-    sheet = {
-      Expenses: [expenseHeader,
-        ["12/01/2026", "Shop", "$1,010.50", "Groceries", ""],
-        ["12/02/2026", "Cafe", "4.50", "Coffee", "x"],
-        ["12/02/2026", "Cafe", "4.50", "Coffee", "x"],
-        [], [], [], [],
-        ["12/03/2026", "Late row", "7", "Groceries", ""],
-        ["soon", "Bad date", "7", "Groceries", ""]],
-      Income: [incomeHeader, ["12/01/2026", "Work", "2000", "Job", ""]],
-    };
-    const view = await open();
-    await run(() => budget.saveGoogleSheetsConfig(sheetConfig));
-    return view;
-  };
-
-  it("imports every row once, past blank rows, keeping repeats and new categories", async () => {
-    await start();
-    expect(await run(() => budget.syncGoogleSheets("pull"))).toMatchObject({ fetched: 6, imported: 5, duplicateSkipped: 0, invalidSkipped: 1 });
-    expect(budget.transactions.map((item) => [item.date, item.vendor, item.amount, item.category_name]).sort()).toEqual([
-      ["2026-12-01", "Shop", 1010.5, "Groceries"], ["2026-12-02", "Cafe", 4.5, "Coffee"], ["2026-12-02", "Cafe", 4.5, "Coffee"], ["2026-12-03", "Late row", 7, "Groceries"],
-    ]);
-    expect(budget.income).toHaveLength(1);
-    expect(budget.expenseCategories.some((item) => item.name === "Coffee")).toBe(true);
-    expect(await run(() => budget.syncGoogleSheets("pull"))).toMatchObject({ imported: 0, duplicateSkipped: 5 });
-  });
-
-  it("adds only what is new after the sheet is sorted and extended, keeping edits made in the app", async () => {
-    const view = await start();
-    await run(() => budget.syncGoogleSheets("pull"));
-    const shop = budget.transactions.find((item) => item.vendor === "Shop")!;
-    await run(() => budget.updateTransaction(shop.id, { notes: "edited in the app", amount: 1000 }));
-    await run(() => budget.deleteTransaction(budget.transactions.find((item) => item.vendor === "Late row")!.id));
-    sheet.Expenses = [expenseHeader, ["11/01/2026", "Backdated", "3", "Groceries", ""], ...sheet.Expenses.slice(1).reverse()];
-    await reopen(view);
-    expect(await run(() => budget.syncGoogleSheets("pull"))).toMatchObject({ imported: 1 });
-    expect(budget.transactions.map((item) => item.vendor).sort()).toEqual(["Backdated", "Cafe", "Cafe", "Shop"]);
-    expect(budget.transactions.find((item) => item.id === shop.id)).toMatchObject({ notes: "edited in the app", amount: 1000 });
-  });
-
-  it("recognises rows pulled by an older version under another id", async () => {
-    const view = await start();
-    await local.db.query(`insert into public.transactions (id, user_id, date, vendor, amount, category_id, category_name, notes, import_source, source_id)
-      values ('old', $1, '2026-12-01', 'Shop', 1010.5, 'c', 'Groceries', '', 'google_sheet', 'google_sheet-row-2')`, [user.id]);
-    forgetCache();
-    await reopen(view);
-    await run(() => budget.syncGoogleSheets("pull"));
-    expect(budget.transactions.filter((item) => item.vendor === "Shop")).toHaveLength(1);
-  });
-
-  it("reconciles: offers to remove rows that changed in the sheet, and only when asked", async () => {
-    await start();
-    await run(() => budget.syncGoogleSheets("pull"));
-    await run(() => budget.addTransaction({ date: "2026-12-05", vendor: "By hand", amount: 1, category_id: "c", category_name: "Misc.", notes: "" }));
-    sheet.Expenses[1][2] = "999";
-    const preview = await run(() => budget.previewGoogleSheetsPull("full_reconcile"));
-    expect(preview.missingFromSheet?.transactions.map((item) => [item.vendor, item.amount])).toEqual([["Shop", 1010.5]]);
-    const picked = preview.batch.records.filter((record) => record.status === "new").map((record) => record.id);
-    await run(() => budget.commitGoogleSheetsPullPreview(preview, picked, true));
-    expect(budget.transactions.map((item) => [item.vendor, item.amount]).sort()).toEqual([["By hand", 1], ["Cafe", 4.5], ["Cafe", 4.5], ["Late row", 7], ["Shop", 999]]);
-  });
-
-  it("does not offer to delete everything when a tab is empty", async () => {
-    await start();
-    await run(() => budget.syncGoogleSheets("pull"));
-    sheet.Expenses = [expenseHeader];
-    expect((await run(() => budget.previewGoogleSheetsPull("full_reconcile"))).missingFromSheet?.transactions).toEqual([]);
-  });
-
-  it("keeps the saved sheet after a reload, and records failures", async () => {
-    const view = await start();
-    delete sheet.Income;
-    await expect(run(() => budget.syncGoogleSheets("pull"))).rejects.toThrow(/Income/);
-    expect(budget.transactions).toEqual([]);
-    await reopen(view);
-    expect(budget.googleSheetsConfig).toMatchObject({ spreadsheetId: "sheet-1", expensesSheetName: "Expenses", lastError: expect.stringContaining("Income") });
-  });
-
-  it("refreshes a saved one-time import without duplicating a pull of the same sheet", async () => {
-    await start();
-    await run(() => budget.syncGoogleSheets("pull"));
-    expect(await run(() => budget.upsertGoogleSheetRows("expenses", [["12/01/2026", "Shop", "1010.50", "Groceries", ""], ["12/09/2026", "New", "2", "Groceries", ""]])))
-      .toEqual({ imported: 1, updated: 1, skipped: 0 });
   });
 });
 

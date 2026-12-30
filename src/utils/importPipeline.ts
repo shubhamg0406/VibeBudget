@@ -405,7 +405,9 @@ const classifyCandidate = (
     warnings.push(`Missing a readable date (found "${date}").`);
   }
   if ((candidate.kind === "expense" || candidate.kind === "income") && !merchant) warnings.push("Missing merchant/source.");
-  if ((candidate.kind === "expense" || candidate.kind === "income") && amount <= 0) warnings.push("Missing or invalid amount.");
+  // A backup holds what the app had saved, refunds and zero amounts included.
+  const amountIsUsable = source === "manual_backup" ? candidate.amount !== undefined && Number.isFinite(amount) : amount > 0;
+  if ((candidate.kind === "expense" || candidate.kind === "income") && !amountIsUsable) warnings.push("Missing or invalid amount.");
   if ((candidate.kind === "expenseCategory" || candidate.kind === "incomeCategory") && !merchant) warnings.push("Missing category name.");
 
   const invalid = warnings.some((warning) => warning.startsWith("Missing"));
@@ -470,6 +472,10 @@ export const previewImportBatch = ({
 
   const merchantCatMap = buildMerchantCategoryMap(existing.transactions, existing.income);
   const knownExpenseCategories = new Set(existing.expenseCategories.map((item) => normalizeKeyText(item.name)));
+  // A backup brings its own categories, so its entries keep them on a new account.
+  if (source === "manual_backup") {
+    for (const item of candidates) if (item.kind === "expenseCategory") knownExpenseCategories.add(normalizeKeyText(item.merchant));
+  }
   const { sourceIds, matches, repeats, unmatched } = matchExistingRows(candidates, source, existing);
   const records = candidates.map((candidate, index) =>
     classifyCandidate(candidate, sourceIds[index], matches[index], repeats[index], source, knownExpenseCategories, merchantCatMap));

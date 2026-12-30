@@ -7,8 +7,8 @@ import {
   List,
   LogIn,
   LogOut,
-  Search,
   Settings as SettingsIcon,
+  Sparkles,
   User,
   Wallet2
 } from "lucide-react";
@@ -17,22 +17,23 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { View } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { BottomNav } from "./nav/BottomNav";
-import type { SettingsTab } from "./Settings";
+import type { SettingsScreen } from "./settings/screens";
 
 interface LayoutProps {
   children: React.ReactNode;
   currentView: View;
-  onNavigate: (view: View, section?: SettingsTab) => void;
+  onNavigate: (view: View, section?: SettingsScreen) => void;
   onOpenDocs?: () => void;
+  onOpenAssistant?: () => void;
 }
 
-const PAGE_META: Record<View, { title: string; searchPlaceholder: string }> = {
-  dashboard: { title: "Dashboard", searchPlaceholder: "Search insights..." },
-  transactions: { title: "Transactions", searchPlaceholder: "Search transactions..." },
-  analysis: { title: "Stats", searchPlaceholder: "Search insights..." },
-  "monthly-analysis": { title: "Monthly Analysis", searchPlaceholder: "Search categories..." },
-  settings: { title: "Settings", searchPlaceholder: "Search settings..." },
-  docs: { title: "Docs", searchPlaceholder: "Search docs..." },
+const PAGE_META: Record<View, { title: string }> = {
+  dashboard: { title: "Dashboard" },
+  transactions: { title: "Transactions" },
+  analysis: { title: "Stats" },
+  "monthly-analysis": { title: "Monthly Analysis" },
+  settings: { title: "Settings" },
+  docs: { title: "Docs" },
 };
 
 const VIEW_PATHS: Record<View, string> = {
@@ -44,7 +45,7 @@ const VIEW_PATHS: Record<View, string> = {
   docs: "/docs",
 };
 
-export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onOpenDocs }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onOpenDocs, onOpenAssistant }) => {
   const { user, signIn, logout } = useFirebase();
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -131,20 +132,12 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           >
             <h2 className="text-lg font-semibold tracking-tight text-[var(--app-text)]">{pageMeta.title}</h2>
 
-            <div className="flex items-center gap-5">
-              <div className="flex items-center justify-between gap-5">
-                <div className="relative hidden xl:block">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fintech-muted" size={16} />
-                  <input
-                    type="text"
-                    placeholder={pageMeta.searchPlaceholder}
-                    className="w-[280px] rounded-lg border bg-[var(--app-input)] py-2 pl-10 pr-4 text-[13px] text-[var(--app-text)] placeholder:text-[var(--app-text-muted)]"
-                    style={{ borderColor: "var(--app-border)" }}
-                  />
-                </div>
-              </div>
-              <div className="hidden h-8 w-px bg-[var(--app-divider)] xl:block" />
-              <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3">
+              {user && onOpenAssistant && (
+                <button onClick={onOpenAssistant} aria-label="Open AI assistant" title="Ask the AI assistant" className="flex h-11 w-11 items-center justify-center rounded-full text-fintech-accent hover:bg-[var(--app-hover)]">
+                  <Sparkles size={20} />
+                </button>
+              )}
                 <button
                   onClick={() => setShowProfileMenu((value) => !value)}
                   className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border bg-[var(--app-panel-strong)]"
@@ -156,7 +149,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
                     <User size={16} className="text-[var(--app-text)]" />
                   )}
                 </button>
-              </div>
             </div>
           </header>
 

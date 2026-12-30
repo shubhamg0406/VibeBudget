@@ -2,23 +2,24 @@ import React, { useMemo, useState } from "react";
 import { FirebaseContext, type FirebaseContextType } from "../contexts/SupabaseContext";
 import type { User as FirebaseUser } from "../contexts/FirebaseUserType";
 import type {
-  ExpenseCategory, GooglePullSummary, GoogleSheetsInspectionResult, GoogleSheetsSyncConfig,
-  GoogleSheetsSyncOptions, ImportBatch, ImportCommitSummary, ImportPreviewOptions, ImportSource,
+  ExpenseCategory, ImportBatch, ImportCommitSummary, ImportPreviewOptions, ImportSource,
   Income, IncomeCategory, Preferences, RecurringRule, TellerCategoryMapping, TellerConnection,
   TellerCredentials, Transaction,
 } from "../types";
+import { getConnection, type Budget, type SheetPlan } from "../sheets/plan";
+import type { SheetConnection, SheetState } from "../sheets/types";
 import { previewImportBatch } from "../utils/importPipeline";
 
 export interface MockSupabaseSeed {
   user?: Partial<FirebaseUser> | null;
   expenseCategories?: ExpenseCategory[]; incomeCategories?: IncomeCategory[];
   transactions?: Transaction[]; income?: Income[]; recurringRules?: RecurringRule[];
-  preferences?: Preferences; googleSheetsConfig?: GoogleSheetsSyncConfig | null;
+  preferences?: Preferences; googleSheetsConfig?: SheetState | null;
 }
 
 const defaultUser = {
   uid: "mock-user", email: "test@example.com",
-  displayName: "Shubham Test User", photoURL: null, phoneNumber: null, providerId: "google.com",
+  displayName: "Test User", photoURL: null, phoneNumber: null, providerId: "google.com",
   providerData: [], emailVerified: false, isAnonymous: false, metadata: {}, refreshToken: "",
   tenantId: null, toJSON: () => ({}), delete: async () => {}, reload: async () => {}, getIdToken: async () => "",
 } as FirebaseUser;
@@ -40,14 +41,6 @@ const defaultIncome: Income[] = [{
   category_id: "income-salary", category: "Salary", notes: "Monthly salary",
 }];
 const defaultPreferences: Preferences = { baseCurrency: "CAD", exchangeRates: [{ currency: "USD", rateToBase: 1.37 }], coreExcludedCategories: [] };
-const defaultInspection: GoogleSheetsInspectionResult = {
-  spreadsheetId: "mock-sheet", spreadsheetTitle: "Mock Budget Sheet",
-  sheetTitles: ["Expenses", "Income", "Expense Categories", "Income Categories"],
-  expenseHeaders: ["Date", "Vendor", "Amount", "Category", "Notes", "VibeBudget ID", "Updated At"],
-  incomeHeaders: ["Date", "Source", "Amount", "Category", "Notes", "VibeBudget ID", "Updated At"],
-  suggestedExpenseMapping: { date: "Date", vendor: "Vendor", amount: "Amount", category: "Category", notes: "Notes", id: "VibeBudget ID", updatedAt: "Updated At" },
-  suggestedIncomeMapping: { date: "Date", source: "Source", amount: "Amount", category: "Category", notes: "Notes", id: "VibeBudget ID", updatedAt: "Updated At" },
-};
 
 export const createMockSupabaseValue = (seed?: MockSupabaseSeed): FirebaseContextType => {
   const expenseCategories = seed?.expenseCategories || defaultExpenseCategories;
@@ -74,16 +67,14 @@ export const createMockSupabaseValue = (seed?: MockSupabaseSeed): FirebaseContex
     deleteExpenseCategory: noop, deleteIncomeCategory: noop,
     updateExpenseCategoryName: noop, updateIncomeCategoryName: noop,
     previewImport, commitImport: async () => ({ imported: 0, skipped: 0, invalid: 0 }),
-    importData: async (_type, rows) => ({ imported: rows.length, skipped: 0, invalid: 0 }), upsertGoogleSheetRows: async () => ({ imported: 0, updated: 0, skipped: 0 }),
+    importData: async (_type, rows) => ({ imported: rows.length, skipped: 0, invalid: 0 }),
     wipeData: noop, backupToDrive: noop, syncToCloud: noop, shareBudget: noop, googleSheetsConfig,
-    googleSheetsConnected: true, googleSheetsSyncing: false, googleSheetsError: null,
+    googleSheetsConnected: true,
     connectGoogleSheets: noop, disconnectGoogleSheets: () => {},
-    inspectGoogleSheetsSpreadsheet: async () => defaultInspection,
-    previewGoogleSheetColumn: async () => ({ headerValue: "Date", samples: [], last: null }),
-    saveGoogleSheetsConfig: noop, syncGoogleSheets: async (_direction?: string, _options?: GoogleSheetsSyncOptions) => ({ fetched: 10, imported: 5, duplicateSkipped: 3, invalidSkipped: 1, netNew: 5, mode: _options?.mode || "incremental" }),
-    previewGoogleSheetsPull: async (mode = "incremental") => ({ mode, fetched: 0, cursor: { expenses: 0, income: 0 }, batch: previewImport("google_sheet", [], { type: "expenses" }) }),
-    commitGoogleSheetsPullPreview: async (preview, recordIds) => ({ fetched: preview.fetched, imported: recordIds.length, duplicateSkipped: 0, invalidSkipped: 0, netNew: recordIds.length, mode: preview.mode }),
-    googlePullSummary: null,
+    sheetConnection: getConnection(googleSheetsConfig), lastImport: googleSheetsConfig?.undo || null,
+    readSheet: async (id) => (window as any).__VIBEBUDGET_TEST_STATE__?.workbook || { id, title: "Sheet", tabs: [] },
+    prepareSheetImport: async () => ({ deletedIds: new Set<string>(), budget: { transactions, income, expenseCategories, incomeCategories } as Budget }),
+    importSheet: noop, refreshSheet: async () => ({ status: "review" as const }), undoLastImport: noop, disconnectSheet: noop, restoreSheetConnection: noop,
     backingUp: false, isSyncing: false, lastSynced: null, driveConnection: null, driveConnected: false,
     driveSyncError: null, connectDriveFolder: noop, previewBudgetFromDrive: async () => previewImport("manual_backup", JSON.stringify({ expenseCategories, incomeCategories, transactions, income })),
     loadBudgetFromDrive: noop, disconnectDriveFolder: () => {}, googleSheetsAccessToken: "mock-token",
@@ -108,7 +99,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [income, setIncome] = useState(seed?.income || defaultIncome);
   const [recurringRules, setRecurringRules] = useState(seed?.recurringRules || []);
   const [preferences, setPreferences] = useState(seed?.preferences || defaultPreferences);
-  const [googleSheetsConfig, setGoogleSheetsConfig] = useState<GoogleSheetsSyncConfig | null>(seed?.googleSheetsConfig || null);
+  const [googleSheetsConfig, setGoogleSheetsConfig] = useState<SheetState | null>(seed?.googleSheetsConfig || null);
   const user = (seed?.user === undefined ? defaultUser : seed.user) as FirebaseUser | null;
   const value = useMemo<FirebaseContextType>(() => ({
     ...createMockSupabaseValue({ user, expenseCategories, incomeCategories, transactions, income, recurringRules, preferences, googleSheetsConfig }),
@@ -146,13 +137,16 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setIncome((c) => c.concat(records.filter((r) => r.kind === "income").map((r, i) => ({ id: `imported-income-${c.length + i + 1}`, date: r.date || "2026-04-01", source: r.merchant || "Imported income", amount: r.amount || 0, category_id: "income-salary", category: r.category || "Uncategorized", notes: r.notes || "", import_source: r.source, source_id: r.source_id, import_batch_id: batch.id }))));
       return { imported: records.length, skipped: batch.records.length - records.length, invalid: batch.summary.invalid };
     },
-    upsertGoogleSheetRows: async (type, rows) => {
-      if (type === "expenses") setTransactions((c) => c.concat(rows.map((row: any, i: number) => { const [d, v, a, cat, n] = Array.isArray(row) ? row : []; return { id: `sheet-expense-${c.length + i + 1}`, date: String(d || "2026-04-01"), vendor: String(v || "Imported expense"), amount: Number(a) || 0, category_id: "expense-food", category_name: String(cat || "Misc."), notes: String(n || ""), import_source: "google_sheet" as const, source_id: `mock-sheet-expense-${c.length + i + 1}` }; })));
-      if (type === "income") setIncome((c) => c.concat(rows.map((row: any, i: number) => { const [d, s, a, cat, n] = Array.isArray(row) ? row : []; return { id: `sheet-income-${c.length + i + 1}`, date: String(d || "2026-04-01"), source: String(s || "Imported income"), amount: Number(a) || 0, category_id: "income-salary", category: String(cat || "Uncategorized"), notes: String(n || ""), import_source: "google_sheet" as const, source_id: `mock-sheet-income-${c.length + i + 1}` }; })));
-      return { imported: rows.length, updated: 0, skipped: 0 };
+    importSheet: async (plan: SheetPlan, connection?: SheetConnection) => {
+      const gone = new Set([...plan.hide.transactions, ...plan.hide.income]);
+      const merge = <T extends { id: string }>(current: T[], next: T[]) => { const ids = new Set(next.map((item) => item.id)); return [...current.filter((item) => !gone.has(item.id) && !ids.has(item.id)), ...next]; };
+      setTransactions((c) => merge(c, plan.transactions)); setIncome((c) => merge(c, plan.income));
+      setExpenseCategories((c) => merge(c, [...plan.newCategories.expense, ...plan.targets.filter((item) => item.kind === "expense").map((item) => item.category)]));
+      setIncomeCategories((c) => merge(c, [...plan.newCategories.income, ...plan.targets.filter((item) => item.kind === "income").map((item) => item.category)]));
+      if (connection) setGoogleSheetsConfig((c) => ({ ...c, connection }));
     },
+    disconnectSheet: async () => { setGoogleSheetsConfig({ connection: null }); },
     wipeData: async (type) => { if (type === "expenses") setTransactions([]); if (type === "income") setIncome([]); if (type === "categories" || type === "expenseCategories") setExpenseCategories(defaultExpenseCategories); if (type === "incomeCategories") setIncomeCategories([]); if (type === "targets") setExpenseCategories((c) => c.map((i) => ({ ...i, target_amount: 0 }))); },
-    saveGoogleSheetsConfig: async (config) => { setGoogleSheetsConfig({ ...config, connectedAt: new Date().toISOString(), connectedBy: user?.email || defaultUser.email || "shubhamg266@gmail.com" }); },
   }), [expenseCategories, googleSheetsConfig, income, incomeCategories, preferences, recurringRules, transactions, user]);
   return <FirebaseContext.Provider value={value}>{children}</FirebaseContext.Provider>;
 };

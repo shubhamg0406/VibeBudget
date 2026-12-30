@@ -1,4 +1,5 @@
-import { DriveConnection, GoogleSheetsSyncConfig, Income, Transaction, ExpenseCategory, IncomeCategory } from "../types";
+import type { SheetState } from "../sheets/types";
+import { DriveConnection, Income, Transaction, ExpenseCategory, IncomeCategory } from "../types";
 
 const GOOGLE_DRIVE_API = "https://www.googleapis.com/drive/v3";
 const GOOGLE_DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
@@ -13,7 +14,7 @@ export interface BudgetDataFile {
   incomeCategories: IncomeCategory[];
   transactions: Transaction[];
   income: Income[];
-  googleSheetsConfig: GoogleSheetsSyncConfig | null;
+  googleSheetsConfig: SheetState | null;
 }
 
 interface DriveFile {
@@ -66,7 +67,7 @@ export const createBudgetDataFile = (
   incomeCategories: IncomeCategory[],
   transactions: Transaction[],
   income: Income[],
-  googleSheetsConfig: GoogleSheetsSyncConfig | null
+  googleSheetsConfig: SheetState | null
 ): BudgetDataFile => ({
   version: 2,
   exportedAt: new Date().toISOString(),
