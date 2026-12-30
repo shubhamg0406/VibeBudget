@@ -193,6 +193,7 @@ vibebudget/
 **Google Sheet and file import** (`src/sheets/`): one read-only engine. `load.ts` gets a workbook (shared link, Sheets API or file), `detect.ts` finds entries, categories and targets by rules (no AI), `plan.ts` compares them with the budget, `apply.ts` saves the plan. The UI is `components/settings/{SheetScreen,FileScreen,SheetReview,useImport}`. Rules to keep:
 - Entry ids are `<tag>-<hash of content>-<nth occurrence>`, with `source_id = <tag>`, so a repeat import writes nothing and identical rows stay separate. Never use row numbers.
 - Only entries with the sheet's own tag are changed or hidden. Entries hidden by an import, an undo or a wipe lose their `source_id`; only a row the user deleted keeps it, and so stays deleted.
+- Entries of the older sync (`import_source` "google_sheet", ids not starting with `gs-`) take over the id of their row: by old source id, then by content, then, on the first import only, by closest match. They keep their `source_id` when hidden, so an undo can link them again.
 - An import is journaled in `users.google_sheets_config` (`pending`, then `undo`), staged hidden, then shown at once. A failed or cut-off import is taken back.
 - The app never writes to a sheet.
 

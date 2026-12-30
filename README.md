@@ -17,7 +17,7 @@ Built for people who want one clear financial command center: fast daily logging
 3. Use the **Dashboard** to see your balance, spending pace, and insights.
 4. Use the **Transactions** view to add, edit, search, and filter all records.
 5. Use **Stats** and **Monthly** for category-level analysis and month-by-month trends.
-6. Ask the **AI Chat** (floating button, bottom-right) anything about your finances.
+6. Ask the **AI Chat** (sparkle button, top right) anything about your finances.
 
 Optional:
 - Connect **Google Drive** for budget backup/restore.
@@ -117,7 +117,7 @@ See [Settings Reference](#settings-reference) below.
 
 ### AI Chat
 
-Floating chat panel (sparkle button, bottom-right corner).
+Floating chat panel (sparkle button, top right).
 
 - Powered by Gemini on the backend (or a custom AI provider configured in Settings → Advanced → AI assistant).
 - Answers questions about your financial data: budgets, categories, spending trends, comparisons.
@@ -137,7 +137,7 @@ One page with four groups. Each row shows its state and opens one screen.
 - **Account**: sign out, delete account.
 - **Advanced**: AI assistant, clear data, and server setup for self-hosters.
 
-**Google Sheet** import is read-only and needs no column mapping. Paste a link, check what was found, tap Import. One **Refresh** button keeps it up to date, and the last import can be undone. See the [Feature Guide](docs/feature-guide.md#google-sheet).
+**Google Sheet** import is read-only and needs no column mapping. Choose the sheet, check what was found, tap Import. One **Refresh** button keeps it up to date, and the last import can be undone. See the [Feature Guide](docs/feature-guide.md#google-sheet).
 
 ---
 

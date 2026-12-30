@@ -6,7 +6,8 @@
 |---|---|
 | Data looks out of date | Reload. If that does not help, sign out and in again. |
 | "Google Sheets connection expired" | Google access lasts about an hour. Tap **Connect Google** in Settings → Google Sheet. |
-| "This sheet can't be read with the link alone" | Set sharing to “Anyone with the link” in Google Sheets, or connect Google. |
+| "This sheet is private" | Connect Google. Leave the sheet private: anyone who has the link can read a sheet shared by link. |
+| The Android app does not show my Google Drive files | Choose the sheet once on the website, signed in with the same account. Then refresh it in the app. |
 | A sheet row was not imported | Open Settings → Google Sheet → Change what is imported. The skipped rows are listed with the reason. |
 | AI limit reached | Wait until tomorrow or add your own key in Settings → AI. |
 | Plaid or Teller asks for credentials again | They are not stored after you close the tab. |

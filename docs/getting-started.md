@@ -134,7 +134,7 @@ The Dashboard shows:
 
 ## 9. Use AI Chat
 
-Click the **sparkle button** (bottom-right corner) to open AI Chat.
+Click the **sparkle button** (top right) to open AI Chat.
 
 Ask anything about your finances:
 - "How am I tracking against my budget targets?"
@@ -159,7 +159,7 @@ Go to **Settings → Backup and restore** and turn on Google Drive backup. A cop
 
 ### Google Sheet
 
-Go to **Settings → Google Sheet**, paste the link, check what was found and tap **Import**. Any layout works and the sheet is never changed. Tap **Refresh** whenever you like. Details are in the [Feature Guide](feature-guide.md#google-sheet).
+Go to **Settings → Google Sheet**, choose your sheet, check what was found and tap **Import**. Any layout works and the sheet is never changed. Tap **Refresh** whenever you like. Details are in the [Feature Guide](feature-guide.md#google-sheet).
 
 ### Bank Feeds (Plaid / Teller)
 

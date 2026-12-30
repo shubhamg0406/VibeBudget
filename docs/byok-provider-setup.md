@@ -13,7 +13,7 @@ The key is saved in your profile. A question sends your transactions, income and
 
 ## Google Sheet and Drive (Settings → Google Sheet, Backup and restore)
 
-Free. A sheet shared with “Anyone with the link” needs no Google connection. For a private sheet, connect Google. Access lasts about an hour, then you connect again; your answers are kept. The sheet is never changed. Self-hosters: see [Self-hosting](self-hosting.md#2-google-sign-in).
+Free. Connect Google and choose your sheet. It can stay private. A sheet that is already shared by link can be read without connecting. Access lasts about an hour, then you connect again; your answers are kept. The sheet is never changed. Self-hosters: see [Self-hosting](self-hosting.md#2-google-sign-in).
 
 ## Plaid (Settings → Bank)
 

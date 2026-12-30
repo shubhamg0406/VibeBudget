@@ -20,7 +20,7 @@ Additional access points in the header toolbar:
 - **Search bar** (desktop): context-sensitive search for the current view.
 - **Profile avatar**: opens the profile menu — shows your name and email, Sign Out button.
 - **Docs link** (sidebar bottom): opens the built-in documentation viewer.
-- **AI Chat button** (bottom-right floating): opens the AI chat panel.
+- **AI assistant button** (sparkle, top right): opens the AI chat panel.
 
 ---
 
@@ -257,7 +257,7 @@ Quick summary comparing the selected month to the immediately prior month: incom
 
 ## AI Chat
 
-Floating chat panel accessible from the sparkle button (bottom-right corner of any view).
+Floating chat panel accessible from the sparkle button (top right of any view).
 
 ### Opening and Closing
 
@@ -312,12 +312,15 @@ Choose your main currency. Totals are converted to it, and entries keep the curr
 
 Reads your sheet and never changes it. Any layout works: separate tabs, one list with a type column, signed amounts, debit and credit columns, or a grid with months.
 
-1. Paste the link of a sheet that is shared with “Anyone with the link”, or connect Google for a private one.
-2. Check the review screen: how many expenses, income entries, categories and targets were found, a few sample rows, and what was skipped and why. Switch off what you don't want.
-3. Tap **Import**. Nothing is saved before that.
+1. Connect Google and choose your sheet. It stays private. For a sheet that is already shared by link, you can paste the link instead. Anyone who has such a link can read the whole sheet.
+2. Answer a question if something is unclear, such as the order of day and month, or the currency.
+3. Check the review screen: how many expenses, income entries, categories and targets were found, a few sample rows, and what was skipped and why. Switch off what you don't want.
+4. Tap **Import**. Nothing is saved before that.
 
 After that, **Refresh** (here or under Transactions) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
 
+- A refresh that needs a look shows the new, edited and removed rows, with old and new values.
+- Entries from the older sheet import are linked to their rows, not copied. If some match no row, you choose to keep or remove them.
 - Refreshing twice changes nothing. Two identical purchases on one day stay two entries.
 - Only entries that came from this sheet are edited or removed. Entries from a bank, a file or your own hand are never touched.
 - Rows that look the same as entries from elsewhere are counted, and you choose whether to add them.
@@ -347,7 +350,7 @@ Excel or CSV files (zip), with a choice of lists. An exported file can be import
 
 ### Account
 
-Sign out, or delete the account and all its data for good.
+Shows who is signed in, with **Sign out** and **Delete account**. Deleting removes the account and all its data for good.
 
 ### Advanced
 
