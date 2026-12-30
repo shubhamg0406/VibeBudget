@@ -85,7 +85,7 @@ export const IntegrationsStep: React.FC<IntegrationsStepProps> = ({
         </button>
         <button
           onClick={onNext}
-          className="rounded-xl bg-fintech-accent px-6 py-2.5 text-sm font-semibold text-[#002919] hover:bg-fintech-accent/90 transition-colors"
+          className="rounded-xl bg-fintech-accent px-6 py-2.5 text-sm font-semibold text-white hover:bg-fintech-accent/90 transition-colors"
         >
           Continue
         </button>

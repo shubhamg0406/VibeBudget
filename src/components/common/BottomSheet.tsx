@@ -59,7 +59,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center">
+        <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

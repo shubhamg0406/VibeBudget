@@ -791,10 +791,10 @@ export const GoogleSheetImporter: React.FC<GoogleSheetImporterProps> = ({ initia
                   disabled={!tab.enabled}
                   className={`rounded-full px-4 py-2 text-sm font-bold transition-colors ${
                     activeType === tab.type
-                      ? "bg-fintech-accent text-[#002919]"
+                      ? "bg-fintech-accent text-white"
                       : tab.enabled
                         ? "bg-[var(--app-ghost)] text-fintech-muted hover:bg-[var(--app-ghost-strong)] hover:text-[var(--app-text)]"
-                        : "bg-[var(--app-ghost)] text-fintech-muted/50 opacity-60"
+                        : "bg-[var(--app-ghost)] text-fintech-muted opacity-60"
                   }`}
                 >
                   {tab.label}
@@ -1155,7 +1155,7 @@ export const GoogleSheetImporter: React.FC<GoogleSheetImporterProps> = ({ initia
               <motion.button
                 onClick={handleImport}
                 disabled={!canImport || importLoading || !sheetTabName}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-fintech-accent py-4 font-bold text-[#002919] shadow-lg transition-colors hover:bg-fintech-accent/90 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-fintech-accent py-4 font-bold text-white shadow-lg transition-colors hover:bg-fintech-accent/90 disabled:opacity-50"
                 whileTap={{ scale: canImport && !importLoading ? 0.99 : 1 }}
               >
                 {importLoading ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#002919] border-t-transparent" /> : <CheckCircle2 size={18} />}

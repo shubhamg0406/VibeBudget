@@ -83,7 +83,7 @@ function getStatusIcon(status: "unchecked" | "completed" | "skipped"): React.Rea
     case "skipped":
       return <X size={18} className="text-fintech-muted" />;
     default:
-      return <Circle size={18} className="text-fintech-muted/40" />;
+      return <Circle size={18} className="text-fintech-muted" />;
   }
 }
 

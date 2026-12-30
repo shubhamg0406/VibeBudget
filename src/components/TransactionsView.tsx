@@ -403,7 +403,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 onClick={() => setFilterType("all")}
                 className={`flex-1 rounded-lg py-2.5 text-xs font-bold transition-all ${
                   filterType === "all"
-                    ? "bg-fintech-accent text-[#002919]"
+                    ? "bg-fintech-accent text-white"
                     : "text-fintech-muted hover:text-[var(--app-text)]"
                 }`}
               >
@@ -413,7 +413,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 onClick={() => setFilterType("expense")}
                 className={`flex-1 rounded-lg py-2.5 text-xs font-medium transition-all ${
                   filterType === "expense"
-                    ? "bg-[#ff716a] text-white"
+                    ? "bg-fintech-danger text-white"
                     : "text-fintech-muted hover:text-[var(--app-text)]"
                 }`}
               >
@@ -423,7 +423,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 onClick={() => setFilterType("income")}
                 className={`flex-1 rounded-lg py-2.5 text-xs font-medium transition-all ${
                   filterType === "income"
-                    ? "bg-fintech-accent text-[#002919]"
+                    ? "bg-fintech-accent text-white"
                     : "text-fintech-muted hover:text-[var(--app-text)]"
                 }`}
               >
@@ -684,7 +684,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 </button>
                 <button
                   onClick={() => setShowFilters(false)}
-                  className="min-h-11 rounded-lg bg-fintech-accent px-3 py-2 text-xs font-semibold text-[#002919]"
+                  className="min-h-11 rounded-lg bg-fintech-accent px-3 py-2 text-xs font-semibold text-white"
                 >
                   Apply
                 </button>
@@ -808,7 +808,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Net Flow ({preferences?.baseCurrency || "CAD"})</div>
-              <div className={`text-2xl font-bold ${netFlow >= 0 ? "text-[#77e6ff]" : "text-fintech-danger"}`}>
+              <div className={`text-2xl font-bold ${netFlow >= 0 ? "text-fintech-import" : "text-fintech-danger"}`}>
                 {getCurrencySymbol(preferences?.baseCurrency)}{netFlow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>

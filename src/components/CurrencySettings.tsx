@@ -126,7 +126,7 @@ export const CurrencySettings: React.FC = () => {
 
       {/* Coverage warnings */}
       {(missingCoverage.length > 0 || staleRates.length > 0) && (
-        <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-3 text-xs text-yellow-300 space-y-1">
+        <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-3 text-xs text-fintech-warning space-y-1">
           {missingCoverage.length > 0 && (
             <div>Missing FX coverage for currencies in your data: <span className="font-semibold">{missingCoverage.join(", ")}</span>.</div>
           )}
@@ -348,7 +348,7 @@ export const CurrencySettings: React.FC = () => {
             <div className="mt-5 flex gap-3">
               <button
                 onClick={() => void handleSaveBase()}
-                className="flex-1 rounded-xl bg-fintech-accent px-4 py-2 text-sm font-bold text-[#002919]"
+                className="flex-1 rounded-xl bg-fintech-accent px-4 py-2 text-sm font-bold text-white"
               >
                 Confirm Change
               </button>

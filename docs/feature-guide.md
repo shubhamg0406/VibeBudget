@@ -18,7 +18,6 @@ The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mob
 
 Additional access points in the header toolbar:
 - **Search bar** (desktop): context-sensitive search for the current view.
-- **Theme toggle**: switch between dark and light mode.
 - **Upload icon**: opens the Data Hub import panel.
 - **Profile avatar**: opens the profile menu — shows your name and email, Sign Out button.
 - **Docs link** (sidebar bottom): opens the built-in documentation viewer.
@@ -579,17 +578,6 @@ Each check is read-only and public-safe — no credentials or secrets are displa
 | Feature Summary | Which server features are available given current configuration |
 
 Use this panel after initial deployment to confirm everything is wired up correctly, or when troubleshooting missing features.
-
----
-
-## Theme
-
-Toggle dark / light mode using the **Moon / Sun** button in the header toolbar.
-
-- **Dark mode** (default): dark charcoal panels, green accent color.
-- **Light mode**: white panels, same green accent.
-
-Theme preference is saved to `localStorage` and persists across sessions.
 
 ---
 

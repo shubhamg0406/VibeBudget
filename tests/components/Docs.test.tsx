@@ -18,8 +18,6 @@ beforeAll(() => {
 
 describe("Docs", () => {
   const defaultProps = {
-    theme: "dark" as const,
-    onToggleTheme: vi.fn(),
     onBack: vi.fn(),
   };
 
@@ -47,13 +45,6 @@ describe("Docs", () => {
     renderWithProviders(<Docs {...defaultProps} onBack={onBack} />);
     fireEvent.click(screen.getByText("Back to app"));
     expect(onBack).toHaveBeenCalledTimes(1);
-  });
-
-  it("calls onToggleTheme when the theme toggle is clicked", () => {
-    const onToggleTheme = vi.fn();
-    renderWithProviders(<Docs {...defaultProps} onToggleTheme={onToggleTheme} />);
-    fireEvent.click(screen.getByLabelText(/Switch to light mode/i));
-    expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
   it("renders getting-started content in Overview", () => {

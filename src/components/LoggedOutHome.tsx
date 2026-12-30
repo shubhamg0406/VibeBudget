@@ -11,23 +11,18 @@ import {
   KeyRound,
   LineChart,
   Lock,
-  Moon,
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  SunMedium,
   Target,
   TrendingUp,
   Wallet,
   WalletCards,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { Theme } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 
 interface LoggedOutHomeProps {
-  theme: Theme;
-  onToggleTheme: () => void;
   onOpenDocs?: () => void;
 }
 
@@ -107,12 +102,9 @@ const providers = [
 ];
 
 export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
-  theme,
-  onToggleTheme,
   onOpenDocs,
 }) => {
   const { signIn } = useFirebase();
-  const isLight = theme === "light";
 
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
@@ -125,32 +117,23 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
         <div className="absolute left-[-8rem] top-[-6rem] h-72 w-72 rounded-full bg-[radial-gradient(circle,_rgba(105,246,184,0.24)_0%,_rgba(105,246,184,0)_72%)]" />
         <div className="absolute right-[-5rem] top-24 h-80 w-80 rounded-full bg-[radial-gradient(circle,_rgba(43,162,255,0.18)_0%,_rgba(43,162,255,0)_70%)]" />
         <div className="absolute bottom-[-9rem] left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,_rgba(255,214,102,0.12)_0%,_rgba(255,214,102,0)_72%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(135deg,_rgba(255,255,255,0.02)_0%,_transparent_40%,_rgba(255,255,255,0.03)_100%)]" />
       </div>
 
       <div className="relative mx-auto min-h-screen w-full max-w-7xl px-5 pt-5 sm:px-6 lg:px-8">
         <header className="flex items-center justify-between rounded-full border border-[var(--app-border)] bg-[color:var(--app-panel)]/70 px-4 py-3 shadow-[var(--app-shadow)] backdrop-blur-xl sm:px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,_rgba(105,246,184,0.24)_0%,_rgba(6,183,127,0.6)_100%)] text-[#dffef2] shadow-[0_12px_32px_rgba(6,183,127,0.24)]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,_rgba(105,246,184,0.24)_0%,_rgba(6,183,127,0.6)_100%)] text-[#022616] shadow-[0_12px_32px_rgba(6,183,127,0.24)]">
               <Sparkles size={18} />
             </div>
             <div>
               <p className="text-sm font-semibold tracking-tight">VibeBudget</p>
-              <p className="text-[11px] uppercase tracking-[0.24em] text-[var(--app-text-muted)]">
+              <p className="hidden text-[11px] uppercase tracking-[0.24em] text-[var(--app-text-muted)] sm:block">
                 Open-source finance hub
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={onToggleTheme}
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--app-border)] bg-[var(--app-panel-muted)] px-3 py-2 text-[12px] font-semibold text-[var(--app-text-muted)] transition-colors hover:border-fintech-accent/40 hover:text-fintech-accent"
-              aria-label={`Switch to ${isLight ? "dark" : "light"} mode`}
-            >
-              {isLight ? <Moon size={15} /> : <SunMedium size={15} />}
-              <span>{isLight ? "Dark" : "Light"}</span>
-            </button>
             {onOpenDocs && (
               <button
                 onClick={onOpenDocs}
@@ -162,10 +145,10 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
             )}
             <button
               onClick={() => void signIn()}
-              className="inline-flex items-center gap-2 rounded-full bg-[linear-gradient(135deg,_#69f6b8_0%,_#06b77f_100%)] px-4 py-2 text-[12px] font-semibold text-[#032a1a] shadow-[0_14px_30px_rgba(6,183,127,0.3)] transition-transform hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 rounded-full bg-[linear-gradient(135deg,_#69f6b8_0%,_#06b77f_100%)] px-4 py-2 text-[12px] font-semibold text-[#022616] shadow-[0_14px_30px_rgba(6,183,127,0.3)] transition-transform hover:-translate-y-0.5"
             >
-              <span>Sign in with Google</span>
-              <ArrowRight size={14} />
+              <span className="whitespace-nowrap">Sign in<span className="hidden sm:inline"> with Google</span></span>
+              <ArrowRight size={14} className="hidden sm:block" />
             </button>
           </div>
         </header>

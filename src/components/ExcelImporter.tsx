@@ -428,7 +428,7 @@ export const ExcelImporter: React.FC<ExcelImporterProps> = ({ onClose, onImporte
                   <p className="mt-2 text-sm text-fintech-muted">
                     Supports .xlsx, .xls, and .csv files
                   </p>
-                  <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-fintech-accent px-6 py-3 text-sm font-bold text-[#002919] hover:bg-fintech-accent/90">
+                  <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-fintech-accent px-6 py-3 text-sm font-bold text-white hover:bg-fintech-accent/90">
                     <FileText size={18} />
                     Choose File
                     <input
@@ -703,7 +703,7 @@ export const ExcelImporter: React.FC<ExcelImporterProps> = ({ onClose, onImporte
                     {configuredImports.length > 0 && (
                       <button
                         onClick={handlePreviewAll}
-                        className="w-full rounded-xl bg-fintech-accent px-4 py-3 text-sm font-bold text-[#002919]"
+                        className="w-full rounded-xl bg-fintech-accent px-4 py-3 text-sm font-bold text-white"
                       >
                         Preview All ({totalConfiguredRows} rows across {configuredImports.length} type(s))
                       </button>
@@ -784,7 +784,7 @@ export const ExcelImporter: React.FC<ExcelImporterProps> = ({ onClose, onImporte
                 {/* Import Button */}
                 <button
                   onClick={handleImportAll}
-                  className="w-full rounded-xl bg-fintech-accent px-4 py-3 text-sm font-bold text-[#002919]"
+                  className="w-full rounded-xl bg-fintech-accent px-4 py-3 text-sm font-bold text-white"
                 >
                   Import All ({totalConfiguredRows} Record(s) Across {configuredImports.length} Type(s))
                 </button>

@@ -120,8 +120,8 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-ghost)] text-fintech-accent"><LogIn size={22} /></div>
           <h2 className="mt-4 text-base font-bold">Sign in to continue setup</h2>
           <p className="mt-2 text-xs text-fintech-muted">Sign in with Google to configure your self-hosted instance.</p>
-          {statusError && <p className="mt-3 text-xs text-red-400">{statusError}</p>}
-          <button onClick={handleSignIn} disabled={signingIn} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-[#002919] transition-transform hover:-translate-y-0.5 disabled:opacity-50">
+          {statusError && <p className="mt-3 text-xs text-fintech-danger">{statusError}</p>}
+          <button onClick={handleSignIn} disabled={signingIn} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-50">
             {signingIn ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
             {signingIn ? "Signing in..." : "Sign in with Google"}
           </button>
@@ -138,10 +138,10 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--app-shell)] px-4">
         <div className="w-full max-w-md rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-6 text-center">
-          <XCircle size={24} className="mx-auto text-red-400" />
+          <XCircle size={24} className="mx-auto text-fintech-danger" />
           <h2 className="mt-3 text-base font-bold">Setup Status Error</h2>
           <p className="mt-2 text-xs text-fintech-muted">{statusError}</p>
-          <button onClick={fetchStatus} className="mt-5 w-full rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-[#002919]">Retry</button>
+          <button onClick={fetchStatus} className="mt-5 w-full rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-white">Retry</button>
         </div>
       </div>
     );
@@ -155,9 +155,9 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-violet-soft)] text-fintech-accent"><ShieldCheck size={22} /></div>
           <h2 className="mt-4 text-base font-bold">Claim Owner</h2>
           <p className="mt-2 text-xs text-fintech-muted">No owner is configured for this instance. As the first signed-in user, you can claim owner status.</p>
-          {claimError && <p className="mt-3 text-xs text-red-400">{claimError}</p>}
+          {claimError && <p className="mt-3 text-xs text-fintech-danger">{claimError}</p>}
           <div className="mt-5 space-y-3">
-            <button onClick={handleClaimOwner} disabled={claiming} className="flex w-full items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-[#002919] transition-transform hover:-translate-y-0.5 disabled:opacity-50">
+            <button onClick={handleClaimOwner} disabled={claiming} className="flex w-full items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-50">
               {claiming ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
               {claiming ? "Claiming..." : "Claim as Owner"}
             </button>
@@ -176,7 +176,7 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
       <div className="flex min-h-screen items-start justify-center bg-[var(--app-shell)] px-4 py-12">
         <div className="w-full max-w-lg">
           <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[linear-gradient(135deg,_rgba(105,246,184,0.24)_0%,_rgba(6,183,127,0.6)_100%)] text-[#dffef2]"><KeyRound size={18} /></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[linear-gradient(135deg,_rgba(105,246,184,0.24)_0%,_rgba(6,183,127,0.6)_100%)] text-[#022616]"><KeyRound size={18} /></div>
             <div><h1 className="text-lg font-bold">Server Secrets</h1><p className="text-[11px] uppercase tracking-[0.24em] text-[var(--app-text-muted)]">Self-host configuration</p></div>
           </div>
           {secretsStatus && (
@@ -185,7 +185,7 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
               {Object.entries(secretsStatus).map(([key, configured]) => (
                 <div key={key} className="flex items-center justify-between text-xs">
                   <span className="text-[var(--app-text)]">{key}</span>
-                  {configured ? <span className="flex items-center gap-1 text-fintech-accent"><CheckCircle2 size={12} /> Configured</span> : <span className="flex items-center gap-1 text-yellow-400"><XCircle size={12} /> Not set</span>}
+                  {configured ? <span className="flex items-center gap-1 text-fintech-accent"><CheckCircle2 size={12} /> Configured</span> : <span className="flex items-center gap-1 text-fintech-warning"><XCircle size={12} /> Not set</span>}
                 </div>
               ))}
             </div>
@@ -203,10 +203,10 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
                   <p className="mt-1 text-[11px] text-fintech-muted">Default: gemini-2.5-flash. Requires server restart after saving.</p>
                 </div>
               </div>
-              {secretsError && <p className="mt-3 text-xs text-red-400">{secretsError}</p>}
+              {secretsError && <p className="mt-3 text-xs text-fintech-danger">{secretsError}</p>}
               {secretsSuccess && <p className="mt-3 flex items-center gap-1.5 text-xs text-fintech-accent"><CheckCircle2 size={13} />Secrets saved successfully.</p>}
               <div className="mt-5 flex gap-3">
-                <button onClick={handleSaveSecrets} disabled={savingSecrets} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-[#002919] transition-transform hover:-translate-y-0.5 disabled:opacity-50">
+                <button onClick={handleSaveSecrets} disabled={savingSecrets} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-white transition-transform hover:-translate-y-0.5 disabled:opacity-50">
                   {savingSecrets ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
                   {savingSecrets ? "Saving..." : "Save Secrets"}
                 </button>
@@ -215,10 +215,10 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
             </div>
           ) : (
             <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-6 text-center">
-              {isOwner ? <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-success-soft)] text-fintech-accent"><CheckCircle2 size={22} /></div> : <XCircle size={24} className="mx-auto text-yellow-400" />}
+              {isOwner ? <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-success-soft)] text-fintech-accent"><CheckCircle2 size={22} /></div> : <XCircle size={24} className="mx-auto text-fintech-warning" />}
               <h2 className="mt-3 text-base font-bold">{isOwner ? "Setup Complete" : "Access Restricted"}</h2>
               <p className="mt-2 text-xs text-fintech-muted">{isOwner ? "All steps complete. Your self-hosted VibeBudget is ready." : `Only the instance owner${status?.ownerEmail ? ` (${status.ownerEmail})` : ""} can configure server secrets.`}</p>
-              <button onClick={onComplete} className="mt-5 w-full rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-[#002919]">Continue to Dashboard</button>
+              <button onClick={onComplete} className="mt-5 w-full rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-white">Continue to Dashboard</button>
             </div>
           )}
         </div>
@@ -232,7 +232,7 @@ export const SelfHostSetup: React.FC<SelfHostSetupProps> = ({ onComplete }) => {
         <CheckCircle2 size={24} className="mx-auto text-fintech-accent" />
         <h2 className="mt-4 text-base font-bold">Setup Complete</h2>
         <p className="mt-2 text-xs text-fintech-muted">Your self-hosted VibeBudget is ready.</p>
-        <button onClick={onComplete} className="mt-5 w-full rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-[#002919]">Start using VibeBudget</button>
+        <button onClick={onComplete} className="mt-5 w-full rounded-xl bg-fintech-accent px-4 py-3 text-xs font-bold text-white">Start using VibeBudget</button>
       </div>
     </div>
   );

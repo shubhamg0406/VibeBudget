@@ -205,7 +205,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
     {
       label: "Balance",
       value: balance,
-      tone: balance >= 0 ? "text-[#78d8ff]" : "text-fintech-danger",
+      tone: balance >= 0 ? "text-fintech-import" : "text-fintech-danger",
       delta: null as number | null,
       icon: Wallet,
       iconBg: "bg-[var(--app-info-soft)]",
@@ -276,7 +276,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
               return (
                 <div
                   key={item.label}
-                  className="rounded-xl border bg-[var(--app-panel)] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]"
+                  className="rounded-xl border bg-[var(--app-panel)] p-3.5"
                   style={{ borderColor: "var(--app-border)" }}
                 >
                   <div className="flex items-start justify-between">
@@ -450,7 +450,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                     <div className="mt-2 rounded-lg border bg-[var(--app-panel-muted)] px-3 py-2" style={{ borderColor: "var(--app-border)" }}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <PiggyBank size={14} className="text-[#78d8ff]" />
+                          <PiggyBank size={14} className="text-fintech-import" />
                           <span className="text-xs font-semibold">{isCurrentMonth ? "Projected EOM Spend" : "Month Spend"}</span>
                         </div>
                         <span className="text-sm font-bold">{formatCurrency(projectedSpend)}</span>
@@ -545,7 +545,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                     <div className="mt-2 flex items-center gap-1 rounded-lg bg-[var(--app-panel-muted)] px-3 py-2 text-xs">
                       <TrendingUp size={12} className="text-fintech-accent" />
                       <span className="text-fintech-muted">Savings rate: </span>
-                      <span className={`font-bold ${savingsRate >= 20 ? "text-fintech-accent" : savingsRate >= 10 ? "text-amber-400" : "text-fintech-danger"}`}>
+                      <span className={`font-bold ${savingsRate >= 20 ? "text-fintech-accent" : savingsRate >= 10 ? "text-fintech-warning" : "text-fintech-danger"}`}>
                         {savingsRate.toFixed(0)}%
                       </span>
                     </div>
@@ -556,7 +556,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
               {alerts.length > 0 && (
                 <section className="rounded-xl border bg-[var(--app-panel)] p-4" style={{ borderColor: "var(--app-border)" }}>
                   <div className="flex items-center gap-2 mb-3">
-                    <AlertTriangle size={16} className="text-amber-400" />
+                    <AlertTriangle size={16} className="text-fintech-warning" />
                     <h3 className="text-[1.1rem] font-bold">Alerts</h3>
                   </div>
                   <div className="space-y-1.5">
@@ -567,7 +567,7 @@ export const MonthlyAnalysis: React.FC<MonthlyAnalysisProps> = ({
                           alert.tone === "bad"
                             ? "bg-[var(--app-danger-soft)] text-fintech-danger"
                             : alert.tone === "warn"
-                            ? "bg-amber-500/10 text-amber-300"
+                            ? "bg-amber-500/10 text-fintech-warning"
                             : "bg-[var(--app-success-soft)] text-fintech-accent"
                         }`}
                       >

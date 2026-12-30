@@ -13,7 +13,7 @@ import { LoggedOutHome } from "./components/LoggedOutHome";
 import { AiChat } from "./components/AiChat";
 import { Docs } from "./components/Docs";
 import { formatDate, getMonthCountForDateRangeOption, getPresetDateRange, isDateInRange, parseDateString, resolveDateRange } from "./utils/dateUtils";
-import { View, DateRange, Theme } from "./types";
+import { View, DateRange } from "./types";
 import { useFirebase } from "./contexts/FirebaseContext";
 import type { SettingsTab } from "./components/Settings";
 
@@ -59,12 +59,6 @@ export default function App() {
   const location = useLocation();
   const view = viewFromPath(location.pathname);
 
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (typeof window === "undefined") return "dark";
-    const savedTheme = window.localStorage.getItem("vibebudget-theme");
-    return savedTheme === "light" || savedTheme === "dark" ? savedTheme : "dark";
-  });
-
   const onNavigate = (targetView: View, targetSection?: SettingsTab) => {
     switch (targetView) {
       case "dashboard": navigate("/"); break;
@@ -79,11 +73,6 @@ export default function App() {
   // Default date range: This Month
   const [dateRange, setDateRange] = useState<DateRange>(() => getPresetDateRange("this-month"));
   const effectiveDateRange = resolveDateRange(dateRange);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem("vibebudget-theme", theme);
-  }, [theme]);
 
   useEffect(() => {
     const onFocusRange = (event: Event) => {
@@ -176,8 +165,6 @@ export default function App() {
   if (view === "docs") {
     return (
       <Docs
-        theme={theme}
-        onToggleTheme={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
         onBack={() => navigate(-1)}
       />
     );
@@ -186,8 +173,6 @@ export default function App() {
   if (!user) {
     return (
       <LoggedOutHome
-        theme={theme}
-        onToggleTheme={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
         onOpenDocs={() => window.open("/docs", "_blank", "noopener,noreferrer")}
       />
     );
@@ -202,7 +187,7 @@ export default function App() {
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={() => { clearAuthError(); window.location.reload(); }}
-              className="rounded-xl bg-fintech-accent px-4 py-2 text-sm font-semibold text-[#002919]"
+              className="rounded-xl bg-fintech-accent px-4 py-2 text-sm font-semibold text-white"
             >
               Retry
             </button>
@@ -285,8 +270,6 @@ export default function App() {
       <Layout
         currentView={view}
         onNavigate={onNavigate}
-        theme={theme}
-        onToggleTheme={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
         onOpenDocs={() => window.open("/docs", "_blank", "noopener,noreferrer")}
       >
         <Routes>

@@ -8,16 +8,11 @@ import {
   FileText,
   Globe,
   Menu,
-  Moon,
-  SunMedium,
   X,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import type { Theme } from "../types";
 
 interface DocsProps {
-  theme: Theme;
-  onToggleTheme: () => void;
   onBack: () => void;
 }
 
@@ -586,10 +581,9 @@ function useActiveSection(sectionIds: string[]): [string, (id: string) => void] 
   return [active, scrollTo];
 }
 
-export const Docs: React.FC<DocsProps> = ({ theme, onToggleTheme, onBack }) => {
+export const Docs: React.FC<DocsProps> = ({ onBack }) => {
   const [activeSection, setActiveSection] = useState("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const isLight = theme === "light";
 
   const [observedActive, scrollToSection] = useActiveSection(
     Object.keys(CONTENTS),
@@ -614,7 +608,7 @@ export const Docs: React.FC<DocsProps> = ({ theme, onToggleTheme, onBack }) => {
   const sidebarContent = (
     <div className="flex flex-col gap-1">
       <div className="mb-3 px-4">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-fintech-muted/60">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-fintech-muted">
           Documentation
         </h2>
       </div>
@@ -678,14 +672,6 @@ export const Docs: React.FC<DocsProps> = ({ theme, onToggleTheme, onBack }) => {
             aria-label="Open docs navigation"
           >
             <Menu size={18} />
-          </button>
-          <button
-            onClick={onToggleTheme}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-panel)] px-3 py-1.5 text-xs font-semibold text-fintech-muted transition-colors hover:text-fintech-accent"
-            aria-label={`Switch to ${isLight ? "dark" : "light"} mode`}
-          >
-            {isLight ? <Moon size={14} /> : <SunMedium size={14} />}
-            <span className="hidden sm:inline">{isLight ? "Dark" : "Light"}</span>
           </button>
         </div>
       </header>
