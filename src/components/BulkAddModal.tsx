@@ -495,7 +495,7 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
                 <button
                   onClick={handleExtract}
                   disabled={extracting}
-                  className="inline-flex items-center gap-2 rounded-lg bg-fintech-accent px-4 py-2.5 text-sm font-bold text-[#002919] disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg bg-fintech-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                 >
                   {extracting ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
                   {extracting ? "Extracting..." : "Extract & Preview"}
@@ -714,7 +714,7 @@ export const BulkAddModal: React.FC<BulkAddModalProps> = ({
                     type="button"
                     onClick={() => void handleCommit("individual")}
                     disabled={committing || selectedCommitIds.length === 0}
-                    className="inline-flex items-center gap-2 rounded-lg bg-fintech-accent px-4 py-2.5 text-sm font-bold text-[#002919] disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg bg-fintech-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                   >
                     {committing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
                     {committing ? "Committing..." : `Add Individual Items (${selectedCommitIds.length})`}

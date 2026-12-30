@@ -64,7 +64,7 @@ export const DoneStep: React.FC<DoneStepProps> = ({
                 size={16}
                 className={item.done ? "text-fintech-accent" : "text-fintech-muted opacity-30"}
               />
-              <span className={`text-sm ${item.done ? "text-[var(--app-text)]" : "text-fintech-muted opacity-50"}`}>
+              <span className={`text-sm ${item.done ? "text-[var(--app-text)]" : "text-fintech-muted"}`}>
                 {item.label}
               </span>
             </div>
@@ -79,7 +79,7 @@ export const DoneStep: React.FC<DoneStepProps> = ({
       <button
         onClick={() => void handleFinish()}
         disabled={finishing}
-        className="flex items-center gap-2 rounded-xl bg-fintech-accent px-8 py-3 text-sm font-semibold text-[#002919] hover:bg-fintech-accent/90 disabled:opacity-60 transition-colors"
+        className="flex items-center gap-2 rounded-xl bg-fintech-accent px-8 py-3 text-sm font-semibold text-white hover:bg-fintech-accent/90 disabled:opacity-60 transition-colors"
       >
         {finishing && <Loader2 size={14} className="animate-spin" />}
         Go to Dashboard

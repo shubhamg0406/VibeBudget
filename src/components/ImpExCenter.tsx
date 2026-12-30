@@ -536,7 +536,7 @@ export const ImpExCenter: React.FC<ImpExCenterProps> = ({ onRefresh, onNavigateT
               onClick={onNavigateToConnections}
               className={`flex shrink-0 items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-colors ${
                 isConnected
-                  ? "bg-fintech-accent text-[#002919] hover:bg-fintech-accent/90"
+                  ? "bg-fintech-accent text-white hover:bg-fintech-accent/90"
                   : "border bg-[var(--app-ghost)] text-[var(--app-text)] hover:bg-[var(--app-ghost-strong)]"
               }`}
               style={isConnected ? undefined : { borderColor: "var(--app-border)" }}
@@ -607,7 +607,7 @@ export const ImpExCenter: React.FC<ImpExCenterProps> = ({ onRefresh, onNavigateT
             style={activeImportMethod === "json_backup" ? undefined : { borderColor: "var(--app-border)" }}
           >
             <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15">
-              <FileJson size={18} className="text-purple-400" />
+              <FileJson size={18} className="text-purple-700" />
             </div>
             <div className="text-sm font-bold text-[var(--app-text)]">JSON Backup</div>
             <p className="mt-0.5 text-xs text-fintech-muted">Restore full backup</p>
@@ -667,7 +667,7 @@ export const ImpExCenter: React.FC<ImpExCenterProps> = ({ onRefresh, onNavigateT
         <div className="rounded-2xl border bg-[var(--app-panel)] p-5" style={{ borderColor: "var(--app-border)" }}>
           <div className="mb-3 flex items-center justify-between">
             <h3 className="font-bold">Import via JSON Backup</h3>
-            <span className="rounded-full bg-purple-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-purple-400">Preview + Commit</span>
+            <span className="rounded-full bg-purple-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-purple-700">Preview + Commit</span>
           </div>
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border bg-[var(--app-ghost)] px-3 py-2.5 text-sm font-semibold" style={{ borderColor: "var(--app-border)" }}>
             <Upload size={16} /> Upload backup JSON
@@ -755,9 +755,9 @@ export const ImpExCenter: React.FC<ImpExCenterProps> = ({ onRefresh, onNavigateT
 
         <div className="rounded-2xl border bg-[var(--app-panel)] p-5" style={{ borderColor: "var(--app-border)" }}>
           <div className="mb-4 flex flex-wrap gap-2 rounded-xl bg-[var(--app-ghost)] p-1">
-            <button type="button" onClick={() => setExportMethod("csv_zip")} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${exportMethod === "csv_zip" ? "bg-fintech-accent text-[#002919]" : "text-fintech-muted"}`}>CSV Bundle</button>
-            <button type="button" onClick={() => setExportMethod("excel")} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${exportMethod === "excel" ? "bg-fintech-accent text-[#002919]" : "text-fintech-muted"}`}>Excel Workbook</button>
-            <button type="button" onClick={() => setExportMethod("json_backup")} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${exportMethod === "json_backup" ? "bg-fintech-accent text-[#002919]" : "text-fintech-muted"}`}>Full JSON Backup</button>
+            <button type="button" onClick={() => setExportMethod("csv_zip")} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${exportMethod === "csv_zip" ? "bg-fintech-accent text-white" : "text-fintech-muted"}`}>CSV Bundle</button>
+            <button type="button" onClick={() => setExportMethod("excel")} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${exportMethod === "excel" ? "bg-fintech-accent text-white" : "text-fintech-muted"}`}>Excel Workbook</button>
+            <button type="button" onClick={() => setExportMethod("json_backup")} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${exportMethod === "json_backup" ? "bg-fintech-accent text-white" : "text-fintech-muted"}`}>Full JSON Backup</button>
           </div>
 
           {exportMethod === "csv_zip" && (

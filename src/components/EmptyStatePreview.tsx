@@ -33,7 +33,7 @@ export const EmptyStatePreview: React.FC = () => {
 
   return (
     <div className="space-y-8 p-6">
-      <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+      <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-fintech-warning">
         Dev Only: Empty State Preview — remove <code>#empty-states</code> from URL to hide
       </div>
 

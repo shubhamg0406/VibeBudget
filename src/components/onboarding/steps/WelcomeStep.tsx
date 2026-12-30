@@ -24,7 +24,7 @@ export const WelcomeStep: React.FC<WelcomeStepProps> = ({ onNext }) => {
       </div>
       <button
         onClick={onNext}
-        className="mt-2 rounded-xl bg-fintech-accent px-8 py-3 text-sm font-semibold text-[#002919] hover:bg-fintech-accent/90 transition-colors"
+        className="mt-2 rounded-xl bg-fintech-accent px-8 py-3 text-sm font-semibold text-white hover:bg-fintech-accent/90 transition-colors"
       >
         Get Started
       </button>

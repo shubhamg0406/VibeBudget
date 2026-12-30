@@ -49,7 +49,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
       return (
         <div className="flex min-h-screen items-center justify-center bg-[var(--app-shell)] p-6">
           <div className="glass-card max-w-md w-full space-y-6 rounded-3xl border p-8 text-center" style={{ borderColor: "var(--app-border)" }}>
-            <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center text-red-500 mx-auto">
+            <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center text-fintech-danger mx-auto">
               <AlertTriangle size={32} />
             </div>
             <div className="space-y-2">

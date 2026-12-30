@@ -95,7 +95,7 @@ export const createMockSupabaseValue = (seed?: MockSupabaseSeed): FirebaseContex
     connectTeller: noop, disconnectTeller: noop, syncTellerTransactions: async () => ({ imported: 0, skipped: 0, invalid: 0 }),
     fetchTellerAccounts: async () => [], setTellerCredentials: noop, setTellerCategoryMappings: noop,
     aiConfig: null, saveAiConfig: async () => {},
-    onboardingCompleted: true, onboardingStep: 6,
+    onboardingCompleted: (window as any).__VIBEBUDGET_TEST_STATE__?.onboardingCompleted ?? true, onboardingStep: 0,
     saveOnboardingStep: noop, completeOnboarding: noop,
   };
 };

@@ -123,8 +123,7 @@ export const AiChat: React.FC = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-24 right-4 z-[30] inline-flex h-14 w-14 items-center justify-center rounded-full border bg-[linear-gradient(135deg,_#69f6b8_0%,_#06b77f_100%)] text-[#003121] shadow-xl transition hover:scale-[1.03] lg:bottom-8 lg:right-8"
-          style={{ borderColor: "rgba(255,255,255,0.25)" }}
+          className="fixed bottom-24 right-4 z-[30] inline-flex h-14 w-14 items-center justify-center rounded-full bg-[linear-gradient(135deg,_#69f6b8_0%,_#06b77f_100%)] text-[#022616] shadow-xl transition hover:scale-[1.03] lg:bottom-8 lg:right-8"
           aria-label="Open AI assistant"
         >
           <Sparkles size={22} />
@@ -183,7 +182,7 @@ export const AiChat: React.FC = () => {
                   key={`${message.role}-${index}`}
                   className={`max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-relaxed ${
                     message.role === "user"
-                      ? "ml-auto bg-fintech-accent text-[#073324]"
+                      ? "ml-auto bg-fintech-accent text-white"
                       : "bg-[var(--app-panel-strong)] text-[var(--app-text)]"
                   }`}
                 >
@@ -199,7 +198,7 @@ export const AiChat: React.FC = () => {
               )}
 
               {error && (
-                <div className="rounded-xl border border-fintech-danger/50 bg-[var(--app-danger-soft)] px-3 py-2 text-xs text-[#fecaca]">
+                <div className="rounded-xl border border-fintech-danger/50 bg-[var(--app-danger-soft)] px-3 py-2 text-xs text-fintech-danger">
                   {error}
                 </div>
               )}
@@ -225,7 +224,7 @@ export const AiChat: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!input.trim() || loading}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-fintech-accent text-[#073324] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-fintech-accent text-white disabled:cursor-not-allowed disabled:opacity-60"
                   aria-label="Send message"
                 >
                   <Send size={16} />

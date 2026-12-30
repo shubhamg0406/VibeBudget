@@ -168,7 +168,7 @@ export const SetupHub: React.FC<SetupHubProps> = ({ setView }) => {
                 className={`mt-4 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                   isDone
                     ? "bg-[var(--app-ghost)] text-fintech-muted hover:text-fintech-accent"
-                    : "bg-fintech-accent text-[#002919] hover:bg-fintech-accent/90"
+                    : "bg-fintech-accent text-white hover:bg-fintech-accent/90"
                 }`}
               >
                 <span>{item.actionLabel}</span>

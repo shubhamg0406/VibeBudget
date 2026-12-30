@@ -50,7 +50,7 @@ const STATUS_STYLES: Record<ProviderStatusLevel, { icon: React.ReactNode; badgeB
   needs_attention: {
     icon: <AlertCircle size={12} />,
     badgeBg: "bg-yellow-500/10",
-    badgeColor: "text-yellow-300",
+    badgeColor: "text-fintech-warning",
     dot: "bg-yellow-400",
   },
 };

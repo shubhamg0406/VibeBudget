@@ -7,16 +7,14 @@ import {
   List,
   LogIn,
   LogOut,
-  Moon,
   Search,
   Settings as SettingsIcon,
-  SunMedium,
   User,
   Wallet2
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Theme, View } from "../types";
+import { View } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { BottomNav } from "./nav/BottomNav";
 import type { SettingsTab } from "./Settings";
@@ -25,8 +23,6 @@ interface LayoutProps {
   children: React.ReactNode;
   currentView: View;
   onNavigate: (view: View, section?: SettingsTab) => void;
-  theme: Theme;
-  onToggleTheme: () => void;
   onOpenDocs?: () => void;
 }
 
@@ -48,7 +44,7 @@ const VIEW_PATHS: Record<View, string> = {
   docs: "/docs",
 };
 
-export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, theme, onToggleTheme, onOpenDocs }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onOpenDocs }) => {
   const { user, signIn, logout } = useFirebase();
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -62,7 +58,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
   ]), []);
 
   const pageMeta = PAGE_META[currentView];
-  const isLight = theme === "light";
 
   return (
     <div className="h-screen overflow-hidden bg-[var(--app-shell)] text-[var(--app-text)]">
@@ -81,7 +76,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
                   <h1 className="text-base font-bold tracking-tight leading-none text-fintech-accent">
                     Vibe<span className="text-fintech-accent">Budget</span>
                   </h1>
-                  <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-fintech-muted/70">
+                  <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-fintech-muted">
                     Budget Tracker
                   </p>
                 </div>
@@ -147,17 +142,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
                     style={{ borderColor: "var(--app-border)" }}
                   />
                 </div>
-                <button
-                  onClick={onToggleTheme}
-                  className="inline-flex items-center gap-2 rounded-full border bg-[var(--app-panel)] px-3 py-2 text-[12px] font-semibold text-[var(--app-text-muted)] transition-colors hover:border-fintech-accent/40 hover:text-fintech-accent"
-                  style={{ borderColor: "var(--app-border)" }}
-                  aria-label={`Switch to ${isLight ? "dark" : "light"} mode`}
-                >
-                  {isLight ? <Moon size={15} /> : <SunMedium size={15} />}
-                  <span>{isLight ? "Dark" : "Light"}</span>
-                </button>
               </div>
-              <div className="h-8 w-px bg-[var(--app-divider)]" />
+              <div className="hidden h-8 w-px bg-[var(--app-divider)] xl:block" />
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setShowProfileMenu((value) => !value)}

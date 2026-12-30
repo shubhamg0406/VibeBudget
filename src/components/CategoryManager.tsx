@@ -193,8 +193,8 @@ export function CategoryManager() {
                         className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-xs font-medium focus:outline-none focus:border-fintech-accent"
                         disabled={saving}
                       />
-                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-white transition-colors"><Check size={12} /></button>
-                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-white transition-colors"><X size={12} /></button>
+                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={12} /></button>
+                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={12} /></button>
                     </div>
                   ) : (
                     <button
@@ -222,8 +222,8 @@ export function CategoryManager() {
                         className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-xs font-mono focus:outline-none focus:border-fintech-accent"
                         disabled={saving}
                       />
-                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-white transition-colors"><Check size={12} /></button>
-                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-white transition-colors"><X size={12} /></button>
+                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={12} /></button>
+                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={12} /></button>
                     </div>
                   ) : (
                     <button
@@ -233,7 +233,7 @@ export function CategoryManager() {
                     >
                       {cat.target_amount > 0
                         ? `${currencySymbol}${cat.target_amount.toLocaleString()}`
-                        : <span className="italic opacity-40">No target</span>}
+                        : <span className="italic text-fintech-muted">No target</span>}
                     </button>
                   )}
                 </div>
@@ -245,18 +245,18 @@ export function CategoryManager() {
                       <button
                         onClick={() => void handleDelete(cat.id, type)}
                         disabled={saving}
-                        className="rounded px-1 py-0.5 text-[10px] font-bold text-red-400 border border-red-500/40 hover:bg-red-500/10 transition-colors"
+                        className="rounded px-1 py-0.5 text-[10px] font-bold text-fintech-danger border border-red-500/40 hover:bg-red-500/10 transition-colors"
                       >
                         Yes
                       </button>
-                      <button onClick={() => setDeleteConfirm(null)} disabled={saving} className="text-fintech-muted hover:text-white transition-colors">
+                      <button onClick={() => setDeleteConfirm(null)} disabled={saving} className="text-fintech-muted hover:text-[var(--app-text)] transition-colors">
                         <X size={11} />
                       </button>
                     </div>
                   ) : (
                     <button
                       onClick={() => setDeleteConfirm({ id: cat.id, type, name: cat.name })}
-                      className="text-fintech-muted hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                      className="text-fintech-muted hover:text-fintech-danger transition-colors opacity-0 group-hover:opacity-100"
                       title="Delete"
                     >
                       <Trash2 size={13} />
@@ -291,8 +291,8 @@ export function CategoryManager() {
                 disabled={saving}
               />
               <div className="flex justify-end gap-1">
-                <button onClick={() => void handleAdd()} disabled={saving} className="text-fintech-accent hover:text-white transition-colors"><Check size={13} /></button>
-                <button onClick={() => setAddState(null)} disabled={saving} className="text-fintech-muted hover:text-white transition-colors"><X size={13} /></button>
+                <button onClick={() => void handleAdd()} disabled={saving} className="text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={13} /></button>
+                <button onClick={() => setAddState(null)} disabled={saving} className="text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={13} /></button>
               </div>
             </div>
           )}
@@ -304,7 +304,7 @@ export function CategoryManager() {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-400">{error}</div>
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-fintech-danger">{error}</div>
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

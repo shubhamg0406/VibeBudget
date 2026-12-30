@@ -48,7 +48,7 @@ export const SetupStatus: React.FC = () => {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-4 text-xs text-yellow-300">
+      <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-4 text-xs text-fintech-warning">
         <p>Setup diagnostics unavailable: {error}</p>
         <button onClick={() => fetchStatus()} className="mt-2 underline">Retry</button>
       </div>
@@ -118,7 +118,7 @@ export const SetupStatus: React.FC = () => {
             }`}
             style={{ borderColor: item.ok ? undefined : "var(--app-border)" }}
           >
-            <span className={`mt-0.5 ${item.ok ? "text-fintech-accent" : "text-yellow-400"}`}>
+            <span className={`mt-0.5 ${item.ok ? "text-fintech-accent" : "text-fintech-warning"}`}>
               {item.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
             </span>
             <div className="min-w-0">

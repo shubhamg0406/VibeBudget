@@ -146,7 +146,7 @@ export const FirstTransactionStep: React.FC<FirstTransactionStepProps> = ({ onNe
         <button
           onClick={() => void handleAdd()}
           disabled={saving}
-          className="flex items-center gap-2 rounded-xl bg-fintech-accent px-6 py-2.5 text-sm font-semibold text-[#002919] hover:bg-fintech-accent/90 disabled:opacity-60 transition-colors"
+          className="flex items-center gap-2 rounded-xl bg-fintech-accent px-6 py-2.5 text-sm font-semibold text-white hover:bg-fintech-accent/90 disabled:opacity-60 transition-colors"
         >
           {saving && <Loader2 size={14} className="animate-spin" />}
           Add &amp; Continue

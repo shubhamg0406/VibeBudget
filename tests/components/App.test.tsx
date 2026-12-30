@@ -57,6 +57,13 @@ describe("App", () => {
     localStorage.clear();
   });
 
+  it("has no theme switch and ignores a dark theme saved by an older version", () => {
+    localStorage.setItem("vibebudget-theme", "dark");
+    renderWithProviders(<App />);
+    expect(screen.queryByRole("button", { name: /mode/i })).not.toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
   it("shows the signed-out home when there is no user", () => {
     renderWithProviders(<App />, {
       seed: {

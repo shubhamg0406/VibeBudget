@@ -609,13 +609,13 @@ export const Analysis: React.FC<AnalysisProps> = ({
               <div className="relative flex items-center gap-1 rounded-xl border bg-[var(--app-ghost)] p-1" style={{ borderColor: "var(--app-border)" }}>
                 <button
                   onClick={() => setExpenseMode('all')}
-                  className={`rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${expenseMode === 'all' ? 'bg-fintech-accent text-[#002919] shadow-sm' : 'text-fintech-muted hover:text-[var(--app-text)]'}`}
+                  className={`rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${expenseMode === 'all' ? 'bg-fintech-accent text-white shadow-sm' : 'text-fintech-muted hover:text-[var(--app-text)]'}`}
                 >
                   All
                 </button>
                 <button
                   onClick={() => setExpenseMode('core')}
-                  className={`rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${expenseMode === 'core' ? 'bg-fintech-accent text-[#002919] shadow-sm' : 'text-fintech-muted hover:text-[var(--app-text)]'}`}
+                  className={`rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors ${expenseMode === 'core' ? 'bg-fintech-accent text-white shadow-sm' : 'text-fintech-muted hover:text-[var(--app-text)]'}`}
                 >
                   Core
                 </button>
@@ -632,7 +632,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                 {showCoreFilter && (
                   <div className="absolute left-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border bg-[var(--app-panel)] shadow-2xl" style={{ borderColor: "var(--app-border)" }}>
                     <div className="border-b bg-[var(--app-ghost)] p-3" style={{ borderColor: "var(--app-border)" }}>
-                      <div className="text-xs font-bold text-white">Excluded from Core</div>
+                      <div className="text-xs font-bold text-[var(--app-text)]">Excluded from Core</div>
                       <div className="text-[10px] text-fintech-muted">Checked categories are dropped when CORE is active.</div>
                     </div>
                     <div className="max-h-64 overflow-y-auto p-2">
@@ -654,7 +654,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                               className="h-4 w-4 rounded border text-fintech-accent focus:ring-fintech-accent/20 bg-[var(--app-panel-muted)]"
                               style={{ borderColor: "var(--app-border)" }}
                             />
-                            <span className="text-xs text-white">{categoryName}</span>
+                            <span className="text-xs text-[var(--app-text)]">{categoryName}</span>
                           </label>
                         );
                       })}
@@ -670,13 +670,13 @@ export const Analysis: React.FC<AnalysisProps> = ({
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <div className="rounded-xl border bg-[var(--app-panel)] p-4" style={{ borderColor: "var(--app-border)" }}>
               <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Income Categories</div>
-              <div className="text-lg font-bold text-white">
+              <div className="text-lg font-bold text-[var(--app-text)]">
                 {incomeCategoryTotals.length} active categor{incomeCategoryTotals.length === 1 ? "y" : "ies"}
               </div>
               <div className="mt-3 space-y-2">
                 {incomeCategoryTotals.slice(0, 4).map((category) => (
                   <div key={category.id} className="flex items-center justify-between rounded-lg bg-[var(--app-ghost)] px-3 py-2 text-sm">
-                    <span className="truncate text-white">{category.name}</span>
+                    <span className="truncate text-[var(--app-text)]">{category.name}</span>
                     <span className="ml-4 shrink-0 text-fintech-accent">
                       {baseSymbol}{category.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
@@ -692,18 +692,18 @@ export const Analysis: React.FC<AnalysisProps> = ({
 
             <div className="rounded-xl border bg-[var(--app-panel)] p-4" style={{ borderColor: "var(--app-border)" }}>
               <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Income vs Expense Categories</div>
-              <div className="text-lg font-bold text-white">Group-level comparison</div>
+              <div className="text-lg font-bold text-[var(--app-text)]">Group-level comparison</div>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div className="rounded-lg bg-[var(--app-ghost)] p-3">
                   <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-fintech-muted">Top Income Group</div>
-                  <div className="mt-1 text-sm font-semibold text-white">{incomeCategoryTotals[0]?.name || "None"}</div>
+                  <div className="mt-1 text-sm font-semibold text-[var(--app-text)]">{incomeCategoryTotals[0]?.name || "None"}</div>
                   <div className="mt-1 text-xs text-fintech-accent">
                     {incomeCategoryTotals[0] ? `${baseSymbol}${incomeCategoryTotals[0].total.toFixed(2)}` : "No data"}
                   </div>
                 </div>
                 <div className="rounded-lg bg-[var(--app-ghost)] p-3">
                   <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-fintech-muted">Top Expense Group</div>
-                  <div className="mt-1 text-sm font-semibold text-white">{expenseCategoryTotals[0]?.name || "None"}</div>
+                  <div className="mt-1 text-sm font-semibold text-[var(--app-text)]">{expenseCategoryTotals[0]?.name || "None"}</div>
                   <div className="mt-1 text-xs text-fintech-danger">
                     {expenseCategoryTotals[0] ? `${baseSymbol}${expenseCategoryTotals[0].total.toFixed(2)}` : "No data"}
                   </div>
@@ -716,10 +716,10 @@ export const Analysis: React.FC<AnalysisProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4">
             <div className="glass-card rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
               <div className="flex items-center gap-2 mb-2">
-                <Flame size={14} className="text-orange-500" />
+                <Flame size={14} className="text-fintech-warning" />
                 <span className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Daily Burn</span>
               </div>
-              <div className="text-base font-bold text-white">{baseSymbol}{burnRate.toFixed(0)}</div>
+              <div className="text-base font-bold text-[var(--app-text)]">{baseSymbol}{burnRate.toFixed(0)}</div>
               <div className="text-[10px] text-fintech-muted mt-1">Average per day</div>
             </div>
             <div className="glass-card rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
@@ -734,13 +734,13 @@ export const Analysis: React.FC<AnalysisProps> = ({
             </div>
             <div className="glass-card rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
               <div className="flex items-center gap-2 mb-2">
-                <ArrowUpRight size={14} className="text-emerald-500" />
+                <ArrowUpRight size={14} className="text-fintech-success" />
                 <span className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Inflow</span>
               </div>
-              <div className="text-base font-bold text-emerald-500">
+              <div className="text-base font-bold text-fintech-success">
                 {baseSymbol}{(totalIncome/1000).toFixed(1)}k
                 {isThisMonth && (
-                  <span className="text-[10px] text-emerald-500/60 ml-2">
+                  <span className="text-[10px] text-fintech-muted ml-2">
                     Proj: {baseSymbol}{(projectedIncome/1000).toFixed(1)}k
                   </span>
                 )}
@@ -755,7 +755,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
               <div className="text-base font-bold text-fintech-danger">
                 {baseSymbol}{(totalSpend/1000).toFixed(1)}k
                 {isThisMonth && (
-                  <span className="text-[10px] text-fintech-danger/60 ml-2">
+                  <span className="text-[10px] text-fintech-danger ml-2">
                     Proj: {baseSymbol}{(projectedSpend/1000).toFixed(1)}k
                   </span>
                 )}
@@ -774,8 +774,8 @@ export const Analysis: React.FC<AnalysisProps> = ({
                   <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-fintech-danger" /> Expense</div>
                 </div>
                 <div className="flex flex-wrap gap-4 text-[10px] font-bold uppercase tracking-widest xl:border-l xl:pl-4" style={{ borderColor: "var(--app-border)" }}>
-                  <div className="text-emerald-400">Avg Inc: <span className="text-white">{baseSymbol}{Math.round(avgIncome).toLocaleString()}</span></div>
-                  <div className="text-fintech-danger">Avg Exp: <span className="text-white">{baseSymbol}{Math.round(avgSpend).toLocaleString()}</span></div>
+                  <div className="text-fintech-success">Avg Inc: <span className="text-[var(--app-text)]">{baseSymbol}{Math.round(avgIncome).toLocaleString()}</span></div>
+                  <div className="text-fintech-danger">Avg Exp: <span className="text-[var(--app-text)]">{baseSymbol}{Math.round(avgSpend).toLocaleString()}</span></div>
                 </div>
               </div>
             </div>
@@ -875,7 +875,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                           <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
                           <span className="truncate text-[10px] font-medium text-fintech-muted transition-colors group-hover:text-[var(--app-text)]">{entry.name}</span>
                         </div>
-                        <span className="text-[10px] font-bold text-white ml-2">
+                        <span className="text-[10px] font-bold text-[var(--app-text)] ml-2">
                           {totalSpend > 0 ? Math.round((entry.value / totalSpend) * 100) : 0}%
                         </span>
                       </div>
@@ -927,7 +927,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                           <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[(index + 3) % COLORS.length] }} />
                           <span className="truncate text-[10px] font-medium text-fintech-muted transition-colors group-hover:text-[var(--app-text)]">{entry.name}</span>
                         </div>
-                        <span className="text-[10px] font-bold text-white ml-2">
+                        <span className="text-[10px] font-bold text-[var(--app-text)] ml-2">
                           {totalIncome > 0 ? Math.round((entry.value / totalIncome) * 100) : 0}%
                         </span>
                       </div>
@@ -950,11 +950,11 @@ export const Analysis: React.FC<AnalysisProps> = ({
           {/* Comparison Period Selector */}
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative group">
+              <div className="relative group max-w-full">
                 <select 
                   value={comparisonPeriod}
                   onChange={(e) => setComparisonPeriod(e.target.value as ComparisonPeriodOption)}
-                  className="cursor-pointer appearance-none rounded-lg border bg-[var(--app-ghost)] px-5 py-3 pr-12 text-sm font-bold text-[var(--app-text)] transition-all hover:bg-[var(--app-ghost-strong)] focus:border-fintech-accent focus:outline-none"
+                  className="max-w-full cursor-pointer appearance-none rounded-lg border bg-[var(--app-ghost)] px-5 py-3 pr-12 text-sm font-bold text-[var(--app-text)] transition-all hover:bg-[var(--app-ghost-strong)] focus:border-fintech-accent focus:outline-none"
                   style={{ borderColor: "var(--app-border)" }}
                 >
                   {COMPARISON_OPTIONS.map(opt => (
@@ -972,13 +972,13 @@ export const Analysis: React.FC<AnalysisProps> = ({
                 <div className="flex items-center gap-2 rounded-xl border bg-[var(--app-ghost)] p-1" style={{ borderColor: "var(--app-border)" }}>
                   <button
                     onClick={() => setComparisonMode("previous")}
-                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-all ${comparisonMode === "previous" ? "bg-fintech-accent text-fintech-bg" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-all ${comparisonMode === "previous" ? "bg-fintech-accent text-white" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
                   >
                     Prev Period
                   </button>
                   <button
                     onClick={() => setComparisonMode("last-year")}
-                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-all ${comparisonMode === "last-year" ? "bg-fintech-accent text-fintech-bg" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-all ${comparisonMode === "last-year" ? "bg-fintech-accent text-white" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
                   >
                     Last Year
                   </button>
@@ -993,7 +993,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
 
           {/* Comparison Period Info */}
           <div className="flex flex-wrap gap-4 text-[10px] font-bold uppercase tracking-widest">
-            <div className="flex items-center gap-2 bg-blue-500/10 text-blue-400 px-3 py-1.5 rounded-full border border-blue-500/20">
+            <div className="flex items-center gap-2 bg-blue-500/10 text-fintech-import px-3 py-1.5 rounded-full border border-blue-500/20">
               <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
               Current: {formatDisplayDate(comparisonRanges.current.start)} to {formatDisplayDate(comparisonRanges.current.end)}
             </div>
@@ -1011,12 +1011,12 @@ export const Analysis: React.FC<AnalysisProps> = ({
               <h3 className="text-sm font-bold uppercase tracking-widest text-fintech-muted">Historical Comparison</h3>
               <div className="flex items-center gap-6">
                 <div className="flex flex-wrap gap-4 text-[10px] font-bold uppercase tracking-widest">
-                  <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-white/20" /> Previous</div>
+                  <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[var(--app-neutral-soft)]" /> Previous</div>
                   <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-fintech-accent" /> Current</div>
                 </div>
                 <div className="flex flex-wrap gap-4 text-[10px] font-bold uppercase tracking-widest xl:border-l xl:pl-4" style={{ borderColor: "var(--app-border)" }}>
-                  <div className="text-fintech-accent">Avg Cur: <span className="text-white">{baseSymbol}{Math.round(avgComparisonCurrent).toLocaleString()}</span></div>
-                  <div className="text-white/40">Avg Prev: <span className="text-[var(--app-text)]">{baseSymbol}{Math.round(avgComparisonPrev).toLocaleString()}</span></div>
+                  <div className="text-fintech-accent">Avg Cur: <span className="text-[var(--app-text)]">{baseSymbol}{Math.round(avgComparisonCurrent).toLocaleString()}</span></div>
+                  <div className="text-fintech-muted">Avg Prev: <span className="text-[var(--app-text)]">{baseSymbol}{Math.round(avgComparisonPrev).toLocaleString()}</span></div>
                 </div>
               </div>
             </div>
@@ -1078,13 +1078,13 @@ export const Analysis: React.FC<AnalysisProps> = ({
                     <th className="px-6 py-4 text-right">Change</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-[var(--app-border)]">
                   {comparisonData.map((row) => (
                     <tr key={row.name} className="transition-colors hover:bg-[var(--app-ghost)]">
                       <td className="px-6 py-4 text-sm font-medium">{row.name}</td>
                       <td className="px-6 py-4 text-sm text-right text-fintech-muted">{baseSymbol}{row.previous.toLocaleString()}</td>
                       <td className="px-6 py-4 text-sm text-right font-bold">{baseSymbol}{row.current.toLocaleString()}</td>
-                      <td className={`px-6 py-4 text-sm text-right font-bold ${row.diff > 0 ? "text-fintech-danger" : "text-emerald-500"}`}>
+                      <td className={`px-6 py-4 text-sm text-right font-bold ${row.diff > 0 ? "text-fintech-danger" : "text-fintech-success"}`}>
                         <div className="flex items-center justify-end gap-1">
                           {row.diff > 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
                           {Math.abs(row.percentChange).toFixed(0)}%
@@ -1112,13 +1112,13 @@ export const Analysis: React.FC<AnalysisProps> = ({
           <div className="flex items-center gap-2 rounded-xl border bg-[var(--app-ghost)] p-1 w-fit" style={{ borderColor: "var(--app-border)" }}>
             <button
               onClick={() => setDeepDiveMode("expenses")}
-              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${deepDiveMode === "expenses" ? "bg-fintech-accent text-[#002919] shadow-sm" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${deepDiveMode === "expenses" ? "bg-fintech-accent text-white shadow-sm" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
             >
               Expenses
             </button>
             <button
               onClick={() => setDeepDiveMode("income")}
-              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${deepDiveMode === "income" ? "bg-fintech-accent text-[#002919] shadow-sm" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${deepDiveMode === "income" ? "bg-fintech-accent text-white shadow-sm" : "text-fintech-muted hover:text-[var(--app-text)]"}`}
             >
               Income
             </button>
@@ -1127,7 +1127,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
           {deepDiveMode === "expenses" ? (
             categories.length === 0 ? (
               <div className="rounded-2xl border border-dashed bg-[var(--app-ghost)] px-6 py-10 text-center" style={{ borderColor: "var(--app-border)" }}>
-                <div className="text-base font-bold text-white">No expense categories available yet</div>
+                <div className="text-base font-bold text-[var(--app-text)]">No expense categories available yet</div>
                 <div className="mt-2 text-sm text-fintech-muted">Add expense categories or import expense data to unlock the category deep dive.</div>
               </div>
             ) : (
@@ -1135,11 +1135,11 @@ export const Analysis: React.FC<AnalysisProps> = ({
               {/* Expense Category Selector & Date Range */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative group">
+                  <div className="relative group max-w-full">
                     <select
                       value={selectedCategoryId || ""}
                       onChange={(e) => setSelectedCategoryId(e.target.value)}
-                      className="cursor-pointer appearance-none rounded-lg border bg-[var(--app-ghost)] px-5 py-3 pr-12 text-sm font-bold text-[var(--app-text)] transition-all hover:bg-[var(--app-ghost-strong)] focus:border-fintech-accent focus:outline-none"
+                      className="max-w-full cursor-pointer appearance-none rounded-lg border bg-[var(--app-ghost)] px-5 py-3 pr-12 text-sm font-bold text-[var(--app-text)] transition-all hover:bg-[var(--app-ghost-strong)] focus:border-fintech-accent focus:outline-none"
                       style={{ borderColor: "var(--app-border)" }}
                     >
                       {categories.map((cat) => (
@@ -1193,7 +1193,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="glass-card rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
                   <span className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Avg. Monthly Spend</span>
-                  <div className="mt-1 text-base font-bold text-white">
+                  <div className="mt-1 text-base font-bold text-[var(--app-text)]">
                     {baseSymbol}{(categoryTrendData.reduce((acc, d) => acc + d.actual, 0) / 12).toFixed(0)}
                   </div>
                 </div>
@@ -1205,7 +1205,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                 </div>
                 <div className="glass-card rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
                   <span className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Target Variance</span>
-                  <div className={`mt-1 text-base font-bold ${(categoryTrendData[categoryTrendData.length - 1]?.actual || 0) > (categories.find((c) => c.id === selectedCategoryId)?.target_amount || 0) ? "text-fintech-danger" : "text-emerald-500"}`}>
+                  <div className={`mt-1 text-base font-bold ${(categoryTrendData[categoryTrendData.length - 1]?.actual || 0) > (categories.find((c) => c.id === selectedCategoryId)?.target_amount || 0) ? "text-fintech-danger" : "text-fintech-success"}`}>
                     {(((categoryTrendData[categoryTrendData.length - 1]?.actual || 0) / (categories.find((c) => c.id === selectedCategoryId)?.target_amount || 1)) * 100).toFixed(0)}%
                   </div>
                   <div className="text-[10px] text-fintech-muted mt-1">Current month vs target</div>
@@ -1216,7 +1216,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
           ) : (
             normalizedIncomeCategories.length === 0 ? (
               <div className="rounded-2xl border border-dashed bg-[var(--app-ghost)] px-6 py-10 text-center" style={{ borderColor: "var(--app-border)" }}>
-                <div className="text-base font-bold text-white">No income categories available yet</div>
+                <div className="text-base font-bold text-[var(--app-text)]">No income categories available yet</div>
                 <div className="mt-2 text-sm text-fintech-muted">Add income records to unlock the income deep dive.</div>
               </div>
             ) : (
@@ -1224,11 +1224,11 @@ export const Analysis: React.FC<AnalysisProps> = ({
               {/* Income Category Selector & Date Range */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative group">
+                  <div className="relative group max-w-full">
                     <select
                       value={selectedIncomeCategoryId || ""}
                       onChange={(e) => setSelectedIncomeCategoryId(e.target.value)}
-                      className="cursor-pointer appearance-none rounded-lg border bg-[var(--app-ghost)] px-5 py-3 pr-12 text-sm font-bold text-[var(--app-text)] transition-all hover:bg-[var(--app-ghost-strong)] focus:border-fintech-accent focus:outline-none"
+                      className="max-w-full cursor-pointer appearance-none rounded-lg border bg-[var(--app-ghost)] px-5 py-3 pr-12 text-sm font-bold text-[var(--app-text)] transition-all hover:bg-[var(--app-ghost-strong)] focus:border-fintech-accent focus:outline-none"
                       style={{ borderColor: "var(--app-border)" }}
                     >
                       {normalizedIncomeCategories.map((cat) => (
@@ -1294,7 +1294,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="glass-card rounded-xl border p-4" style={{ borderColor: "var(--app-border)" }}>
                       <span className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">Avg. Monthly Income</span>
-                      <div className="mt-1 text-base font-bold text-emerald-400">
+                      <div className="mt-1 text-base font-bold text-fintech-success">
                         {baseSymbol}{(totalActual / monthCount).toFixed(0)}
                       </div>
                     </div>
@@ -1308,7 +1308,7 @@ export const Analysis: React.FC<AnalysisProps> = ({
                       <span className="text-[10px] font-bold text-fintech-muted uppercase tracking-widest">vs Target</span>
                       {incomeTarget > 0 ? (
                         <>
-                          <div className={`mt-1 text-base font-bold ${lastActual >= incomeTarget ? "text-emerald-400" : "text-fintech-danger"}`}>
+                          <div className={`mt-1 text-base font-bold ${lastActual >= incomeTarget ? "text-fintech-success" : "text-fintech-danger"}`}>
                             {((lastActual / incomeTarget) * 100).toFixed(0)}%
                           </div>
                           <div className="text-[10px] text-fintech-muted mt-1">Current month vs target</div>

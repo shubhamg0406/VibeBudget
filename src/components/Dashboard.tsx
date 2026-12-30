@@ -172,7 +172,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     {
       label: "Current Balance",
       value: balance,
-      tone: balance >= 0 ? "text-[#78d8ff]" : "text-fintech-danger",
+      tone: balance >= 0 ? "text-fintech-import" : "text-fintech-danger",
       delta: null,
       icon: Wallet,
       iconBg: "bg-[var(--app-info-soft)]",
@@ -255,14 +255,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const insightNumberClass: Record<InsightTone, string> = {
     good: "text-fintech-accent",
-    warn: "text-amber-400",
+    warn: "text-fintech-warning",
     bad: "text-fintech-danger",
-    info: "text-[#78d8ff]",
+    info: "text-fintech-import",
   };
 
   const insightPillClass: Record<InsightTone, string> = {
     good: "border-fintech-accent/30 bg-[var(--app-success-soft)] text-fintech-accent",
-    warn: "border-amber-400/30 bg-amber-500/10 text-amber-300",
+    warn: "border-amber-400/30 bg-amber-500/10 text-fintech-warning",
     bad: "border-fintech-danger/30 bg-[var(--app-danger-soft)] text-fintech-danger",
     info: "border-[var(--app-border)] bg-[var(--app-pill-muted)] text-[var(--app-text-soft)]",
   };
@@ -295,7 +295,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           return (
             <div
               key={item.label}
-              className="rounded-xl border bg-[var(--app-panel)] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]"
+              className="rounded-xl border bg-[var(--app-panel)] p-3.5"
               style={{ borderColor: "var(--app-border)" }}
             >
               <div className="flex items-start justify-between">
@@ -336,7 +336,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 }}
                 className={`min-h-0 rounded-md px-3 py-1.5 text-[11px] font-bold transition ${
                   insightPeriod === group.id
-                    ? "bg-[var(--app-panel-strong)] text-[var(--app-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                    ? "bg-[var(--app-panel-strong)] text-[var(--app-text)]"
                     : "text-fintech-muted hover:text-[var(--app-text)]"
                 }`}
               >
@@ -413,7 +413,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         {actionableAlerts.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3" style={{ borderColor: "var(--app-divider)" }}>
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-fintech-warning">
               <AlertTriangle size={12} />
               Alerts
             </span>

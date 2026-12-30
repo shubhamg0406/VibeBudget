@@ -228,7 +228,6 @@ export interface Preferences {
 }
 
 export type View = "dashboard" | "transactions" | "analysis" | "monthly-analysis" | "settings" | "docs";
-export type Theme = "dark" | "light";
 
 export type DateRangeOption = "this-month" | "last-month" | "last-3-months" | "last-6-months" | "ytd" | "last-12-months" | "custom";
 

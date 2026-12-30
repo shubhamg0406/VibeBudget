@@ -65,7 +65,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         <button
           type="button"
           onClick={action.onClick}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold text-[#002919] transition-colors hover:bg-fintech-accent/90"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-fintech-accent/90"
         >
           {action.label}
         </button>

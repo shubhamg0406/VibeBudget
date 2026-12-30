@@ -156,7 +156,7 @@ const domains: DataDomain[] = [
 const statusClassByLevel: Record<StatusLevel, string> = {
   success: "border-fintech-accent/30 bg-fintech-accent/10 text-fintech-accent",
   info: "border-fintech-import/30 bg-fintech-import/10 text-fintech-import",
-  warning: "border-yellow-400/30 bg-yellow-500/10 text-yellow-300",
+  warning: "border-yellow-400/30 bg-yellow-500/10 text-fintech-warning",
   error: "border-fintech-danger/30 bg-fintech-danger/10 text-fintech-danger",
 };
 
@@ -1883,7 +1883,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
             onClick={() => { setActiveTab(id); onTabChange?.(id); }}
             className={`flex flex-1 min-w-fit items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
               activeTab === id
-                ? "bg-fintech-accent/20 text-fintech-accent"
+                ? "bg-[var(--app-panel)] text-fintech-accent shadow-sm"
                 : "text-fintech-muted hover:text-[var(--app-text)]"
             }`}
           >
@@ -1935,7 +1935,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
             {/* Step 1: Connect Google Sheets */}
             <div className="rounded-xl border bg-[var(--app-panel)] p-5" style={{ borderColor: "var(--app-border)" }}>
               <div className="mb-4 flex items-center gap-2">
-                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${googleSheetsConnected ? "bg-fintech-accent text-[#002919]" : "bg-[var(--app-ghost)] text-fintech-muted"}`}>1</span>
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${googleSheetsConnected ? "bg-fintech-accent text-white" : "bg-[var(--app-ghost)] text-fintech-muted"}`}>1</span>
                 <h3 className="font-bold">Connect Google Sheets</h3>
                 {googleSheetsConnected && (
                   <span className="ml-auto flex items-center gap-1 rounded-full bg-fintech-accent/10 px-2 py-0.5 text-[10px] font-bold text-fintech-accent">
@@ -1960,7 +1960,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                   </div>
                 </div>
                 {!googleSheetsConnected ? (
-                  <button onClick={handleGoogleSheetsConnect} className="rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold text-[#002919] hover:bg-fintech-accent/90 transition-colors">Connect Google</button>
+                  <button onClick={handleGoogleSheetsConnect} className="rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold text-white hover:bg-fintech-accent/90 transition-colors">Connect Google</button>
                 ) : (
                   <button onClick={disconnectGoogleSheets} className="rounded-lg bg-[var(--app-panel)] px-4 py-2 text-xs font-bold hover:bg-[var(--app-border)] transition-colors">Disconnect</button>
                 )}
@@ -2031,7 +2031,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
             {(expenseHeaders.length > 0 || incomeHeaders.length > 0 || Boolean(googleSheetsConfig?.spreadsheetUrl)) && (
             <div className="rounded-xl border bg-[var(--app-panel)] p-5" style={{ borderColor: "var(--app-border)" }}>
               <div className="mb-4 flex items-center gap-2">
-                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${mappingSavedAt ? "bg-fintech-accent text-[#002919]" : "bg-[var(--app-ghost)] text-fintech-muted"}`}>2</span>
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${mappingSavedAt ? "bg-fintech-accent text-white" : "bg-[var(--app-ghost)] text-fintech-muted"}`}>2</span>
                 <h3 className="font-bold">Map Columns</h3>
                 {mappingSavedAt && (
                   <span className="ml-auto flex items-center gap-1 rounded-full bg-fintech-accent/10 px-2 py-0.5 text-[10px] font-bold text-fintech-accent">
@@ -2068,11 +2068,11 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                     <button
                       key={tab}
                       onClick={() => setActiveMappingTab(tab)}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${activeMappingTab === tab ? "bg-fintech-accent text-[#002919]" : "bg-[var(--app-ghost)] text-fintech-muted hover:bg-[var(--app-border)]"}`}
+                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${activeMappingTab === tab ? "bg-fintech-accent text-white" : "bg-[var(--app-ghost)] text-fintech-muted hover:bg-[var(--app-border)]"}`}
                     >
                       {tab === "expenses" ? "Expenses" : tab === "income" ? "Income" : tab === "expense_categories" ? "Expense Categories" : "Income Categories"}
                       {hasHeaders && (
-                        <span className={`rounded-full px-1.5 py-0 text-[9px] ${mappingSavedAt ? "bg-fintech-accent/20 text-[#002919]" : "bg-yellow-400/20 text-yellow-300"}`}>
+                        <span className={`rounded-full px-1.5 py-0 text-[9px] ${mappingSavedAt ? "bg-white/25 text-white" : "bg-yellow-400/20 text-fintech-warning"}`}>
                           {mappingSavedAt ? "Mapped" : "Missing"}
                         </span>
                       )}
@@ -2193,7 +2193,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                   <button
                     onClick={() => void handleSaveGoogleSheetsConfig()}
                     disabled={savingSheetConfig}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-sm font-bold text-[#002919] disabled:opacity-50 hover:bg-fintech-accent/90 transition-colors"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-fintech-accent px-4 py-3 text-sm font-bold text-white disabled:opacity-50 hover:bg-fintech-accent/90 transition-colors"
                   >
                     <Save size={14} />
                     {savingSheetConfig ? "Saving..." : mappingSavedAt ? "Update Mapping" : "Save Mapping"}
@@ -2217,7 +2217,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
             {mappingSavedAt && (
             <div className="rounded-xl border bg-[var(--app-panel)] p-5" style={{ borderColor: "var(--app-border)" }}>
               <div className="mb-4 flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fintech-accent text-[11px] font-bold text-[#002919]">3</span>
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fintech-accent text-[11px] font-bold text-white">3</span>
                 <h3 className="font-bold">Pull Data</h3>
                 {googleSheetsSyncing && (
                   <span className="ml-auto flex items-center gap-1 rounded-full bg-fintech-accent/10 px-2 py-0.5 text-[10px] font-bold text-fintech-accent">
@@ -2230,13 +2230,13 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
               <div className="mb-4 flex items-center gap-2 rounded-lg bg-[var(--app-ghost)] p-1 w-fit">
                 <button
                   onClick={() => setPullMode("incremental")}
-                  className={`rounded-md px-3 py-1.5 text-[11px] font-bold ${pullMode === "incremental" ? "bg-fintech-accent text-[#002919]" : "text-fintech-muted"}`}
+                  className={`rounded-md px-3 py-1.5 text-[11px] font-bold ${pullMode === "incremental" ? "bg-fintech-accent text-white" : "text-fintech-muted"}`}
                 >
                   Incremental
                 </button>
                 <button
                   onClick={() => setPullMode("full_reconcile")}
-                  className={`rounded-md px-3 py-1.5 text-[11px] font-bold ${pullMode === "full_reconcile" ? "bg-fintech-accent text-[#002919]" : "text-fintech-muted"}`}
+                  className={`rounded-md px-3 py-1.5 text-[11px] font-bold ${pullMode === "full_reconcile" ? "bg-fintech-accent text-white" : "text-fintech-muted"}`}
                 >
                   Re-import All
                 </button>
@@ -2344,9 +2344,9 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                           const selectable = record.status !== "invalid";
                           const statusClass =
                             record.status === "new"
-                              ? "bg-fintech-accent/20 text-fintech-accent"
+                              ? "bg-[var(--app-panel)] text-fintech-accent shadow-sm"
                               : record.status === "warning"
-                                ? "bg-yellow-400/20 text-yellow-300"
+                                ? "bg-yellow-400/20 text-fintech-warning"
                                 : record.status === "duplicate"
                                   ? "bg-[var(--app-ghost)] text-fintech-muted"
                                   : "bg-fintech-danger/20 text-fintech-danger";
@@ -2389,7 +2389,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                     disabled={committingPullPreview || (selectedPreviewCount === 0 && !removeMissingRows)}
                     className={`mt-3 w-full rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
                       !committingPullPreview && (selectedPreviewCount > 0 || removeMissingRows)
-                        ? "bg-fintech-accent text-[#002919] hover:bg-fintech-accent/90"
+                        ? "bg-fintech-accent text-white hover:bg-fintech-accent/90"
                         : "bg-[var(--app-ghost)] text-fintech-muted cursor-not-allowed"
                     }`}
                   >
@@ -2419,7 +2419,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                     </div>
                     <div className="rounded-lg bg-[var(--app-ghost)] px-3 py-2">
                       <div className="text-fintech-muted">Duplicates Skipped</div>
-                      <div className="text-lg font-bold text-yellow-300">{googlePullSummary.duplicateSkipped}</div>
+                      <div className="text-lg font-bold text-fintech-warning">{googlePullSummary.duplicateSkipped}</div>
                     </div>
                     <div className="rounded-lg bg-[var(--app-ghost)] px-3 py-2">
                       <div className="text-fintech-muted">Invalid Skipped</div>
@@ -2686,7 +2686,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
               </div>
             </div>
 
-            <div className="rounded-xl border border-fintech-danger/40 bg-fintech-danger/5 p-5">
+            <div className="rounded-xl border border-fintech-danger/30 bg-[#fef2f2] p-5">
               <div className="mb-2 text-sm font-bold text-fintech-danger">Danger Zone</div>
               <p className="mb-4 text-xs text-fintech-muted">Each wipe is scoped and requires typed confirmation plus backup acknowledgement.</p>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -2712,7 +2712,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
               </div>
             </div>
 
-            <div className="rounded-xl border border-fintech-danger/60 bg-fintech-danger/10 p-5">
+            <div className="rounded-xl border border-fintech-danger/30 bg-[#fef2f2] p-5">
               <div className="mb-1 text-sm font-bold text-fintech-danger">Delete Account</div>
               <p className="mb-4 text-xs text-fintech-muted">Permanently erases all your data — transactions, income, categories, and your account. Signing in with the same email afterward starts completely fresh with no data.</p>
               <button
@@ -2822,7 +2822,7 @@ export const Settings: React.FC<SettingsProps> = ({ onRefresh, initialTab, onTab
                     }
                   }}
                   disabled={aiSaving}
-                  className="rounded-lg bg-fintech-accent px-5 py-2.5 text-sm font-bold text-[#002919] disabled:opacity-50"
+                  className="rounded-lg bg-fintech-accent px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                 >
                   {aiSaving ? "Saving..." : "Save Configuration"}
                 </button>

@@ -122,7 +122,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
         <button
           type="button"
           onClick={handleDetect}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fintech-accent px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-[#002919] transition-colors hover:bg-fintech-accent/90"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fintech-accent px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-accent/90"
         >
           <Copy size={15} />
           <span>Find Duplicates</span>
@@ -235,7 +235,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
                         <button
                           type="button"
                           onClick={() => handleDeleteSingle(tx.id)}
-                          className="rounded-lg p-1.5 text-fintech-danger/60 hover:bg-fintech-danger/10 hover:text-fintech-danger transition-colors"
+                          className="rounded-lg p-1.5 text-fintech-danger hover:bg-fintech-danger/10 hover:text-fintech-danger transition-colors"
                           aria-label={`Delete duplicate transaction ${tx.vendor}`}
                           title="Delete this duplicate"
                         >
@@ -330,7 +330,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
                 onRefresh();
                 setState({ status: "idle" });
               }}
-              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#002919] transition-colors hover:bg-fintech-accent/90"
+              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-accent/90"
             >
               Refresh & Scan Again
             </button>
@@ -362,7 +362,7 @@ export const DuplicateDetectionPanel: React.FC<DuplicateDetectionPanelProps> = (
             <button
               type="button"
               onClick={() => setState({ status: "idle" })}
-              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#002919] transition-colors hover:bg-fintech-accent/90"
+              className="min-h-10 rounded-lg bg-fintech-accent px-4 py-2 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-fintech-accent/90"
             >
               Try Again
             </button>
