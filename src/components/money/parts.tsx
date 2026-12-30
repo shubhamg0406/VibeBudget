@@ -50,7 +50,7 @@ export const LegendItem: React.FC<{ color: string; children: React.ReactNode }> 
  * Where the money that was made went. The whole bar is what was made. When more went out, the whole bar is
  * what went out, and a line shows how far the income reached, so nothing is cut off.
  */
-export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: number) => string; isRunning?: boolean }> = ({ totals, range, money, isRunning }) => {
+export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: number) => string; isRunning?: boolean; savings?: number | null }> = ({ totals, range, money, isRunning, savings }) => {
   const { made, leftOver } = totals; const spent = Math.max(0, totals.spent); const invested = Math.max(0, totals.invested);
   const whole = Math.max(made, spent + invested, 0.01); const tooMuch = spent + invested - Math.max(0, made) >= 0.005;
   const part = (value: number) => `${(value / whole) * 100}%`;
@@ -68,7 +68,10 @@ export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: n
       </div>
       <dl className="mt-3 grid max-w-xl grid-cols-[auto_auto_auto] justify-between gap-x-2 sm:grid-cols-3 sm:justify-normal">
         {(["spent", "invested"] as const).map((flow) => <div key={flow} className="min-w-0"><dt><LegendItem color={COLORS[flow]}>{NAMES[flow]}</LegendItem></dt><dd className="flex min-h-11 items-start font-bold sm:text-lg">{link(flow)}</dd></div>)}
-        <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar}</LegendItem></dt><dd className={`font-bold sm:text-lg ${leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
+        {/* A page that already shows Left over in large passes the savings rate instead. */}
+        {savings === undefined
+          ? <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar}</LegendItem></dt><dd className={`font-bold sm:text-lg ${leftOver < 0 && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
+          : savings !== null && savings >= 0 && <div className="min-w-0"><dt className="whitespace-nowrap text-sm text-fintech-muted">Savings rate</dt><dd className="font-bold sm:text-lg">{Math.round(savings)}%</dd></div>}
       </dl>
       <p className="text-sm text-fintech-muted">
         {made > 0 ? <>You made <Link to={entriesLink({ flow: "made", ...range })} className={`font-semibold text-[var(--app-text)] ${quiet}`}>{money(made)}</Link>{soFar}.{tooMuch && <> The line in the bar marks it: {money(spent + invested - made)} more went out.</>}</> : `No income was entered for this time${isRunning ? " yet" : ""}.`}

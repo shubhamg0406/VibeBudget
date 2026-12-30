@@ -33,7 +33,7 @@ The budgets of your spending categories, minus what you spent, minus regular bil
 
 ### Needs a look
 
-At most three things, largest first: a category over its budget, or spending well above your usual by this day of the month. Each line says what caused it and opens the entries. Bills paid as planned never appear, nor anything under 5% or about $20.
+At most three things, largest first: a category over its budget, or spending well above your usual by this day of the month. Each line says what caused it and opens the entries. The amounts are those of the whole category, the same as in Reports. Bills paid as planned never appear, nor anything under 5% or about $20.
 
 ### Coming up
 

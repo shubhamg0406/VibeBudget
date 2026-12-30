@@ -308,29 +308,33 @@ export const needsAttention = (ledger: Ledger, today: string, patterns = findPat
   const isBill = (entry: Entry) => patterns.some((pattern) => matches(pattern, entry));
   const items: Attention[] = [];
 
-  const usualDays = history.length >= 2 ? history.map((item) => sameDaysOf(item, today)) : [];
-  for (const category of compareCategories(ledger, range, "spent", usualDays, (entry) => !isBill(entry))) {
-    const all = flowOf(entriesIn(ledger, range), "spent").filter((entry) => entry.categoryKey === category.key); const total = sum(all);
-    // Bills come as planned, so only the rest of a category can go over.
-    const overBudget = category.target > 0 ? Math.min(cents(total - category.target), category.amount) : 0;
-    const overUsual = category.usual === null ? 0 : category.change;
-    const isOver = matters(overBudget, category.target);
-    if (!isOver && !matters(overUsual, category.usual || 0)) continue;
+  // Amounts are always those of the whole category, the same as in Reports. Bills only decide whether to mention it.
+  const usualDays = baselinesFor(ledger, { type: "month", month }, "usual", today);
+  const everyday = new Map(compareCategories(ledger, range, "spent", usualDays, (entry) => !isBill(entry)).map((category) => [category.key, category]));
+  const aboveUsual = new Set<string>();
+  for (const category of compareCategories(ledger, range, "spent", usualDays)) {
+    const { amount: total, usual, target } = category; const rest = everyday.get(category.key);
+    const overBudget = target > 0 ? cents(total - target) : 0;
+    const isOver = matters(Math.min(overBudget, rest?.amount || 0), target);
+    if (!isOver && !(matters(category.change, usual || 0) && matters(rest?.change || 0, rest?.usual || 0))) continue;
     // Still inside its budget with days to go: a busy start is not a problem yet.
-    if (!isOver && category.target > 0 && total <= category.target * 0.8) continue;
-    const amount = isOver ? overBudget : overUsual;
-    const top = category.shops.filter((shop) => shop.amount > 0)[0];
-    const largest = all.filter((entry) => !isBill(entry)).sort((a, b) => b.amount - a.amount)[0];
-    const cause = largest && largest.amount >= amount * 0.6 ? `Mostly ${money(largest.amount)} at ${largest.name} on ${shortDate(largest.date)}`
-      : top?.usual ? `Mostly ${top.name}: ${money(top.amount)}, usually ${money(top.usual)} by now`
-        : top ? `Mostly ${top.name}: ${money(top.amount)} in ${top.count} ${top.count === 1 ? "purchase" : "purchases"}` : "";
+    if (!isOver && target > 0 && total <= target * 0.8) continue;
+    const amount = isOver ? overBudget : category.change; if (!isOver) aboveUsual.add(category.key);
+    // "Mostly" is at least half: of all the spending when over budget, of the extra spending when above usual.
+    const part = (shop: ShopChange) => (isOver ? shop.amount : shop.change);
+    const top = [...category.shops].sort((a, b) => part(b) - part(a))[0]; const isMost = top !== undefined && part(top) >= (isOver ? total : amount) / 2;
+    const bought = flowOf(entriesIn(ledger, range), "spent").filter((entry) => entry.categoryKey === category.key && entry.shop === top?.shop).sort((a, b) => b.amount - a.amount);
+    const cause = isMost && !isOver && top.usual ? `Mostly ${top.name}: ${money(top.amount)}, usually ${money(top.usual)} by now`
+      : isMost && (bought.length === 1 || (isOver && bought[0].amount >= total / 2)) ? `Mostly ${money(bought[0].amount)} at ${bought[0].name} on ${shortDate(bought[0].date)}`
+        : isMost ? `Mostly ${top.name}: ${money(top.amount)} in ${top.count} purchases`
+          : isOver ? `${money(total)} spent of ${money(target)}` : `${money(total)} so far, usually ${money(usual || 0)} by now`;
     items.push({ id: `category:${category.key}`, amount, cause, tone: isOver ? "problem" : "notice", filter: { flow: "spent", category: category.name, ...range },
       title: isOver ? `${category.name} is ${money(amount)} over its budget` : `${category.name} is ${money(amount)} more than usual by now` });
   }
 
   for (const pattern of patterns.filter((item) => item.flow === "spent" && !item.exact && !item.twice && !item.every)) {
     const paid = flowOf(entriesIn(ledger, range), "spent").filter((entry) => matches(pattern, entry)); const more = cents(sum(paid) - pattern.amount);
-    if (paid.length === 1 && matters(more, pattern.amount)) items.push({ id: `bill:${pattern.shop}`, amount: more, tone: "notice", filter: { flow: "spent", shop: pattern.name, ...range },
+    if (paid.length === 1 && !aboveUsual.has(paid[0].categoryKey) && matters(more, pattern.amount)) items.push({ id: `bill:${pattern.shop}`, amount: more, tone: "notice", filter: { flow: "spent", shop: pattern.name, ...range },
       title: `${pattern.name} is ${money(more)} higher than usual`, cause: `${money(paid[0].amount)} on ${shortDate(paid[0].date)}, usually ${money(pattern.amount)}` });
   }
 
