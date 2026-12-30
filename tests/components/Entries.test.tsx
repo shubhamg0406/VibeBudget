@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router-dom";
 import { BulkAddModal } from "../../src/components/BulkAddModal";
+import { Duplicates, useDuplicates } from "../../src/components/entries/Duplicates";
 import { forgetPositions } from "../../src/components/entries/EntryList";
 import { AddEntry } from "../../src/components/entries/AddEntry";
 import { clearStatus, StatusBar } from "../../src/components/entries/StatusBar";
@@ -108,6 +109,20 @@ describe("quiet extras", () => {
     open("/transactions", { transactions: [...seed.transactions, spend("5", "Film House", 20, "Fun", { date: "2026-05-03", notes: "Matinee" })] });
     expect(await screen.findByText(/1 entry looks like a duplicate/)).toBeInTheDocument(); fireEvent.click(screen.getByRole("button", { name: "Review" })); fireEvent.click(screen.getByRole("button", { name: "Delete 1 extra" }));
     expect(await screen.findByText("Deleted Film House.")).toBeInTheDocument(); expect(screen.getAllByText("Film House")).toHaveLength(1);
+  });
+  it("keep the first of each duplicate, delete the others, and leave alone what is unticked", async () => {
+    const copy = (id: string, vendor: string) => spend(id, vendor, 9, "Fun"); const remove = vi.fn(async () => {});
+    const list = [copy("a1", "Paper Moon"), copy("b1", "Bean Bar"), copy("a2", "Paper Moon"), copy("b2", "Bean Bar"), copy("a3", "Paper Moon"), copy("c1", "Old Mill"), { ...copy("c2", "Old Mill"), notes: "Another one" }];
+    const Panel = () => { const groups = useDuplicates(list); return groups.length ? <Duplicates groups={groups} baseCurrency="CAD" onClose={() => {}} onDelete={remove} /> : null; };
+    renderWithProviders(<Panel />); expect(await screen.findByRole("button", { name: "Delete 3 extra" })).toBeInTheDocument(); expect(screen.queryByText("Old Mill")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete 3 extra" })); await waitFor(() => expect(remove).toHaveBeenLastCalledWith(["a2", "a3", "b2"]));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Paper Moon/ })); fireEvent.click(screen.getByRole("button", { name: "Delete 1 extra" })); await waitFor(() => expect(remove).toHaveBeenLastCalledWith(["b2"]));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Bean Bar/ })); expect(screen.getByRole("button", { name: "Delete 0 extra" })).toBeDisabled();
+  });
+  it("say so when duplicates could not be deleted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); const twin = (id: string) => spend(id, "Paper Moon", 9, "Fun");
+    renderWithProviders(<Duplicates groups={[[twin("a1"), twin("a2")]]} baseCurrency="CAD" onClose={() => {}} onDelete={async () => { throw new Error("offline"); }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete 1 extra" })); expect(await screen.findByRole("alert")).toHaveTextContent("Not deleted.");
   });
   it("list repeating entries, to pause or stop", async () => {
     open("/transactions", { recurringRules: [{ id: "r", uid: "u", type: "expense", amount: 65, vendor: "Phone bill", day_of_month: 18, frequency: "monthly", start_date: "2026-01-18", last_generated_month: "2026-06", is_active: true, created_at: "", updated_at: "" }] });
