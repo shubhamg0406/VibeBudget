@@ -6,14 +6,13 @@ Complete reference for every view, panel, and setting in VibeBudget.
 
 ## Navigation
 
-The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mobile. Five main destinations:
+The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mobile. Four main destinations:
 
 | Nav Item | Icon | View |
 |----------|------|------|
-| Home | House | Dashboard |
+| Home | House | Home |
 | Transactions | List | Transactions |
-| Stats | Bar chart | Stats (Analysis) |
-| Monthly | Calendar check | Monthly Analysis |
+| Reports | Bar chart | Reports |
 | Settings | Gear | Settings |
 
 Additional access points in the header toolbar:
@@ -24,87 +23,35 @@ Additional access points in the header toolbar:
 
 ---
 
-## Dashboard
+## Home
 
-The Dashboard is the default view after sign-in. It gives a real-time snapshot of your financial health for the selected date range.
+Home is always about the current month. Every number on Home, Reports and Transactions, and in the assistant's answers, comes from the same calculations.
 
-### Date Range Selector
+**Made - Spent - Invested = Left over.** Left over is not a bank balance: the app does not know your bank balances. Amounts in other currencies are converted with your exchange rates.
 
-Controls which period all Dashboard data reflects.
+### Spending or Invested
 
-| Option | What it covers |
-|--------|---------------|
-| This Month | First to last day of current calendar month |
-| Last Month | Previous calendar month |
-| Last 3 Months | Rolling 90-day window |
-| Last 6 Months | Rolling 180-day window |
-| Last 12 Months | Rolling 365-day window |
-| YTD | January 1 of the current year to today |
-| Custom | Any start and end date you specify |
+Every expense category counts as **Spending** or **Invested** (investments and savings). Invested entries stay in the list and in the import, but never count as spending, in the budget, or in what needs attention.
 
-### KPI Strip
+- The first time, the kind comes from a Type column in your sheet's budget (Investment or Savings), or else from the category's name. The import review shows this once.
+- Change it any time in Settings, Categories. A refresh of the sheet never overwrites your choice.
 
-Four cards at the top of the Dashboard:
+### How much can I still spend?
 
-- **Total Income**: sum of all income records in the selected period. Green badge shows percentage change vs. the prior equivalent period.
-- **Total Spent**: sum of all expense records. Red badge shows percentage change vs. prior period.
-- **Current Balance**: Total Income minus Total Spent. Blue if positive, red if negative. No delta badge.
-- **Tracked Targets**: count of active expense and income category targets combined.
+The budgets of your spending categories, minus what you spent, minus regular bills still to come this month. The amount per day divides it by the days left, today included. Tap Made, Spent or Invested to see the entries.
 
-All monetary values convert to your base currency using the configured exchange rates.
+### What needs attention?
 
-### Insights Panel
+At most three things, largest first: a category over its budget, or spending well above your usual by this day of the month. Each line says what caused it and opens the entries. Bills paid as planned never appear, nor anything under 5% or about $20.
 
-Data-driven signals organized into tiles. Toggle between **This Month** and **YTD** with the period selector.
+### What's coming up?
 
-**Hero tiles (large)**:
-- **Budget used**: percentage of total expense target consumed in the period.
-- **Net take-home**: income minus expenses for the period.
-- **Projected balance**: estimated end-of-period balance based on current spend rate.
+- Regular bills and income still expected this month. They come from your recurring rules, and from bills that repeat every month in your entries.
+- The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate.
 
-**Support tiles (smaller)**:
-- **Top category**: the expense category with the highest spend.
-- **Savings rate**: percentage of income not spent.
-- **Spend trend**: direction of spending vs. prior period (Up, Down, Flat).
+### Categories
 
-**Secondary tiles** (click "See more"):
-- **Fixed spend**: total of fixed/recurring expenses.
-- **Spend buffer**: headroom remaining vs. targets.
-
-**Smart alerts** (shown below tiles when active): actionable warnings such as over-budget categories, stale exchange rates, or upcoming recurring transactions due in the next 30 days. Each alert is a color-coded pill.
-
-### Available Balance Card
-
-Shows your net position in the selected period.
-
-- **Available Balance**: Total Income minus Total Spent (same as Balance KPI).
-- **Net Flow**: same value expressed in thousands (e.g., 1.2k).
-- **Spend Pace**: percentage of income that has been spent.
-- **Spending Ratio progress bar**: visual representation of spend pace, green gradient from left. Animated on load.
-- **Smart Forecast** and **Saving Velocity** sub-cards: qualitative signals about end-of-month trajectory and whether you are in an accumulation or drawdown phase.
-
-On empty state (no transactions yet), this card shows a Getting Started checklist with links to add a transaction, set a budget target, and configure currency.
-
-### Expense Targets
-
-Panel showing all expense categories with their budget tracking:
-
-- **Active**: count of categories with data in the period.
-- **Over Limit**: count of categories where spend exceeds the prorated target.
-- Per-category row: category name, spend vs. prorated target (in base currency), progress bar, percentage used.
-  - Bar is green when under target, red when over target.
-  - **Edit**: inline edit button lets you change the monthly target amount without leaving the Dashboard. Enter a new value and press the check to save.
-
-Prorating: if the date range covers multiple months, the monthly target is multiplied by the month count. For custom ranges, it is prorated by days.
-
-### Income Targets
-
-Panel showing income categories with targets:
-
-- Header shows how many categories are on track (received ≥ target).
-- Per-category row: category name, received vs. prorated target, progress bar.
-- Bar uses a teal gradient; does not turn red when over target (exceeding income targets is generally good).
-- Shows up to 6 categories.
+Categories that need a look, with the rest folded. Change budgets in Settings, Categories.
 
 ---
 
@@ -155,7 +102,7 @@ Toggle sort order by clicking column headers or the sort button:
 ### Recurring Transactions
 
 - Transactions with recurring rules show a **Repeat** badge on the row.
-- Upcoming recurring transactions appear in the Dashboard smart alerts (within 30 days).
+- Upcoming recurring transactions appear on Home under "What's coming up?" when they are due this month.
 - Manage recurring rules via the recurring rules panel.
 
 ### Duplicate Detection
@@ -185,73 +132,20 @@ Each transaction row shows:
 
 ---
 
-## Stats
+## Reports
 
-Category-level analysis for the current date range (controlled independently in Stats view).
+Pick a **month**, a **year** or any **dates**. The address holds the period, so a report can be bookmarked.
 
-### Overview Tab
+- **Made, Spent, Invested, Left over**, the savings rate (Made - Spent) / Made, and the average spending per day.
+- **Year**: every month with its four amounts, and totals that add up. Tap a month to open it.
+- **What you spent it on**: categories, largest first. The dark line marks what you compare with: your usual month, the month before, or the same month last year. A month that is still running is compared with the same days of earlier months. Open a category for its shops, its last twelve months and its budget.
+- **Month by month**: bars for the last twelve months. Tap one to open that month.
+- **Where it came from**: income by category, with targets.
+- **What you invested**: the categories that count as Invested.
 
-- **Expense pie chart**: each expense category as a proportion of total spend. Hover for exact values.
-- **Income vs. Expenses bar chart**: side-by-side comparison per category or period.
-- **Category table**: each expense category with total spend and percentage of total.
-  - Toggle **All** vs. **Core** expense mode. Core excludes fixed/recurring expenses to show discretionary spend.
+Every amount opens its entries in Transactions, already filtered. "Show all" there removes the filter.
 
-### Comparison Tab
-
-Compare two time periods side by side.
-
-**Preset comparisons**:
-- This month vs. last month
-- This month vs. same month last year
-- Past 3 months (incl. this month) vs. last year
-- Past 6 months (incl. this month) vs. last year
-- Past 12 months vs. last year
-- Year to date vs. last year
-- Custom (choose both periods manually)
-
-Each comparison shows:
-- Income, spend, and balance for both periods.
-- Category-level breakdown for both periods.
-- Delta indicators (amount and percentage change).
-
-### Deep Dive Tab
-
-- Select a single category.
-- View that category's spending across the time range (bar chart by month or week).
-- Identify trends, spikes, and quiet periods.
-
----
-
-## Monthly Analysis
-
-Month-by-month view of a single calendar month.
-
-### Month Navigation
-
-- Use the **month picker** (input or arrows) to navigate to any month.
-- Defaults to the current month.
-
-### Monthly KPIs
-
-- **Income**: total for the selected month.
-- **Expenses**: total for the selected month.
-- **Balance**: income minus expenses.
-- **Savings Rate**: (1 - spend/income) × 100%, shown as a percentage.
-
-### Expense Pie Chart
-
-Proportional breakdown of expenses by category for the month. Hover for values.
-
-### Category Table
-
-All expense categories with:
-- Spend in the month.
-- Monthly target amount.
-- Over/under indicator.
-
-### Prior Month Comparison
-
-Quick summary comparing the selected month to the immediately prior month: income delta, expense delta, balance delta.
+The addresses of the earlier Stats and Monthly pages open Reports.
 
 ---
 

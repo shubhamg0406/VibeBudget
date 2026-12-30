@@ -1,4 +1,4 @@
-import { Preferences } from "../types";
+import type { Preferences } from "../types";
 
 export const CURRENCIES = [
   { code: "CAD", name: "Canadian Dollar", symbol: "$" },

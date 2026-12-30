@@ -1,4 +1,4 @@
-import { DateRange, DateRangeOption } from "../types";
+import type { DateRange, DateRangeOption } from "../types";
 
 export const formatDate = (date: Date): string => {
   const y = date.getFullYear();

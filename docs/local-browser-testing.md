@@ -32,7 +32,7 @@ open http://localhost:8888
 Run through these before and after the PR-specific playbook:
 
 - [ ] Sign in with Google (staging account or personal test account)
-- [ ] Dashboard loads without render errors
+- [ ] Home loads without render errors
 - [ ] Date range controls work (This month, Last month, 3 months, YTD, Custom)
 - [ ] Settings page opens and renders all sections
 - [ ] Sign out works and redirects to sign-in page
@@ -121,7 +121,7 @@ Covers Plaid, Teller, Google Sheets, Google Drive, AI chat, or any external prov
 - [ ] Smoke checklist passes (note: you cannot sign in until this is tested)
 - [ ] Sign out if signed in, then test fresh sign-in flow
 - [ ] Google sign-in popup appears and completes successfully
-- [ ] After sign-in, redirect lands on Dashboard (not a blank or error page)
+- [ ] After sign-in, redirect lands on Home (not a blank or error page)
 - [ ] Full page reload at `/` maintains authenticated session
 - [ ] Sign out: user is redirected to sign-in page
 - [ ] Attempt to access `/dashboard` or `/settings` while signed out — verify redirect to sign-in

@@ -1,13 +1,12 @@
 import React from "react";
-import { BarChart3, CalendarCheck, Home, List, Settings as SettingsIcon } from "lucide-react";
+import { BarChart3, Home, List, Settings as SettingsIcon } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { View } from "../../types";
 
 const navItems: Array<{ id: View; path: string; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }> }> = [
-  { id: "dashboard", path: "/", label: "Dashboard", icon: Home },
+  { id: "dashboard", path: "/", label: "Home", icon: Home },
   { id: "transactions", path: "/transactions", label: "Transactions", icon: List },
-  { id: "analysis", path: "/stats", label: "Stats", icon: BarChart3 },
-  { id: "monthly-analysis", path: "/stats/monthly", label: "Monthly", icon: CalendarCheck },
+  { id: "reports", path: "/reports", label: "Reports", icon: BarChart3 },
   { id: "settings", path: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 

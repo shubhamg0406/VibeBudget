@@ -1,0 +1,336 @@
+import type { ExpenseCategory, Income, IncomeCategory, Preferences, RecurringRule, Transaction } from "../types";
+import { categoryKey, kindOf } from "./categoryKinds.js";
+import { convertToBaseCurrency, getCurrencySymbol } from "./currencyUtils.js";
+import { normalizeDateString } from "./dateUtils.js";
+import { addMonthsToKey, buildDateForMonth, getDaysInMonth, listMonthsInclusive } from "./recurring.js";
+
+/**
+ * Every number in the app comes from here, so the same thing cannot show two values.
+ * Made - Spent - Invested = Left over, for any period. No React and no clock: `today` is always passed in.
+ */
+
+export type Flow = "made" | "spent" | "invested";
+export interface Entry { id: string; flow: Flow; date: string; name: string; shop: string; category: string; categoryKey: string; amount: number; ruleId?: string }
+export interface Category { key: string; name: string; flow: Flow; target: number }
+export interface Range { start: string; end: string }
+export interface Totals { made: number; spent: number; invested: number; leftOver: number }
+
+export interface MoneyInput {
+  transactions: Transaction[]; income: Income[]; expenseCategories: ExpenseCategory[]; incomeCategories: IncomeCategory[];
+  preferences?: Preferences; recurringRules?: RecurringRule[];
+}
+export interface Ledger { entries: Entry[]; months: Map<string, Entry[]>; categories: Category[]; rules: RecurringRule[]; preferences?: Preferences; minimum: number }
+
+const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+const sum = (entries: Array<{ amount: number }>) => cents(entries.reduce((total, entry) => total + entry.amount, 0));
+export const median = (values: number[]) => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b); const middle = Math.floor(sorted.length / 2);
+  return cents(sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2);
+};
+
+/** "STARBUCKS #1234" and "Starbucks 88" are one shop. */
+export const shopKey = (name: string) => {
+  const text = (name || "").trim().toLowerCase();
+  return text.replace(/[^\p{L}\s&']/gu, " ").replace(/\s+/g, " ").trim() || text;
+};
+
+/** About 20 dollars. Smaller differences are not worth someone's attention. */
+const MINIMUM: Record<string, number> = { INR: 1000, JPY: 3000, CNY: 150, MXN: 400, BRL: 100 };
+
+// ─── Entries and totals ──────────────────────────────────────────────
+
+export const createLedger = ({ transactions, income, expenseCategories, incomeCategories, preferences, recurringRules = [] }: MoneyInput): Ledger => {
+  const categories = new Map<string, Category>(); const names = new Map<string, string>();
+  const add = (list: ExpenseCategory[], isIncome: boolean) => list.forEach((item) => {
+    const flow: Flow = isIncome ? "made" : kindOf(item.name, preferences?.categoryKinds) === "invested" ? "invested" : "spent";
+    const key = categoryKey(item.name); const id = `${isIncome}:${key}`; const known = categories.get(id);
+    names.set(`${isIncome}:${item.id}`, item.name);
+    if (!known) categories.set(id, { key, name: item.name.trim(), flow, target: item.target_amount || 0 });
+    else if (!known.target) known.target = item.target_amount || 0;
+  });
+  add(expenseCategories, false); add(incomeCategories, true);
+
+  const entry = (item: Transaction | Income, isIncome: boolean, name: string, categoryName: string): Entry => {
+    const category = (names.get(`${isIncome}:${item.category_id}`) || categoryName || "No category").trim();
+    return {
+      id: String(item.id), flow: isIncome ? "made" : kindOf(category, preferences?.categoryKinds) === "invested" ? "invested" : "spent",
+      date: normalizeDateString(item.date), name: (name || "").trim() || "No name", shop: shopKey(name), category, categoryKey: categoryKey(category),
+      amount: cents(convertToBaseCurrency(Number(item.amount), item.currency, preferences)), ruleId: item.recurring_rule_id || undefined,
+    };
+  };
+  const entries = [
+    ...transactions.map((item) => entry(item, false, item.vendor, item.category_name)),
+    ...income.map((item) => entry(item, true, item.source, item.category)),
+  ].filter((item) => item.date && Number.isFinite(item.amount)).sort((a, b) => a.date.localeCompare(b.date));
+  const months = new Map<string, Entry[]>();
+  for (const item of entries) { const month = item.date.slice(0, 7); const list = months.get(month); if (list) list.push(item); else months.set(month, [item]); }
+  return { entries, months, categories: [...categories.values()], rules: recurringRules.filter((rule) => rule.is_active), preferences, minimum: MINIMUM[preferences?.baseCurrency || "CAD"] || 20 };
+};
+
+export const monthRange = (month: string): Range => ({ start: `${month}-01`, end: buildDateForMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 31) });
+export const entriesIn = (ledger: Ledger, { start, end }: Range) => (start.slice(0, 7) === end.slice(0, 7) ? ledger.months.get(start.slice(0, 7)) || [] : ledger.entries).filter((entry) => entry.date >= start && entry.date <= end);
+const flowOf = (entries: Entry[], flow: Flow) => entries.filter((entry) => entry.flow === flow);
+
+export const totalsOf = (entries: Entry[]): Totals => {
+  const [made, spent, invested] = (["made", "spent", "invested"] as const).map((flow) => sum(flowOf(entries, flow)));
+  return { made, spent, invested, leftOver: cents(made - spent - invested) };
+};
+export const totalsIn = (ledger: Ledger, range: Range) => totalsOf(entriesIn(ledger, range));
+/** The share of what was made that was not spent. Null without income: there is nothing to take a share of. */
+export const savingsRate = ({ made, spent }: Totals) => (made > 0 ? ((made - spent) / made) * 100 : null);
+
+export const byMonth = (ledger: Ledger, months: string[]) => months.map((month) => ({ month, ...totalsIn(ledger, monthRange(month)) }));
+export const addTotals = (rows: Totals[]): Totals => ({
+  made: cents(rows.reduce((total, row) => total + row.made, 0)), spent: cents(rows.reduce((total, row) => total + row.spent, 0)),
+  invested: cents(rows.reduce((total, row) => total + row.invested, 0)), leftOver: cents(rows.reduce((total, row) => total + row.leftOver, 0)),
+});
+/** January to the current month, or all twelve for a year that is over or that already holds later entries. */
+export const yearByMonth = (ledger: Ledger, year: number, today: string) => {
+  const last = [...ledger.months.keys()].filter((month) => month.startsWith(`${year}-`)).sort().pop();
+  const until = String(year) === today.slice(0, 4) ? [today.slice(0, 7), last || ""].sort().pop()! : `${year}-12`;
+  const rows = byMonth(ledger, listMonthsInclusive(`${year}-01`, until));
+  return { rows, total: addTotals(rows) };
+};
+
+// ─── What is usual ───────────────────────────────────────────────────
+
+const daysIn = (month: string) => getDaysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)));
+const dayOf = (date: string) => Number(date.slice(8, 10));
+export const shiftDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/** Up to six full months before this one that have spending. A first month that starts late is not a full month. */
+export const fullMonthsBefore = (ledger: Ledger, month: string) => {
+  const first = ledger.entries[0]?.date;
+  const earliest = addMonthsToKey(month, -12);
+  return [...ledger.months.keys()].filter((item) => item < month && item >= earliest && !(first?.startsWith(item) && dayOf(first) > 7)
+    && ledger.months.get(item)!.some((entry) => entry.flow !== "made")).sort().slice(-6);
+};
+
+/** The same days of another month: the 1st to the 12th, or the whole month once the month is complete. */
+export const sameDaysOf = (month: string, today: string): Range => {
+  const range = monthRange(month); const day = dayOf(today);
+  return day === daysIn(today.slice(0, 7)) ? range : { start: range.start, end: `${month}-${String(Math.min(day, daysIn(month))).padStart(2, "0")}` };
+};
+
+/** A bill or a payment that comes back: from a rule in the app, or seen at the same time in each recent month. */
+export interface Pattern { flow: Flow; shop: string; name: string; category: string; categoryKey: string; amount: number; day: number; every?: number; exact: boolean; twice: boolean; rule?: RecurringRule }
+
+const near = (a: number, b: number, share: number) => Math.abs(a - b) <= Math.abs(b) * share + 0.005;
+const dayGap = (a: number, b: number) => { const gap = Math.abs(a - b); return Math.min(gap, Math.abs(30 - gap)); };
+const matches = (pattern: Pattern, entry: Entry) => entry.flow === pattern.flow
+  && ((pattern.rule !== undefined && entry.ruleId === pattern.rule.id) || (entry.shop === pattern.shop && (!pattern.exact || near(entry.amount, pattern.amount, 0.02))));
+
+export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
+  const patterns: Pattern[] = ledger.rules.map((rule) => {
+    const isIncome = rule.type === "income"; const category = (isIncome ? rule.category : rule.category_name) || "No category"; const name = (isIncome ? rule.source : rule.vendor) || "Recurring";
+    return { flow: isIncome ? "made" : kindOf(category, ledger.preferences?.categoryKinds) === "invested" ? "invested" : "spent", shop: shopKey(name), name, category, categoryKey: categoryKey(category),
+      amount: cents(convertToBaseCurrency(rule.amount, rule.original_currency, ledger.preferences)), day: rule.day_of_month, exact: false, twice: false, rule };
+  });
+  const recent = fullMonthsBefore(ledger, month).slice(-3);
+  if (recent.length < 2) return patterns;
+  const groups = new Map<string, Entry[]>();
+  for (const entry of recent.flatMap((item) => ledger.months.get(item)!)) if (entry.amount > 0) { const id = `${entry.flow}|${entry.shop}`; groups.set(id, [...(groups.get(id) || []), entry]); }
+  for (const group of groups.values()) {
+    const [{ flow, shop }] = group;
+    if (patterns.some((pattern) => pattern.rule && pattern.flow === flow && pattern.shop === shop)) continue;
+    const pattern = (entries: Entry[], extra: Partial<Pattern> = {}): Pattern => {
+      const last = entries[entries.length - 1];
+      const atEnd = entries.every((entry) => dayOf(entry.date) === daysIn(entry.date.slice(0, 7)));
+      return { flow, shop, name: last.name, category: last.category, categoryKey: last.categoryKey, amount: median(entries.map((entry) => entry.amount)), day: atEnd ? 31 : Math.round(median(entries.map((entry) => dayOf(entry.date)))), exact: false, twice: false, ...extra };
+    };
+    // Every week or every two weeks, such as a pay cheque.
+    const gaps = group.slice(1).map((entry, index) => daysBetween(group[index].date, entry.date)); const usual = median(group.map((entry) => entry.amount));
+    const every = [14, 7].find((length) => group.length >= 4 && gaps.every((gap) => Math.abs(gap - length) <= 1));
+    if (every && group.every((entry) => near(entry.amount, usual, flow === "made" ? 0.25 : 0.05))) { patterns.push(pattern(group, { every })); continue; }
+    // Once or twice a month around the same day.
+    const perMonth = recent.map((item) => group.filter((entry) => entry.date.startsWith(item)));
+    const most = Math.max(...perMonth.map((entries) => entries.length));
+    if (most > 8 || perMonth.some((entries) => entries.length === 0)) continue;
+    const exact = most > 2; const share = exact ? 0.02 : recent.length > 2 ? 0.25 : 0.1; const used = new Set<Entry>(); const found: Entry[][] = [];
+    for (const seed of perMonth[perMonth.length - 1]) {
+      const run = perMonth.slice(0, -1).map((entries) => entries.find((entry) => !used.has(entry) && near(entry.amount, seed.amount, share) && dayGap(dayOf(entry.date), dayOf(seed.date)) <= 5));
+      if (run.some((entry) => !entry)) continue;
+      run.forEach((entry) => used.add(entry!)); found.push([...run as Entry[], seed]);
+    }
+    for (const run of found) patterns.push(pattern(run, { exact, twice: found.length > 1 }));
+  }
+  return patterns;
+};
+
+export interface Due { name: string; flow: Flow; category: string; amount: number; date: string }
+
+/** What still has to come in this month, by date. A date that has passed stays until the entry is there. */
+export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))): Due[] => {
+  const month = today.slice(0, 7); const { start, end } = monthRange(month); const due: Due[] = [];
+  const add = ({ name, flow, category, amount }: Pattern, date: string) => due.push({ name, flow, category, amount, date });
+  for (const pattern of patterns) {
+    const own = ledger.entries.filter((entry) => matches(pattern, entry));
+    if (pattern.every) {
+      let next = shiftDays(own[own.length - 1].date, pattern.every);
+      // More than a few days late: that one was missed, so look at the next one.
+      while (next < shiftDays(today, -5)) next = shiftDays(next, pattern.every);
+      for (; next <= end; next = shiftDays(next, pattern.every)) if (next >= start) add(pattern, next);
+      continue;
+    }
+    const date = buildDateForMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), pattern.day);
+    if (pattern.rule && (pattern.rule.last_generated_month >= month || date < pattern.rule.start_date || (pattern.rule.end_date && date > pattern.rule.end_date))) continue;
+    // Paid a few days early counts, for example on the last day of the month before.
+    const early = shiftDays(date, -6); const from = pattern.twice || early < start ? early : start;
+    if (!own.some((entry) => entry.date >= from && entry.date <= end)) add(pattern, date);
+  }
+  return due.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+};
+
+// ─── This month ──────────────────────────────────────────────────────
+
+export interface Forecast { known: boolean; fullMonths: number; soFar: Totals; due: Due[]; everyday: number; expected: Totals }
+
+/** So far, plus what is known to come, plus usual everyday spending for the days that are left. */
+export const forecastMonth = (ledger: Ledger, today: string): Forecast => {
+  const month = today.slice(0, 7); const soFar = totalsIn(ledger, monthRange(month));
+  const patterns = findPatterns(ledger, month); const due = dueThisMonth(ledger, today, patterns); const history = fullMonthsBefore(ledger, month);
+  const spending = history.map((item) => flowOf(ledger.months.get(item)!, "spent"));
+  const large = median(spending.map(sum)) * 0.1; const seenIn = new Map<string, Set<string>>();
+  for (const entry of spending.flat()) seenIn.set(entry.shop, (seenIn.get(entry.shop) || new Set()).add(entry.date.slice(0, 7)));
+  const isOneOff = (entry: Entry) => entry.amount >= large && seenIn.get(entry.shop)!.size === 1;
+  const usual = median(spending.map((entries) => sum(entries.filter((entry) => !isOneOff(entry) && !patterns.some((pattern) => matches(pattern, entry))))));
+  const everyday = cents(Math.max(0, usual) * (daysIn(month) - dayOf(today)) / daysIn(month));
+  const coming = (flow: Flow) => sum(due.filter((item) => item.flow === flow));
+  const made = cents(soFar.made + coming("made")); const spent = cents(soFar.spent + coming("spent") + everyday); const invested = cents(soFar.invested + coming("invested"));
+  return { known: history.length >= 2, fullMonths: history.length, soFar, due, everyday, expected: { made, spent, invested, leftOver: cents(made - spent - invested) } };
+};
+
+export interface Spendable { budget: number; spent: number; billsDue: number; left: number; perDay: number; daysLeft: number }
+
+/** The monthly budget minus what was spent and the bills that still have to come. Null without a budget. */
+export const stillToSpend = (ledger: Ledger, today: string, due = dueThisMonth(ledger, today)): Spendable | null => {
+  const month = today.slice(0, 7);
+  const budget = cents(ledger.categories.filter((category) => category.flow === "spent").reduce((total, category) => total + category.target, 0));
+  if (budget <= 0) return null;
+  const { spent } = totalsIn(ledger, monthRange(month)); const billsDue = sum(due.filter((item) => item.flow === "spent"));
+  const left = cents(budget - spent - billsDue); const daysLeft = daysIn(month) - dayOf(today) + 1;
+  return { budget, spent, billsDue, left, perDay: cents(Math.max(0, left) / daysLeft), daysLeft };
+};
+
+// ─── Comparing categories and shops ──────────────────────────────────
+
+export interface ShopChange { name: string; shop: string; amount: number; usual: number | null; change: number; count: number }
+export interface CategoryChange extends Category { amount: number; usual: number | null; change: number; count: number; shops: ShopChange[] }
+
+/** Each category in a period next to the middle value of the periods it is compared with. */
+export const compareCategories = (ledger: Ledger, range: Range, flow: Flow, baselines: Range[], keep: (entry: Entry) => boolean = () => true): CategoryChange[] => {
+  const pick = (period: Range) => flowOf(entriesIn(ledger, period), flow).filter(keep);
+  const now = pick(range); const before = baselines.map(pick); const hasUsual = baselines.length > 0;
+  const measure = (part: (entry: Entry) => boolean) => {
+    const own = now.filter(part); const amount = sum(own); const usual = hasUsual ? median(before.map((entries) => sum(entries.filter(part)))) : null;
+    return { amount, usual, change: usual === null ? 0 : cents(amount - usual), count: own.length };
+  };
+  const categories = new Map(ledger.categories.filter((category) => category.flow === flow).map((category) => [category.key, category]));
+  for (const entry of [...now, ...before.flat()]) if (!categories.has(entry.categoryKey)) categories.set(entry.categoryKey, { key: entry.categoryKey, name: entry.category, flow, target: 0 });
+  return [...categories.values()].map((category) => {
+    const isOwn = (entry: Entry) => entry.categoryKey === category.key;
+    const names = new Map([...before.flat(), ...now].filter(isOwn).map((entry) => [entry.shop, entry.name]));
+    const shops = [...names].map(([shop, name]) => ({ shop, name, ...measure((entry) => isOwn(entry) && entry.shop === shop) }));
+    return { ...category, ...measure(isOwn), shops: shops.sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || b.amount - a.amount) };
+  }).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+};
+
+export type Period = { type: "month"; month: string } | { type: "year"; year: number } | ({ type: "custom" } & Range);
+export type CompareWith = "usual" | "before" | "year";
+
+const yearBefore = (date: string) => { const month = `${Number(date.slice(0, 4)) - 1}${date.slice(4, 7)}`; return `${month}-${String(Math.min(dayOf(date), daysIn(month))).padStart(2, "0")}`; };
+export const rangeOf = (period: Period): Range => period.type === "month" ? monthRange(period.month) : period.type === "year" ? { start: `${period.year}-01-01`, end: `${period.year}-12-31` } : { start: period.start, end: period.end };
+
+/** The periods to compare with. A running month or year is compared with the same days, never with a whole one. */
+export const baselinesFor = (ledger: Ledger, period: Period, compare: CompareWith, today: string): Range[] => {
+  let ranges: Range[];
+  if (period.type === "month") {
+    const full = fullMonthsBefore(ledger, period.month);
+    const months = compare === "usual" ? (full.length >= 2 ? full : []) : [addMonthsToKey(period.month, compare === "before" ? -1 : -12)];
+    ranges = months.map((month) => (period.month === today.slice(0, 7) ? sameDaysOf(month, today) : monthRange(month)));
+  } else {
+    const { start, end } = rangeOf(period); const until = period.type === "year" && end > today && start <= today ? today : end;
+    if (period.type === "year" || compare === "year") ranges = [{ start: yearBefore(start), end: until.endsWith("-02-28") && daysIn(yearBefore(until).slice(0, 7)) === 29 ? `${yearBefore(until).slice(0, 7)}-29` : yearBefore(until) }];
+    else { const length = daysBetween(start, end) + 1; ranges = [{ start: shiftDays(start, -length), end: shiftDays(start, -1) }]; }
+  }
+  // Time before the first entries is unknown, not zero, so half a year is never compared with a whole one.
+  const first = ledger.entries[0]?.date;
+  return ranges.filter((range) => compare === "usual" || (first !== undefined && first <= shiftDays(range.start, 6) && entriesIn(ledger, range).length > 0));
+};
+
+// ─── What needs attention ────────────────────────────────────────────
+
+export const formatMoney = (value: number, currency?: string, digits = 2) => {
+  const text = Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${value < 0 && /[1-9]/.test(text) ? "-" : ""}${getCurrencySymbol(currency)}${text}`;
+};
+export interface EntryFilter { flow?: Flow; category?: string; shop?: string; start?: string; end?: string }
+export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const shortDate = (date: string) => `${dayOf(date)} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+
+/** At most three things worth a look this month, largest amount first. Bills paid as planned are never one of them. */
+export const needsAttention = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))): Attention[] => {
+  const month = today.slice(0, 7); const range = monthRange(month); const history = fullMonthsBefore(ledger, month);
+  const money = (value: number) => formatMoney(value, ledger.preferences?.baseCurrency, 0);
+  const matters = (amount: number, of: number) => amount >= Math.max(ledger.minimum, Math.abs(of) * 0.05);
+  const isBill = (entry: Entry) => patterns.some((pattern) => matches(pattern, entry));
+  const items: Attention[] = [];
+
+  const usualDays = history.length >= 2 ? history.map((item) => sameDaysOf(item, today)) : [];
+  for (const category of compareCategories(ledger, range, "spent", usualDays, (entry) => !isBill(entry))) {
+    const all = flowOf(entriesIn(ledger, range), "spent").filter((entry) => entry.categoryKey === category.key); const total = sum(all);
+    // Bills come as planned, so only the rest of a category can go over.
+    const overBudget = category.target > 0 ? Math.min(cents(total - category.target), category.amount) : 0;
+    const overUsual = category.usual === null ? 0 : category.change;
+    const isOver = matters(overBudget, category.target);
+    if (!isOver && !matters(overUsual, category.usual || 0)) continue;
+    // Still inside its budget with days to go: a busy start is not a problem yet.
+    if (!isOver && category.target > 0 && total <= category.target * 0.8) continue;
+    const amount = isOver ? overBudget : overUsual;
+    const top = category.shops.filter((shop) => shop.amount > 0)[0];
+    const largest = all.filter((entry) => !isBill(entry)).sort((a, b) => b.amount - a.amount)[0];
+    const cause = largest && largest.amount >= amount * 0.6 ? `Mostly ${money(largest.amount)} at ${largest.name} on ${shortDate(largest.date)}`
+      : top?.usual ? `Mostly ${top.name}: ${money(top.amount)}, usually ${money(top.usual)} by now`
+        : top ? `Mostly ${top.name}: ${money(top.amount)} in ${top.count} ${top.count === 1 ? "purchase" : "purchases"}` : "";
+    items.push({ id: `category:${category.key}`, amount, cause, tone: isOver ? "problem" : "notice", filter: { flow: "spent", category: category.name, ...range },
+      title: isOver ? `${category.name} is ${money(amount)} over its budget` : `${category.name} is ${money(amount)} more than usual by now` });
+  }
+
+  for (const pattern of patterns.filter((item) => item.flow === "spent" && !item.exact && !item.twice && !item.every)) {
+    const paid = flowOf(entriesIn(ledger, range), "spent").filter((entry) => matches(pattern, entry)); const more = cents(sum(paid) - pattern.amount);
+    if (paid.length === 1 && matters(more, pattern.amount)) items.push({ id: `bill:${pattern.shop}`, amount: more, tone: "notice", filter: { flow: "spent", shop: pattern.name, ...range },
+      title: `${pattern.name} is ${money(more)} higher than usual`, cause: `${money(paid[0].amount)} on ${shortDate(paid[0].date)}, usually ${money(pattern.amount)}` });
+  }
+
+  for (const due of dueThisMonth(ledger, today, patterns)) if (due.flow === "made" && due.date < shiftDays(today, -3) && matters(due.amount, 0)) {
+    items.push({ id: `income:${shopKey(due.name)}:${due.date}`, amount: due.amount, tone: "notice", filter: { flow: "made", shop: due.name }, title: `${due.name} has not come in yet`, cause: `About ${money(due.amount)} was expected around ${shortDate(due.date)}` });
+  }
+
+  const spending = flowOf(entriesIn(ledger, range), "spent").filter((entry) => !isBill(entry)); const seen = new Set<string>();
+  const twins = (list: Entry[], entry: Entry) => list.filter((other) => other.shop === entry.shop && other.amount === entry.amount && Math.abs(daysBetween(other.date, entry.date)) <= 3);
+  for (const entry of spending) {
+    const id = `twice:${entry.shop}:${entry.amount}`; const pair = twins(spending, entry);
+    if (seen.has(id) || pair.length < 2 || !matters(entry.amount, 0)) continue;
+    seen.add(id);
+    // Someone who often pays the same twice there does it on purpose.
+    if (history.some((item) => ledger.months.get(item)!.some((old) => old.shop === entry.shop && twins(ledger.months.get(item)!, old).length > 1))) continue;
+    items.push({ id, amount: cents(entry.amount * (pair.length - 1)), tone: "notice", filter: { flow: "spent", shop: entry.name, start: pair[0].date, end: pair[pair.length - 1].date },
+      title: `${entry.name} may be entered twice`, cause: `${pair.length} entries of ${money(entry.amount)} between ${shortDate(pair[0].date)} and ${shortDate(pair[pair.length - 1].date)}` });
+  }
+  return items.sort((a, b) => b.amount - a.amount).slice(0, 3);
+};
+
+// ─── Links to entries ────────────────────────────────────────────────
+
+export const matchesFilter = (entry: Entry, filter: EntryFilter) => (!filter.flow || entry.flow === filter.flow) && (!filter.category || entry.categoryKey === categoryKey(filter.category))
+  && (!filter.shop || entry.shop === shopKey(filter.shop)) && (!filter.start || entry.date >= filter.start) && (!filter.end || entry.date <= filter.end);
+export const entriesLink = (filter: EntryFilter) => `/transactions?${new URLSearchParams(Object.entries(filter).filter(([, value]) => value) as Array<[string, string]>)}`;
+export const readFilter = (search: string): EntryFilter | null => {
+  const query = new URLSearchParams(search); const flow = query.get("flow"); const date = (name: string) => (/^\d{4}-\d{2}-\d{2}$/.test(query.get(name) || "") ? query.get(name)! : undefined);
+  const filter: EntryFilter = { flow: flow === "made" || flow === "spent" || flow === "invested" ? flow : undefined, category: query.get("category") || undefined, shop: query.get("shop") || undefined, start: date("start"), end: date("end") };
+  return Object.values(filter).some(Boolean) ? filter : null;
+};

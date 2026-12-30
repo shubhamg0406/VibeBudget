@@ -54,7 +54,7 @@ const SECTIONS: DocSection[] = [
     label: "User Guide",
     icon: BookOpen,
     children: [
-      { id: "dashboard", label: "Dashboard" },
+      { id: "dashboard", label: "Home & Reports" },
       { id: "transactions", label: "Transactions & Income" },
       { id: "settings", label: "Settings" },
       { id: "integrations-guide", label: "Integrations" },
@@ -124,7 +124,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
           <h3 className="text-sm font-bold">Core Features</h3>
           <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Dashboard with KPIs, trends, and budget targets</li>
+            <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />How much you can still spend, and what needs attention</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Transaction ledger with search, filters, and sorting</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Category-level spending and income analysis</li>
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Multi-currency support with exchange rates</li>
@@ -356,29 +356,30 @@ const CONTENTS: Record<string, React.ReactNode> = {
 
   "dashboard": (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Home & Reports</h1>
       <p className="text-sm text-fintech-muted">
-        The home screen shows your financial KPIs at a glance.
+        Everything follows one equation: Made - Spent - Invested = Left over. Left over is not a bank balance.
       </p>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">What You See</h3>
-        <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Total income, total spent, balance, and tracked targets</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Budget pace and target-performance indicators</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Prior-period comparison context</li>
-          <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Date range controls (this month, last month, 3/6/12 months, YTD, custom)</li>
-        </ul>
-      </div>
-
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
-        <h3 className="text-sm font-bold">Tips</h3>
-        <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-fintech-muted">
-          <li>Use date range presets before reviewing charts</li>
-          <li>Add entries daily for better trend accuracy</li>
-          <li>Check the "Getting Started" checklist for onboarding steps</li>
-        </ul>
-      </div>
+      <Card title="Home: this month">
+        <List items={[
+          "How much you can still spend: your budgets, minus what you spent, minus regular bills still to come.",
+          "What needs attention: at most three things, each with its cause. Bills paid as planned never appear.",
+          "What’s coming up: regular bills and income, and the expected month end once you have two full months of entries.",
+        ]} />
+      </Card>
+      <Card title="Reports: any month, year or dates">
+        <List items={[
+          "A year lists every month, with totals that add up.",
+          "Categories are compared with your usual month. Open one to see the shops behind a change.",
+          "Tap any amount to see its entries.",
+        ]} />
+      </Card>
+      <Card title="Spending or Invested">
+        <List items={[
+          "Investments and savings stay in your list but never count as spending.",
+          "The kind comes from your sheet or the category’s name. Change it in Settings, Categories; a refresh keeps your choice.",
+        ]} />
+      </Card>
     </div>
   ),
 

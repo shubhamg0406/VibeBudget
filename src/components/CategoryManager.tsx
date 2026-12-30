@@ -2,6 +2,7 @@ import React, { useState, useRef } from "react";
 import { Plus, Trash2, Check, X, Tag, TrendingUp } from "lucide-react";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { ExpenseCategory, IncomeCategory } from "../types";
+import { categoryKey, kindOf, type CategoryKind } from "../utils/categoryKinds";
 import { getCurrencySymbol } from "../utils/currencyUtils";
 
 type CategoryType = "expense" | "income";
@@ -38,6 +39,7 @@ export function CategoryManager() {
     updateIncomeCategoryName,
     updateExpenseCategoryTarget,
     updateIncomeCategoryTarget,
+    updatePreferences,
   } = useFirebase();
 
   const [editState, setEditState] = useState<EditState | null>(null);
@@ -51,6 +53,12 @@ export function CategoryManager() {
 
   const sortedExpense = [...expenseCategories].sort((a, b) => a.name.localeCompare(b.name));
   const sortedIncome = [...incomeCategories].sort((a, b) => a.name.localeCompare(b.name));
+
+  const setKind = async (name: string, kind: CategoryKind) => {
+    setError(null);
+    try { await updatePreferences({ categoryKinds: { ...preferences.categoryKinds, [categoryKey(name)]: { kind, by: "app" } } }); }
+    catch (e) { setError(e instanceof Error ? e.message : "Save failed."); }
+  };
 
   const startEdit = (id: string, type: CategoryType, field: "name" | "target", current: string | number) => {
     setEditState({ id, type, field, value: String(current) });
@@ -205,6 +213,17 @@ export function CategoryManager() {
                       {cat.name}
                     </button>
                   )}
+                  {isExpense && (
+                    <select
+                      aria-label={`${cat.name} counts as`}
+                      value={kindOf(cat.name, preferences.categoryKinds)}
+                      onChange={(e) => void setKind(cat.name, e.target.value as CategoryKind)}
+                      className="w-full max-w-[130px] border-0 bg-transparent px-0 py-0 text-xs text-fintech-muted"
+                    >
+                      <option value="spending">Spending</option>
+                      <option value="invested">Invested</option>
+                    </select>
+                  )}
                 </div>
 
                 {/* Target */}
@@ -313,7 +332,7 @@ export function CategoryManager() {
       </div>
 
       <p className="text-xs text-fintech-muted">
-        Press Enter to save or Escape to cancel. Targets show on the dashboard.
+        Invested covers investments and savings. It does not use up your budget. Targets show on Home and in Reports.
       </p>
     </div>
   );

@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
   BarChart3,
-  CalendarCheck,
   CircleHelp,
   Home,
   List,
@@ -28,10 +27,9 @@ interface LayoutProps {
 }
 
 const PAGE_META: Record<View, { title: string }> = {
-  dashboard: { title: "Dashboard" },
+  dashboard: { title: "Home" },
   transactions: { title: "Transactions" },
-  analysis: { title: "Stats" },
-  "monthly-analysis": { title: "Monthly Analysis" },
+  reports: { title: "Reports" },
   settings: { title: "Settings" },
   docs: { title: "Docs" },
 };
@@ -39,8 +37,7 @@ const PAGE_META: Record<View, { title: string }> = {
 const VIEW_PATHS: Record<View, string> = {
   dashboard: "/",
   transactions: "/transactions",
-  analysis: "/stats",
-  "monthly-analysis": "/stats/monthly",
+  reports: "/reports",
   settings: "/settings",
   docs: "/docs",
 };
@@ -53,8 +50,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
   const navItems = useMemo(() => ([
     { id: "dashboard" as View, icon: Home, label: "Home" },
     { id: "transactions" as View, icon: List, label: "Transactions" },
-    { id: "analysis" as View, icon: BarChart3, label: "Stats" },
-    { id: "monthly-analysis" as View, icon: CalendarCheck, label: "Monthly" },
+    { id: "reports" as View, icon: BarChart3, label: "Reports" },
     { id: "settings" as View, icon: SettingsIcon, label: "Settings" },
   ]), []);
 

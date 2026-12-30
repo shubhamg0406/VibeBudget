@@ -20,7 +20,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { TransactionEntry } from "./TransactionEntry";
 import { TransactionIcon } from "./TransactionIcon";
 import { compareDateStrings, formatDisplayDate, getMonthYearLabel, isDateInRange } from "../utils/dateUtils";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { SheetAccessError } from "../sheets/load";
 import { isGoingToGoogle, rememberAfterGoogle } from "../utils/afterGoogle";
 import { timeAgo } from "./settings/timeAgo";
@@ -33,6 +33,9 @@ import { BottomSheet } from "./common/BottomSheet";
 import { FAB } from "./common/FAB";
 import { BulkAddModal } from "./BulkAddModal";
 import { DuplicateDetectionPanel } from "./DuplicateDetectionPanel";
+import { useMoney } from "../hooks/useMoney";
+import { matchesFilter, readFilter, shortDate, totalsOf } from "../utils/money";
+import { Equation } from "./money/parts";
 import { useBreakpoint } from "../hooks/useBreakpoint";
 
 interface TransactionsViewProps {
@@ -87,6 +90,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     refreshSheet,
   } = useFirebase();
   const navigate = useNavigate();
+  const { search: address } = useLocation();
+  const { ledger, money } = useMoney();
+  /** Set by a link from Home or Reports: the entries behind one number. */
+  const linked = useMemo(() => readFilter(address), [address]);
+  const linkedIds = useMemo(() => linked && new Set(ledger.entries.filter((entry) => matchesFilter(entry, linked)).map((entry) => `${entry.flow === "made" ? "income" : "expense"}:${entry.id}`)), [ledger, linked]);
+  const linkedText = linked && [linked.flow && { made: "Income", spent: "Spending", invested: "Invested" }[linked.flow], linked.category, linked.shop,
+    linked.start && linked.end && `${shortDate(linked.start)} to ${shortDate(linked.end)} ${linked.end.slice(0, 4)}`].filter(Boolean).join(" · ");
   const [showUpcoming, setShowUpcoming] = useState(false);
   const [viewRuleId, setViewRuleId] = useState<string | null>(null);
   const [sheetRefreshStatus, setSheetRefreshStatus] = useState<{
@@ -136,6 +146,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   }, [transactions, income]);
 
   const filtered = unifiedData.filter(t => {
+    if (linkedIds && !linkedIds.has(`${t.type}:${t.id}`)) return false;
     const matchesSearch = t.title.toLowerCase().includes(search.toLowerCase()) || 
                          (t.notes && t.notes.toLowerCase().includes(search.toLowerCase()));
     const matchesCategory = selectedCategory ? t.category === selectedCategory : true;
@@ -187,13 +198,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     }
   }, [categoryOptions, selectedCategory]);
 
-  const totalIncoming = sortedAndFiltered
-    .filter((item) => item.type === "income")
-    .reduce((sum, item) => sum + convertToBaseCurrency(item.amount, item.currency, preferences), 0);
-  const totalOutgoing = sortedAndFiltered
-    .filter((item) => item.type === "expense")
-    .reduce((sum, item) => sum + convertToBaseCurrency(item.amount, item.currency, preferences), 0);
-  const netFlow = totalIncoming - totalOutgoing;
+  const shownTotals = useMemo(() => {
+    const ids = new Set(sortedAndFiltered.map((item) => `${item.type}:${item.id}`));
+    return totalsOf(ledger.entries.filter((entry) => ids.has(`${entry.flow === "made" ? "income" : "expense"}:${entry.id}`)));
+  }, [ledger, sortedAndFiltered]);
+  const sum = linked?.flow ? shownTotals[linked.flow] : shownTotals.made - shownTotals.spent - shownTotals.invested;
   const upcoming = useMemo(() => (showUpcoming ? getUpcomingRecurring(30) : []), [getUpcomingRecurring, showUpcoming, recurringRules]);
   const upcomingExpense = upcoming.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
   const upcomingIncome = upcoming.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
@@ -370,6 +379,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </div>
         )}
       </section>
+
+      {linked && (
+        <section aria-label="Shown entries" className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm font-semibold">{linkedText}</p>
+            <button onClick={() => navigate("/transactions")} className="shrink-0 text-sm font-semibold text-fintech-accent">Show all</button>
+          </div>
+          <p className="text-[13px] text-fintech-muted">{sortedAndFiltered.length.toLocaleString("en")} {sortedAndFiltered.length === 1 ? "entry" : "entries"}, {money(sum)} in total</p>
+        </section>
+      )}
 
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end">
@@ -735,7 +754,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   <div className={`text-base font-bold shrink-0 ${
                     t.type === "income" ? "text-fintech-success" : "text-fintech-danger"
                   }`}>
-                    {t.type === "income" ? "+" : "-"}{getCurrencySymbol(t.currency)}{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {(t.type === "income") === (t.amount >= 0) ? "+" : "-"}{getCurrencySymbol(t.currency)}{Math.abs(t.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     {t.currency && t.currency !== preferences?.baseCurrency && (
                       <div className="text-[10px] text-fintech-muted text-right font-normal mt-0.5">
                         {getCurrencySymbol(preferences?.baseCurrency)}{convertToBaseCurrency(t.amount, t.currency, preferences).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -783,37 +802,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         )}
       </div>
 
-      <section className="grid grid-cols-1 gap-6 md:grid-cols-4">
-        <div className="rounded-2xl border bg-[var(--app-panel)] p-6 md:col-span-1" style={{ borderColor: "var(--app-border)" }}>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Period In ({preferences?.baseCurrency || "CAD"})</div>
-          <div className="text-2xl font-bold text-fintech-accent">
-            {getCurrencySymbol(preferences?.baseCurrency)}{totalIncoming.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-        </div>
-        <div className="rounded-2xl border bg-[var(--app-panel)] p-6 md:col-span-1" style={{ borderColor: "var(--app-border)" }}>
-          <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Period Out ({preferences?.baseCurrency || "CAD"})</div>
-          <div className="text-2xl font-bold text-fintech-danger">
-            {getCurrencySymbol(preferences?.baseCurrency)}{totalOutgoing.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-        </div>
-        <div className="rounded-2xl border bg-[var(--app-panel)] p-6 md:col-span-2" style={{ borderColor: "var(--app-border)" }}>
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-fintech-muted">Net Flow ({preferences?.baseCurrency || "CAD"})</div>
-              <div className={`text-2xl font-bold ${netFlow >= 0 ? "text-fintech-import" : "text-fintech-danger"}`}>
-                {getCurrencySymbol(preferences?.baseCurrency)}{netFlow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-            </div>
-            <div className="flex h-10 w-32 items-end gap-1 overflow-hidden rounded bg-[var(--app-panel-strong)] px-2 pb-1 opacity-35">
-              <div className="h-1/2 w-full rounded-t-sm bg-[var(--app-text-muted)]/45" />
-              <div className="h-3/4 w-full rounded-t-sm bg-[var(--app-text-muted)]/45" />
-              <div className="h-1/4 w-full rounded-t-sm bg-[var(--app-text-muted)]/45" />
-              <div className="h-1/2 w-full rounded-t-sm bg-[var(--app-text-muted)]/45" />
-              <div className="h-2/3 w-full rounded-t-sm bg-[var(--app-text-muted)]/45" />
-            </div>
-          </div>
-        </div>
-      </section>
+      {!linked && sortedAndFiltered.length > 0 && (
+        <section aria-label="Totals" className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] px-4 py-3">
+          <p className="text-[13px] text-fintech-muted">These {sortedAndFiltered.length.toLocaleString("en")} entries</p>
+          <Equation totals={shownTotals} money={money} />
+        </section>
+      )}
 
       {/* Floating Action Button */}
       <div className="pointer-events-none fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8">

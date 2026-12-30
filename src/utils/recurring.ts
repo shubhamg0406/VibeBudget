@@ -1,5 +1,5 @@
-import { RecurringRule, UpcomingRecurringInstance } from "../types";
-import { formatDate } from "./dateUtils";
+import type { RecurringRule, UpcomingRecurringInstance } from "../types";
+import { formatDate } from "./dateUtils.js";
 
 const toMonthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 

@@ -2,18 +2,15 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from "react-router-dom";
 import { OnboardingWizard } from "./components/onboarding/OnboardingWizard";
 import { Layout } from "./components/Layout";
-import { Dashboard } from "./components/Dashboard";
-import { Analysis } from "./components/Analysis";
-import { MonthlyAnalysis } from "./components/MonthlyAnalysis";
+import { Home } from "./components/Home";
+import { Reports } from "./components/Reports";
 import { Privacy } from "./components/Privacy";
 import { Settings } from "./components/Settings";
-import { DateRangeSelector } from "./components/DateRangeSelector";
 import { TransactionsView } from "./components/TransactionsView";
 import { LoggedOutHome } from "./components/LoggedOutHome";
 import { AiChat } from "./components/AiChat";
 import { Docs } from "./components/Docs";
-import { formatDate, getMonthCountForDateRangeOption, getPresetDateRange, isDateInRange, parseDateString, resolveDateRange } from "./utils/dateUtils";
-import { View, DateRange } from "./types";
+import { View } from "./types";
 import { useFirebase } from "./contexts/FirebaseContext";
 import { screenFromSlug, type SettingsScreen } from "./components/settings/screens";
 import { readAfterGoogle } from "./utils/afterGoogle";
@@ -21,8 +18,7 @@ import { readAfterGoogle } from "./utils/afterGoogle";
 function viewFromPath(pathname: string): View {
   if (pathname.startsWith("/docs")) return "docs";
   if (pathname.startsWith("/transactions")) return "transactions";
-  if (pathname === "/stats/monthly") return "monthly-analysis";
-  if (pathname.startsWith("/stats")) return "analysis";
+  if (/^\/(reports|stats|monthly)(\/|$)/.test(pathname)) return "reports";
   if (pathname.startsWith("/settings")) return "settings";
   return "dashboard";
 }
@@ -47,7 +43,6 @@ export default function App() {
     incomeCategories,
     transactions,
     income,
-    updateExpenseCategoryTarget,
     onboardingCompleted,
   } = useFirebase();
 
@@ -65,94 +60,13 @@ export default function App() {
     switch (targetView) {
       case "dashboard": navigate("/"); break;
       case "transactions": navigate("/transactions"); break;
-      case "analysis": navigate("/stats"); break;
-      case "monthly-analysis": navigate("/stats/monthly"); break;
+      case "reports": navigate("/reports"); break;
       case "settings": navigate(targetSection ? `/settings/${targetSection}` : "/settings"); break;
       case "docs": navigate("/docs"); break;
     }
   };
 
-  // Default date range: This Month
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [dateRange, setDateRange] = useState<DateRange>(() => getPresetDateRange("this-month"));
-  const effectiveDateRange = resolveDateRange(dateRange);
-
-  useEffect(() => {
-    const onFocusRange = (event: Event) => {
-      const customEvent = event as CustomEvent<{ start?: string; end?: string }>;
-      const start = customEvent.detail?.start;
-      const end = customEvent.detail?.end;
-      if (!start || !end) return;
-      setDateRange({ option: "custom", start, end });
-    };
-    window.addEventListener("vibebudget:focus-date-range", onFocusRange);
-    return () => window.removeEventListener("vibebudget:focus-date-range", onFocusRange);
-  }, []);
-
-  const filteredTransactions = transactions.filter((t) => isDateInRange(t.date, effectiveDateRange.start, effectiveDateRange.end));
-  const filteredIncome = income.filter((i) => isDateInRange(i.date, effectiveDateRange.start, effectiveDateRange.end));
-
-  const getPreviousDateRange = (range: DateRange) => {
-    const start = parseDateString(range.start);
-    const end = parseDateString(range.end);
-
-    const isLastDayOfMonth = (date: Date) => {
-      const nextDay = new Date(date);
-      nextDay.setDate(date.getDate() + 1);
-      return nextDay.getDate() === 1;
-    };
-
-    const shiftMonths = (months: number) => {
-      const prevStart = new Date(start.getFullYear(), start.getMonth() - months, 1);
-      let prevEnd;
-      if (isLastDayOfMonth(end)) {
-        prevEnd = new Date(end.getFullYear(), end.getMonth() - months + 1, 0);
-      } else {
-        prevEnd = new Date(end.getFullYear(), end.getMonth() - months, end.getDate());
-        const expectedMonth = (end.getMonth() - months + 120) % 12;
-        if (prevEnd.getMonth() !== expectedMonth) prevEnd.setDate(0);
-      }
-      return { start: formatDate(prevStart), end: formatDate(prevEnd) };
-    };
-
-    if (range.option === "this-month" || range.option === "last-month") return shiftMonths(1);
-    if (range.option === "last-3-months") return shiftMonths(3);
-    if (range.option === "last-6-months") return shiftMonths(6);
-    if (range.option === "last-12-months") return shiftMonths(12);
-
-    if (range.option === "ytd") {
-      const prevStart = new Date(start.getFullYear() - 1, 0, 1);
-      let prevEnd;
-      if (isLastDayOfMonth(end) && end.getMonth() === 11) {
-        prevEnd = new Date(end.getFullYear() - 1, 11, 31);
-      } else {
-        prevEnd = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
-      }
-      return { start: formatDate(prevStart), end: formatDate(prevEnd) };
-    }
-
-    const diffTime = Math.abs(end.getTime() - start.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    const prevStart = new Date(start.getTime() - (diffDays + 1) * 24 * 60 * 60 * 1000);
-    const prevEnd = new Date(start.getTime() - 1 * 24 * 60 * 60 * 1000);
-    return { start: formatDate(prevStart), end: formatDate(prevEnd) };
-  };
-
-  const prevRange = getPreviousDateRange(effectiveDateRange);
-  const previousTransactions = transactions.filter((t) => isDateInRange(t.date, prevRange.start, prevRange.end));
-  const previousIncome = income.filter((i) => isDateInRange(i.date, prevRange.start, prevRange.end));
-
-  const getMonthMultiplier = () => {
-    const presetMonthCount = getMonthCountForDateRangeOption(effectiveDateRange.option);
-    if (presetMonthCount) return presetMonthCount;
-    const start = parseDateString(effectiveDateRange.start);
-    const end = parseDateString(effectiveDateRange.end);
-    const diffTime = Math.abs(end.getTime() - start.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-    return diffDays / 30;
-  };
-
-  const monthMultiplier = getMonthMultiplier();
 
   // Public, and must open even when the database or sign-in does not answer.
   if (location.pathname === "/privacy") return <Privacy />;
@@ -207,32 +121,6 @@ export default function App() {
     );
   }
 
-  const dashboardElement = (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="mt-1 text-xs text-fintech-muted">Track your balance, budget targets, and financial momentum.</p>
-        </div>
-        <DateRangeSelector range={effectiveDateRange} onChange={setDateRange} />
-      </div>
-      <Dashboard
-        expenseCategories={expenseCategories}
-        incomeCategories={incomeCategories}
-        transactions={filteredTransactions}
-        income={filteredIncome}
-        previousTransactions={previousTransactions}
-        previousIncome={previousIncome}
-        allTransactions={transactions}
-        allIncome={income}
-        onViewHistory={() => onNavigate("transactions")}
-        onNavigate={(v, section) => onNavigate(v, section)}
-        onUpdateTarget={updateExpenseCategoryTarget}
-        monthMultiplier={monthMultiplier}
-      />
-    </div>
-  );
-
   const transactionsElement = (
     <TransactionsView
       transactions={transactions}
@@ -241,31 +129,6 @@ export default function App() {
       incomeCategories={incomeCategories}
       onRefresh={() => {}}
     />
-  );
-
-  const analysisElement = (
-    <div className="space-y-6">
-      <Analysis
-        expenseCategories={expenseCategories}
-        incomeCategories={incomeCategories}
-        transactions={transactions}
-        income={income}
-        allTransactions={transactions}
-        allIncome={income}
-        currentRange={effectiveDateRange}
-      />
-    </div>
-  );
-
-  const monthlyAnalysisElement = (
-    <div className="space-y-4">
-      <MonthlyAnalysis
-        expenseCategories={expenseCategories}
-        incomeCategories={incomeCategories}
-        allTransactions={transactions}
-        allIncome={income}
-      />
-    </div>
   );
 
   return (
@@ -277,10 +140,12 @@ export default function App() {
         onOpenDocs={() => window.open("/docs", "_blank", "noopener,noreferrer")}
       >
         <Routes>
-          <Route path="/" element={dashboardElement} />
+          <Route path="/" element={<Home />} />
           <Route path="/transactions" element={transactionsElement} />
-          <Route path="/stats" element={analysisElement} />
-          <Route path="/stats/monthly" element={monthlyAnalysisElement} />
+          <Route path="/reports" element={<Reports />} />
+          {/* Addresses of earlier versions. */}
+          <Route path="/stats/*" element={<Navigate to="/reports" replace />} />
+          <Route path="/monthly" element={<Navigate to="/reports" replace />} />
           <Route path="/settings" element={<SettingsRoute />} />
           <Route path="/settings/:screen" element={<SettingsRoute />} />
           <Route path="*" element={<Navigate to="/" replace />} />

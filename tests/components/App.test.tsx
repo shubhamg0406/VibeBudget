@@ -100,7 +100,7 @@ describe("App", () => {
       },
     });
 
-    expect(screen.getAllByText("Dashboard")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("Home")[0]).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Settings" })[0]);
     expect(screen.getAllByText("Settings").length).toBeGreaterThan(0);
   });

@@ -18,7 +18,11 @@ export interface EntryList {
 }
 
 export interface SheetEntry { kind: EntryKind; date: string; name: string; amount: number; category: string; notes: string; currency?: string; where: string }
-export interface SheetCategory { kind: EntryKind; name: string; target: number | null; where: string }
+export interface SheetCategory {
+  kind: EntryKind; name: string; target: number | null; where: string;
+  /** From a Type column that marks some expenses as investments or savings. */
+  group?: "spending" | "invested";
+}
 export interface SkippedRows { reason: string; count: number; examples: string[] }
 
 /** Currency codes and signs seen next to the amounts, and the currency of the sheet's country. */
@@ -45,6 +49,8 @@ export interface SheetConnection {
   currency?: string;
   /** Only while reviewing: take out entries of the older version that match no row. */
   removeOlder?: boolean;
+  /** Only while reviewing: what the person chose to count as spending or invested, by category. */
+  kindChoices?: Record<string, "spending" | "invested">;
   /** Only while reviewing: delete starting categories that nothing uses. */
   removeUnused?: boolean;
   lastRefreshAt?: string | null;

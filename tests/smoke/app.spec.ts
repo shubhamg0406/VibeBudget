@@ -58,7 +58,7 @@ test("boots in mock mode, navigates core views, and can add an expense", async (
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Dashboard" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible();
   await page.getByRole("button", { name: "Transactions" }).click();
   const addTransactionFab = page.locator('button[aria-label="Add transaction"]');
   await expect(addTransactionFab).toBeVisible();
@@ -72,8 +72,8 @@ test("boots in mock mode, navigates core views, and can add an expense", async (
 
   await expect(page.getByText("Local Cafe").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Stats" }).click();
-  await expect(page.getByRole("heading", { name: "Stats" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Reports" }).click();
+  await expect(page.getByRole("heading", { name: "Reports" }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();

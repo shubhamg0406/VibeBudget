@@ -224,10 +224,12 @@ export interface ExchangeRate {
 export interface Preferences {
   baseCurrency: string;       // e.g., "CAD"
   exchangeRates: ExchangeRate[];
-  coreExcludedCategories?: string[]; // Categories excluded from "Core" logic
+  coreExcludedCategories?: string[]; // Used by versions before Reports. Kept so that nothing is lost.
+  /** Which expense categories are investments or savings, by category name. */
+  categoryKinds?: import("./utils/categoryKinds").CategoryKinds;
 }
 
-export type View = "dashboard" | "transactions" | "analysis" | "monthly-analysis" | "settings" | "docs";
+export type View = "dashboard" | "transactions" | "reports" | "settings" | "docs";
 
 export type DateRangeOption = "this-month" | "last-month" | "last-3-months" | "last-6-months" | "ytd" | "last-12-months" | "custom";
 

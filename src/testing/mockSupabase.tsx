@@ -143,6 +143,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setTransactions((c) => merge(c, plan.transactions)); setIncome((c) => merge(c, plan.income));
       setExpenseCategories((c) => merge(c, [...plan.newCategories.expense, ...plan.targets.filter((item) => item.kind === "expense").map((item) => item.category)]));
       setIncomeCategories((c) => merge(c, [...plan.newCategories.income, ...plan.targets.filter((item) => item.kind === "income").map((item) => item.category)]));
+      setPreferences((c: Preferences) => ({ ...c, categoryKinds: { ...c.categoryKinds, ...plan.kinds } }));
       if (connection) setGoogleSheetsConfig((c) => ({ ...c, connection }));
     },
     disconnectSheet: async () => { setGoogleSheetsConfig({ connection: null }); },

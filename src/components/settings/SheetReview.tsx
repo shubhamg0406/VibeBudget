@@ -1,7 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import type { EntryKind, ImportSwitches, ListCorrections, SheetEntry, SheetReading } from "../../sheets/types";
 import { hasChanges, type SheetPlan } from "../../sheets/plan";
 import { CURRENCIES } from "../../utils/currencyUtils";
+import type { CategoryKind } from "../../utils/categoryKinds";
 import { ChangeList, day, money } from "./ChangeList";
 import { questionsFor } from "../../sheets/questions";
 import { ListAnswers, SheetQuestion } from "./SheetQuestion";
@@ -17,7 +18,7 @@ export interface SheetReviewProps {
   choicesChanged?: boolean;
   busy: boolean; error?: string;
   onSwitch: (switches: ImportSwitches) => void; onCorrect: (corrections: ListCorrections) => void; onAddLookalikes: (add: boolean) => void;
-  onCurrency: (code: string) => void; onRemoveOlder: (remove: boolean) => void; onRemoveUnused: (remove: boolean) => void;
+  onCurrency: (code: string) => void; onRemoveOlder: (remove: boolean) => void; onRemoveUnused: (remove: boolean) => void; onKind: (key: string, kind: CategoryKind) => void;
   onChangeSheet: () => void; onImport: () => void; onBack: () => void;
 }
 
@@ -55,8 +56,32 @@ const Choice: React.FC<{ title: string; detail: string; name: string; value: boo
   </fieldset>
 );
 
+/** Which categories are investments or savings. Shown once per category, and only when there is something to check. */
+const InvestedReview: React.FC<{ categories: SheetPlan["kindReview"]; disabled: boolean; onKind: SheetReviewProps["onKind"] }> = ({ categories, disabled, onKind }) => {
+  // The ones that were suggested stay in view after switching one off.
+  const [shown] = useState(() => new Set(categories.filter((item) => item.kind === "invested").map((item) => item.key)));
+  const [showAll, setShowAll] = useState(false);
+  const listed = categories.filter((item) => showAll || shown.has(item.key) || item.kind === "invested");
+  if (listed.length === 0 && !showAll) return null;
+  return (
+    <section className={`${card} px-4 py-4`}>
+      <h3 className="text-[15px] font-bold">Count these as invested, not spent?</h3>
+      <p className="text-[13px] leading-relaxed text-fintech-muted">Investments and savings do not use up your budget. You can change this later in Categories.</p>
+      <ul className="mt-2 divide-y divide-[var(--app-border)]">
+        {listed.map((item) => (
+          <li key={item.key} className="flex min-h-[52px] items-center justify-between gap-3">
+            <span className="min-w-0"><span className="block truncate text-sm font-medium">{item.name}</span><span className="block text-xs text-fintech-muted">{item.kind === "invested" ? "Invested" : "Spending"}</span></span>
+            <Switch label={`Count ${item.name} as invested`} checked={item.kind === "invested"} disabled={disabled} onChange={(checked) => onKind(item.key, checked ? "invested" : "spending")} />
+          </li>
+        ))}
+      </ul>
+      {!showAll && listed.length < categories.length && <button onClick={() => setShowAll(true)} className="text-sm font-semibold text-fintech-accent">Choose from all categories</button>}
+    </section>
+  );
+};
+
 /** The one screen between a sheet and the budget: what was found, what will change, and the Import button. */
-export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes, isFile, switches, corrections, addLookalikes, currency, removeOlder, removeUnused, choicesChanged, busy, error, onSwitch, onCorrect, onAddLookalikes, onCurrency, onRemoveOlder, onRemoveUnused, onChangeSheet, onImport, onBack }) => {
+export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes, isFile, switches, corrections, addLookalikes, currency, removeOlder, removeUnused, choicesChanged, busy, error, onSwitch, onCorrect, onAddLookalikes, onCurrency, onRemoveOlder, onRemoveUnused, onKind, onChangeSheet, onImport, onBack }) => {
   const { isFirstImport } = changes;
   const noun = isFile ? "file" : "sheet";
   const describe = (kind: EntryKind) => {
@@ -149,6 +174,7 @@ export const SheetReview: React.FC<SheetReviewProps> = ({ reading, plan: changes
       {isFirstImport
         ? <section className="space-y-2"><h3 className="px-1 text-sm font-semibold text-fintech-muted">Found in your {noun}</h3>{found}</section>
         : <details className={`${card} overflow-hidden`}><summary className="flex min-h-[52px] cursor-pointer items-center px-4 text-[15px] font-semibold">Everything in this {noun}</summary>{found}</details>}
+      {switches.categories && <InvestedReview categories={changes.kindReview} disabled={busy} onKind={onKind} />}
       {isFirstImport && reading.notes.map((note) => <p key={note} className="px-1 text-[13px] text-fintech-muted">{note}</p>)}
       {changes.deletedInApp > 0 && <p className="px-1 text-[13px] text-fintech-muted">{plural(changes.deletedInApp, "row")} you deleted in the app will stay deleted.</p>}
 

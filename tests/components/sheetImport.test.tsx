@@ -37,7 +37,7 @@ const plan = async (options: Partial<PlanInput> = {}) => {
   const connection = app.sheetConnection || newConnection();
   const reading = readWorkbook(await app.readSheet(SHEET, "google"), connection.corrections);
   const { budget, deletedIds } = await app.prepareSheetImport(SHEET);
-  const made = planImport({ reading, budget, deletedIds, connection, switches: ALL_SWITCHES, addLookalikes: false, source: "google_sheet", ...options });
+  const made = planImport({ reading, budget, deletedIds, connection, switches: ALL_SWITCHES, addLookalikes: false, source: "google_sheet", kinds: app.preferences.categoryKinds, ...options });
   return { plan: made, next: nextConnection({ ...connection, addLookalikes: options.addLookalikes || false }, reading, made) };
 };
 const importNow = (options?: Partial<PlanInput>) => run(async () => { const made = await plan(options); await app.importSheet(made.plan, made.next); return made.plan; });
@@ -433,7 +433,34 @@ describe("undo and failures", () => {
     await local.db.query("update public.users set google_sheets_config = jsonb_set(google_sheets_config, '{pending,at}', '\"2025-01-01T00:00:00Z\"')");
     await open();
     await waitFor(async () => expect(await summary()).toEqual(before), { timeout: 5000 });
-    expect((await config()).pending).toBeNull();
+    await waitFor(async () => expect((await config()).pending).toBeNull());
+  });
+});
+
+describe("spending or invested", () => {
+  const kinds = async () => ((await local.db.query("select preferences from public.users limit 1")).rows[0] as any).preferences.categoryKinds;
+
+  it("asks once, saves the sheet's answer, and a refresh never overwrites a choice made in the app", async () => {
+    await open();
+    const first = await importNow();
+    expect(first.kindReview.map((item) => item.name)).toContain("Index fund");
+    expect(app.preferences.categoryKinds).toMatchObject({ "index fund": { kind: "invested", by: "sheet" }, groceries: { kind: "spending", by: "sheet" } });
+    expect((await plan()).plan.kindReview).toEqual([]);
+
+    await run(() => app.updatePreferences({ categoryKinds: { ...app.preferences.categoryKinds, "index fund": { kind: "spending", by: "app" } } }));
+    await run(() => app.refreshSheet());
+    expect((await kinds())["index fund"]).toEqual({ kind: "spending", by: "app" });
+    // Changing another setting leaves the choice alone.
+    await run(() => app.updatePreferences({ baseCurrency: "USD" }));
+    expect((await kinds())["index fund"]).toEqual({ kind: "spending", by: "app" });
+  });
+
+  it("saves a choice made on the review, and keeps it when the category is renamed", async () => {
+    await open(); await importNow({ kindChoices: { travel: "invested" } });
+    expect((await kinds()).travel).toEqual({ kind: "invested", by: "app" });
+    await run(() => app.updateExpenseCategoryName(app.expenseCategories.find((item) => item.name === "Travel")!.id, "Trips"));
+    expect((await kinds()).trips).toEqual({ kind: "invested", by: "app" });
+    expect((await kinds()).travel).toBeUndefined();
   });
 });
 

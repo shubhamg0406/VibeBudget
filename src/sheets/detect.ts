@@ -1,3 +1,4 @@
+import { isInvestedType } from "../utils/categoryKinds";
 import type { EntryColumns, EntryField, EntryKind, EntryList, ListCorrections, SheetCategory, SheetCell, SheetEntry, SheetReading, SheetTab, SheetWorkbook } from "./types";
 import { findCurrencyMarks } from "./currency";
 import { at, describeColumns, filled, findTables, heading, isLabel, profile, tableId, width } from "../tables/detect";
@@ -258,9 +259,9 @@ const readCategoryLists = (tab: SheetTab, entryBlocks: Block[], usedNames: Set<s
     groups.forEach((group, index) => {
       const range = { firstColumn: group.name, lastColumn: (first[index + 1] ?? width(tab)) - 1 };
       const labels = header.labels.filter(({ column }) => column >= range.firstColumn && column <= range.lastColumn);
-      const typeColumn = labels.find(({ label }) => /^(type|kind)$/.test(label))?.column;
+      const typeColumn = labels.find(({ label }) => /^(type|kind|category type|budget type|group)$/.test(label))?.column;
       let kind: EntryKind = kindOf(group.label) || (/source/.test(group.label) ? "income" : null) || kindOf(titleAbove(tab, headerRow, { firstColumn: range.firstColumn, lastColumn: range.lastColumn })) || kindOf(key(tab.title)) || "expense";
-      const categories: CategoryList["categories"] = [];
+      const categories: CategoryList["categories"] = []; const typed = new Set<string>();
       for (let row = headerRow + 1; row <= lastRow; row += 1) {
         const cell = at(tab, row, group.name); const name = cellText(cell); const id = key(name);
         if (!name || !isLabel(cell) || name.length > 60) continue;
@@ -274,11 +275,14 @@ const readCategoryLists = (tab: SheetTab, entryBlocks: Block[], usedNames: Set<s
           if (blankBefore || row === headerRow + 1) continue;
         }
         if (SUMMARY_NAMES.test(id) || EXAMPLE.test(id) || monthNumber(id) || CATEGORY_HEADING.test(id)) continue;
-        const type = typeColumn === undefined ? null : typeOf(key(cellText(at(tab, row, typeColumn))));
+        const typeText = typeColumn === undefined ? "" : key(cellText(at(tab, row, typeColumn))); const type = typeOf(typeText);
         const raw = group.target === undefined ? null : readAmount(at(tab, row, group.target), false);
         const target = raw === null ? null : Math.round((group.yearly ? raw / 12 : raw) * 100) / 100;
-        categories.push({ kind: type === "income" || type === "expense" ? type : kind, name, target: target === null ? null : Math.abs(target), where: `${tab.title}, row ${row + 1}` });
+        categories.push({ kind: type === "income" || type === "expense" ? type : kind, name, target: target === null ? null : Math.abs(target), where: `${tab.title}, row ${row + 1}`, ...(typeText && isInvestedType(typeText) ? { group: "invested" as const } : {}) });
+        if (typeText) typed.add(name);
       }
+      // Once the column names investments, the other rows are spending. "Fixed" or "Needs" alone say nothing.
+      if (categories.some((category) => category.group)) for (const category of categories) if (typed.has(category.name)) category.group ??= "spending";
       if (categories.length > 0) lists.push({ categories, isDashboard, hasTargets: categories.some((category) => category.target !== null), withActuals: labels.some(({ label }) => ACTUAL_WORDS.test(label)) || /\bactual|\bvs\b/.test(titleText(tab, headerRow)) });
     });
     headerRow = lastRow;
@@ -375,8 +379,8 @@ export const readWorkbook = (workbook: SheetWorkbook, corrections: ListCorrectio
   const categories = new Map<string, SheetCategory>();
   const add = (category: SheetCategory) => {
     const id = `${category.kind}:${key(category.name)}`; const existing = categories.get(id);
-    if (!existing) categories.set(id, { kind: category.kind, name: clean(category.name), target: category.target, where: category.where });
-    else if (existing.target === null) existing.target = category.target;
+    if (!existing) categories.set(id, { kind: category.kind, name: clean(category.name), target: category.target, where: category.where, ...(category.group ? { group: category.group } : {}) });
+    else { if (existing.target === null) existing.target = category.target; if (category.group) existing.group ??= category.group; }
   };
   all.filter((list) => rank(list) === best).sort((a, b) => Number(b.hasTargets) - Number(a.hasTargets)).forEach((list) => list.categories.forEach(add));
   plans.forEach(add);

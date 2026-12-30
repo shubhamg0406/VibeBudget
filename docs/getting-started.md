@@ -79,7 +79,7 @@ VibeBudget comes with default expense categories. To customize them:
 3. Set a monthly **target amount** for each category.
 4. Do the same for income categories and income targets.
 
-Targets power the progress bars on the Dashboard and the category comparison in Stats. You can also edit an expense category target inline on the Dashboard by clicking the **Edit** button next to a category row.
+Home uses the targets to show how much you can still spend. Each expense category counts as **Spending** or **Invested**; investments and savings are never part of spending.
 
 ---
 
@@ -88,7 +88,7 @@ Targets power the progress bars on the Dashboard and the category comparison in 
 If you transact in multiple currencies:
 
 1. Go to **Settings → Currency**.
-2. Your base currency is the primary display currency. All Dashboard and Stats amounts convert to this.
+2. Your base currency is the primary display currency. Every total converts to this.
 3. Add exchange rates for other currencies in your data.
    - **Live**: auto-fetches from Yahoo Finance (refreshes when stale after 24 hours).
    - **Fixed**: you set the rate manually.
@@ -96,39 +96,23 @@ If you transact in multiple currencies:
 
 ---
 
-## 7. Explore the Dashboard
+## 7. Look at Home
 
-The Dashboard is your financial command center. At the top, select your date range:
+Home answers three questions about this month:
 
-- **This Month** — default view.
-- **Last Month** — prior calendar month.
-- **3 / 6 / 12 Months** — rolling windows.
-- **YTD** — year-to-date from January 1.
-- **Custom** — pick any start and end date.
-
-The Dashboard shows:
-
-- **KPI strip**: Total Income, Total Spent, Current Balance, Tracked Targets — each with a prior-period delta badge.
-- **Insights panel**: data-driven signals about budget health, income, savings rate, and spend trends. Toggle between **This Month** and **YTD** views. Click "See more" for additional tiles.
-- **Smart alerts**: actionable warnings about over-budget categories or upcoming recurring items.
-- **Available Balance card**: spending ratio progress bar, net flow, spend pace, forecast, and saving velocity.
-- **Expense Targets**: all categories with spend vs. prorated target. Edit targets inline.
-- **Income Targets**: income categories with received vs. target.
+- **How much can I still spend?** With an amount per day, and regular bills still to come set aside.
+- **What needs attention?** At most three things, each with its cause. Tap one to see the entries.
+- **What's coming up?** Regular bills and income, and the expected result at month end once you have two full months of entries.
 
 ---
 
-## 8. Analyze Spending
+## 8. Read a report
 
-**Stats** (bar chart icon in nav):
-- **Overview**: pie chart of expenses by category, bar chart of income vs. expenses.
-- **Comparison**: side-by-side comparison of any two periods. Great for month-over-month or year-over-year analysis.
-- **Deep Dive**: drill into a single category over time.
-
-**Monthly** (calendar icon in nav):
-- Pick any calendar month.
-- See income, expenses, balance, and savings rate for that month.
-- Pie chart of expenses by category.
-- Category table with targets.
+**Reports** (bar chart icon in nav):
+- Pick a month, a year or any dates.
+- See what you made, spent, invested and had left over. A year lists every month, with totals.
+- Compare categories with your usual month, and open one to see the shops behind a change.
+- Tap any amount to see its entries.
 
 ---
 
