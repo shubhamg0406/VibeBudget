@@ -122,6 +122,14 @@ const dayGap = (a: number, b: number) => { const gap = Math.abs(a - b); return M
 const matches = (pattern: Pattern, entry: Entry) => entry.flow === pattern.flow
   && ((pattern.rule !== undefined && entry.ruleId === pattern.rule.id) || (entry.shop === pattern.shop && (!pattern.exact || near(entry.amount, pattern.amount, 0.02))));
 
+/** What "not a regular bill" is remembered by. */
+export const patternId = ({ flow, shop }: { flow: Flow; shop: string }) => `${flow}|${shop}`;
+
+/**
+ * Rules set up in the app, plus guesses from past entries. A guess needs the same shop in each of the last three full
+ * months (two while there are only two), at most five days apart and at most 25% (10%) apart in amount. Or the same
+ * amount every one or two weeks. Shops visited more than twice a month need the same amount to within 2%.
+ */
 export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
   const patterns: Pattern[] = ledger.rules.map((rule) => {
     const isIncome = rule.type === "income"; const category = (isIncome ? rule.category : rule.category_name) || "No category"; const name = (isIncome ? rule.source : rule.vendor) || "Recurring";
@@ -134,6 +142,7 @@ export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
   for (const entry of recent.flatMap((item) => ledger.months.get(item)!)) if (entry.amount > 0) { const id = `${entry.flow}|${entry.shop}`; groups.set(id, [...(groups.get(id) || []), entry]); }
   for (const group of groups.values()) {
     const [{ flow, shop }] = group;
+    if (ledger.preferences?.notRegular?.includes(patternId(group[0]))) continue;
     if (patterns.some((pattern) => pattern.rule && pattern.flow === flow && pattern.shop === shop)) continue;
     const pattern = (entries: Entry[], extra: Partial<Pattern> = {}): Pattern => {
       const last = entries[entries.length - 1];
@@ -159,16 +168,24 @@ export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
   return patterns;
 };
 
-export interface Due { name: string; flow: Flow; category: string; amount: number; date: string }
+/** `guess`: found in past entries, not set up by the person. */
+export interface Due { id: string; name: string; flow: Flow; category: string; amount: number; date: string; guess: boolean }
+
+/** How long a guessed bill or payment is still expected after its day. After that it was probably cancelled. */
+const GIVE_UP_DAYS = 10;
 
 /** What still has to come in this month, by date. A date that has passed stays until the entry is there. */
 export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))): Due[] => {
   const month = today.slice(0, 7); const { start, end } = monthRange(month); const due: Due[] = [];
-  const add = ({ name, flow, category, amount }: Pattern, date: string) => due.push({ name, flow, category, amount, date });
+  const add = (pattern: Pattern, date: string) => {
+    if (!pattern.rule && daysBetween(date, today) > GIVE_UP_DAYS) return;
+    due.push({ id: patternId(pattern), name: pattern.name, flow: pattern.flow, category: pattern.category, amount: pattern.amount, date, guess: !pattern.rule });
+  };
   for (const pattern of patterns) {
     const own = ledger.entries.filter((entry) => matches(pattern, entry));
     if (pattern.every) {
-      let next = shiftDays(own[own.length - 1].date, pattern.every);
+      const last = own[own.length - 1].date; let next = shiftDays(last, pattern.every);
+      if (daysBetween(last, today) > pattern.every * 2 + 5) continue;
       // More than a few days late: that one was missed, so look at the next one.
       while (next < shiftDays(today, -5)) next = shiftDays(next, pattern.every);
       for (; next <= end; next = shiftDays(next, pattern.every)) if (next >= start) add(pattern, next);
@@ -184,6 +201,12 @@ export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatte
 };
 
 // ─── This month ──────────────────────────────────────────────────────
+
+/** Categories whose spending this month is only bills that came as planned: nothing to watch there. */
+export const settledCategories = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))) => {
+  const spending = flowOf(entriesIn(ledger, monthRange(today.slice(0, 7))), "spent"); const other = new Set(spending.filter((entry) => !patterns.some((pattern) => matches(pattern, entry))).map((entry) => entry.categoryKey));
+  return new Set(spending.map((entry) => entry.categoryKey).filter((key) => !other.has(key)));
+};
 
 export interface Forecast { known: boolean; fullMonths: number; soFar: Totals; due: Due[]; everyday: number; expected: Totals }
 
@@ -241,6 +264,10 @@ export type Period = { type: "month"; month: string } | { type: "year"; year: nu
 export type CompareWith = "usual" | "before" | "year";
 
 const yearBefore = (date: string) => { const month = `${Number(date.slice(0, 4)) - 1}${date.slice(4, 7)}`; return `${month}-${String(Math.min(dayOf(date), daysIn(month))).padStart(2, "0")}`; };
+/** The number of months when a range covers whole months, otherwise 0. */
+export const wholeMonths = ({ start, end }: Range) => (dayOf(start) === 1 && monthRange(end.slice(0, 7)).end === end ? listMonthsInclusive(start.slice(0, 7), end.slice(0, 7)).length : 0);
+/** The last full months, without the running one. */
+export const lastMonths = (today: string, count: number): Range => ({ start: `${addMonthsToKey(today.slice(0, 7), -count)}-01`, end: monthRange(addMonthsToKey(today.slice(0, 7), -1)).end });
 export const rangeOf = (period: Period): Range => period.type === "month" ? monthRange(period.month) : period.type === "year" ? { start: `${period.year}-01-01`, end: `${period.year}-12-31` } : { start: period.start, end: period.end };
 
 /** The periods to compare with. A running month or year is compared with the same days, never with a whole one. */
@@ -253,6 +280,7 @@ export const baselinesFor = (ledger: Ledger, period: Period, compare: CompareWit
   } else {
     const { start, end } = rangeOf(period); const until = period.type === "year" && end > today && start <= today ? today : end;
     if (period.type === "year" || compare === "year") ranges = [{ start: yearBefore(start), end: until.endsWith("-02-28") && daysIn(yearBefore(until).slice(0, 7)) === 29 ? `${yearBefore(until).slice(0, 7)}-29` : yearBefore(until) }];
+    else if (wholeMonths(period)) { const months = wholeMonths(period); ranges = [{ start: `${addMonthsToKey(start.slice(0, 7), -months)}-01`, end: monthRange(addMonthsToKey(start.slice(0, 7), -1)).end }]; }
     else { const length = daysBetween(start, end) + 1; ranges = [{ start: shiftDays(start, -length), end: shiftDays(start, -1) }]; }
   }
   // Time before the first entries is unknown, not zero, so half a year is never compared with a whole one.

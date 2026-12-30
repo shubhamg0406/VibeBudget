@@ -70,7 +70,7 @@ Always about the current month, and one equation: **Made - Spent - Invested = Le
 - **How much can I still spend?** The budgets of your spending categories, minus what you spent, minus regular bills still to come. With an amount per day.
 - **What needs attention?** At most three things, largest first, each with its cause. Bills paid as planned never appear, nor anything under 5% or about $20.
 - **What's coming up?** Regular bills and income for the rest of the month, and the expected result at month end. The estimate needs two full months of entries.
-- **Categories**: the ones that need a look, with the rest folded.
+- **Categories**: the five closest to their budget, with the rest folded.
 - **Getting started**: steps for a new, empty app.
 
 ### Transactions

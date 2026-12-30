@@ -227,6 +227,10 @@ export interface Preferences {
   coreExcludedCategories?: string[]; // Used by versions before Reports. Kept so that nothing is lost.
   /** Which expense categories are investments or savings, by category name. */
   categoryKinds?: import("./utils/categoryKinds").CategoryKinds;
+  /** Bills and pay that the app took for regular and the person said are not. See `patternId`. */
+  notRegular?: string[];
+  /** The person has read that categories they once left out now count as spending. */
+  coreNoticeRead?: boolean;
 }
 
 export type View = "dashboard" | "transactions" | "reports" | "settings" | "docs";

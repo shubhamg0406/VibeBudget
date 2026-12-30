@@ -4,11 +4,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import {
-  baselinesFor, byMonth, compareCategories, entriesLink, monthRange, rangeOf, savingsRate, shortDate, totalsIn, yearByMonth,
+  baselinesFor, byMonth, compareCategories, entriesLink, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
   type CategoryChange, type CompareWith, type Flow, type Ledger, type Period, type Range, type Totals,
 } from "../utils/money";
 import { addMonthsToKey, listMonthsInclusive } from "../utils/recurring";
-import { Bar, Equation, panel, plural, Section } from "./money/parts";
+import { Bar, COLORS, Equation, panel, plural, Section } from "./money/parts";
 
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const monthName = (month: string) => LONG[Number(month.slice(5, 7)) - 1];
@@ -31,7 +31,6 @@ const COMPARE: Record<Period["type"], Array<[CompareWith, string]>> = {
 const segment = (active: boolean) => `flex-1 rounded-lg px-3 text-sm font-semibold ${active ? "bg-fintech-accent text-white" : "text-fintech-muted hover:text-[var(--app-text)]"}`;
 const textButton = "inline-flex items-center gap-1 text-sm font-semibold text-fintech-accent";
 
-const COLORS = { made: "#7b8aa0", spent: "#046c4e", invested: "#5fb394" };
 /** Made next to what went out, month by month. A tap opens that month. */
 const Trend: React.FC<{ rows: Array<Totals & { month: string }>; selected?: string; money: (value: number, digits?: number) => string; onPick: (month: string) => void }> = ({ rows, selected, money, onPick }) => {
   const top = Math.max(1, ...rows.map((row) => Math.max(row.made, Math.max(0, row.spent) + Math.max(0, row.invested))));
@@ -72,7 +71,7 @@ const History: React.FC<{ ledger: Ledger; category: CategoryChange; until: strin
     <div className="pt-3">
       <p className="text-[13px] text-fintech-muted">{money(average, 0)} a month on average over {plural(rows.length, "month")}{category.target > 0 ? `, ${category.flow === "made" ? "target" : "budget"} ${money(category.target, 0)}` : ""}</p>
       <div className="relative mt-2 flex h-16 items-end gap-1 border-b border-[var(--app-border-strong)]">
-        {rows.map((row) => <Link key={row.month} to={entriesLink({ flow: category.flow, category: category.name, ...monthRange(row.month) })} title={`${longMonth(row.month)}: ${money(row.amount)}`} aria-label={`${longMonth(row.month)}: ${money(row.amount)}`} className="flex h-full min-w-0 flex-1 items-end justify-center hover:bg-[var(--app-ghost)]"><span className="w-3/5 max-w-5 rounded-t bg-fintech-accent" style={{ height: `${row.amount > 0 ? Math.max(3, (row.amount / top) * 100) : 0}%` }} /></Link>)}
+        {rows.map((row) => <Link key={row.month} to={entriesLink({ flow: category.flow, category: category.name, ...monthRange(row.month) })} title={`${longMonth(row.month)}: ${money(row.amount)}`} aria-label={`${longMonth(row.month)}: ${money(row.amount)}`} className="flex h-full min-w-0 flex-1 items-end justify-center hover:bg-[var(--app-ghost)]"><span className="w-3/5 max-w-5 rounded-t" style={{ background: COLORS[category.flow], height: `${row.amount > 0 ? Math.max(3, (row.amount / top) * 100) : 0}%` }} /></Link>)}
         {category.target > 0 && <span aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--app-text)]" style={{ bottom: `${(category.target / top) * 100}%` }} />}
       </div>
       <div aria-hidden className="mt-1 flex gap-1 text-center text-[11px] text-fintech-muted">{rows.map((row) => <span key={row.month} className="min-w-0 flex-1">{monthName(row.month).slice(0, 1)}</span>)}</div>
@@ -102,7 +101,7 @@ const CompareList: React.FC<CompareProps> = ({ ledger, items, range, until, mont
             <li key={item.key}>
               <button onClick={() => setOpen(isOpen ? null : item.key)} aria-expanded={isOpen} className="block w-full py-3 text-left">
                 <span className="mb-2 flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 truncate font-semibold">{item.name}</span><span className="flex shrink-0 items-baseline gap-2 tabular-nums"><span className="text-[13px]">{change(item, item.flow)}</span><span className="font-semibold">{money(item.amount)}</span>{isOpen ? <ChevronUp size={16} className="self-center text-fintech-muted" /> : <ChevronDown size={16} className="self-center text-fintech-muted" />}</span></span>
-                <Bar percent={(item.amount / top) * 100} mark={item.usual === null ? null : (item.usual / top) * 100} />
+                <Bar tone={item.flow} percent={(item.amount / top) * 100} mark={item.usual === null ? null : (item.usual / top) * 100} />
               </button>
               {isOpen && (
                 <div className="pb-4">
@@ -149,7 +148,8 @@ export const Reports: React.FC = () => {
   const { ledger, money } = useMoney();
   const [query, setQuery] = useSearchParams();
   const today = getTodayStr(); const period = readPeriod(query, today); const range = rangeOf(period);
-  const options = COMPARE[period.type]; const compare = options.find(([id]) => id === query.get("compare"))?.[0] || options[0][0];
+  const whole = period.type === "custom" ? wholeMonths(period) : 0;
+  const options: Array<[CompareWith, string]> = whole ? [["before", whole === 1 ? "the month before" : `the ${whole} months before`], ["year", whole === 1 ? "the same month last year" : "the same months last year"]] : COMPARE[period.type]; const compare = options.find(([id]) => id === query.get("compare"))?.[0] || options[0][0];
   const open = (next: Period, extra: Record<string, string> = {}) => setQuery({ ...(next.type === "month" ? { month: next.month } : next.type === "year" ? { year: String(next.year) } : { start: next.start, end: next.end }), ...extra });
   const openMonth = (month: string) => open({ type: "month", month });
   const isRunning = range.start <= today && range.end > today;
@@ -174,7 +174,7 @@ export const Reports: React.FC = () => {
     : compare === "usual" ? `the middle of the ${baselines.length} full months before` : `${longDate(baselines[0].start)} to ${longDate(baselines[0].end)}`;
   const whyNot = period.type === "month" && compare === "usual" ? "Your usual month shows after two full months of entries." : "Your entries do not go back far enough to compare.";
   const days = Math.max(1, Math.round((Date.parse(isRunning ? today : range.end) - Date.parse(range.start)) / 86_400_000) + 1);
-  const months = period.type === "month" ? 1 : period.type === "year" ? Math.max(1, yearRows.length) : range.start.endsWith("-01") && range.end === monthRange(range.end.slice(0, 7)).end ? listMonthsInclusive(range.start.slice(0, 7), range.end.slice(0, 7)).length : 0;
+  const months = period.type === "month" ? 1 : period.type === "year" ? Math.max(1, yearRows.length) : whole;
   const listProps = { ledger, range, until: anchor, months, compared, money };
   const hasInvested = data.invested.length > 0;
 
@@ -202,6 +202,14 @@ export const Reports: React.FC = () => {
         )}
       </div>
 
+      {period.type === "custom" && (
+        <div role="group" aria-label="Quick dates" className="grid grid-cols-3 gap-2 sm:max-w-md">
+          {[3, 6, 12].map((count) => { const quick = lastMonths(today, count); const active = quick.start === period.start && quick.end === period.end; return (
+            <button key={count} aria-pressed={active} onClick={() => open({ type: "custom", ...quick }, { compare: "year" })} className={`rounded-lg border px-1 text-[13px] font-semibold ${active ? "border-fintech-accent text-fintech-accent" : "border-[var(--app-border)] bg-[var(--app-panel)] text-fintech-muted hover:text-[var(--app-text)]"}`}>Last {count} months</button>
+          ); })}
+        </div>
+      )}
+
       <section className={`${panel} px-4 py-3`}>
         <Equation totals={totals} range={range} money={money} isRunning={isRunning} />
         <p className="border-t border-[var(--app-border)] pt-3 text-[13px] text-fintech-muted">
@@ -219,7 +227,7 @@ export const Reports: React.FC = () => {
           <CompareList {...listProps} items={data.spent} empty="No spending in this time." />
         </Section>
         <div className="space-y-4">
-          {(period.type === "year" ? yearRows : trend).length > 1 && <Section title={period.type === "year" ? "The year in bars" : "Month by month"} note={period.type === "custom" ? "Whole months, also the days outside your dates." : undefined}><Trend rows={period.type === "year" ? yearRows : trend} selected={period.type === "month" ? period.month : undefined} money={money} onPick={openMonth} /></Section>}
+          {(period.type === "year" ? yearRows : trend).length > 1 && <Section title={period.type === "year" ? "The year in bars" : "Month by month"} note={period.type === "custom" && !whole ? "Whole months, also the days outside your dates." : undefined}><Trend rows={period.type === "year" ? yearRows : trend} selected={period.type === "month" ? period.month : undefined} money={money} onPick={openMonth} /></Section>}
           <Section title="Where it came from"><CompareList {...listProps} items={data.made} empty="No income in this time." /></Section>
           {hasInvested && <Section title="What you invested"><CompareList {...listProps} items={data.invested} empty="Nothing invested in this time." /></Section>}
         </div>
