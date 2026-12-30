@@ -1,7 +1,7 @@
 import type { Income, Transaction } from "../../types";
 import { categoryKey } from "../../utils/categoryKinds";
 import { formatDate, parseDateString } from "../../utils/dateUtils";
-import { matchesFilter, monthRange, readFilter, shiftDays, type Entry, type EntryFilter, type Flow, type Ledger, type Range } from "../../utils/money";
+import { matchesFilter, monthRange, readFilter, shiftDays, totalsOf, type Entry, type EntryFilter, type Flow, type Ledger, type Range } from "../../utils/money";
 import { addMonthsToKey } from "../../utils/recurring";
 
 /** What the Entries screen shows, worked out without React: rows, search, filters, days and their address. */
@@ -72,6 +72,13 @@ export const writeListFilter = (filter: ListFilter) => {
   return query.size ? `?${query}` : "";
 };
 export const isFiltered = ({ sort: _sort, ...filter }: ListFilter) => Object.values(filter).some((value) => value !== undefined && value !== "");
+
+/** What the rows of one kind add up to per category or shop, the largest first. Added up the same way as in Reports. */
+export const topOf = (rows: Row[], flow: Flow, by: "category" | "shop") => {
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) if (row.flow === flow) { const key = by === "shop" ? row.shop : row.categoryKey; const group = groups.get(key); if (group) group.push(row); else groups.set(key, [row]); }
+  return [...groups].map(([key, group]) => ({ key, name: by === "shop" ? group[0].name : group[0].category, amount: totalsOf(group)[flow] })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+};
 
 // ─── Periods ─────────────────────────────────────────────────────────
 

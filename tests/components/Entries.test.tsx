@@ -89,8 +89,8 @@ describe("changes", () => {
   it("select a range, change the category of all, and undo it", async () => {
     open("/transactions?flow=spent"); fireEvent.click(screen.getByRole("button", { name: "Select" })); const boxes = screen.getAllByRole("checkbox"); fireEvent.click(boxes[0]); fireEvent.click(boxes[2], { shiftKey: true });
     const bar = within(screen.getByRole("region", { name: "Selected entries" })); expect(bar.getByText("3 entries selected")).toBeInTheDocument(); fireEvent.change(bar.getByLabelText("Change category"), { target: { value: "Fun" } });
-    expect(await screen.findByText("3 entries moved to Fun.")).toBeInTheDocument(); expect(screen.queryByText("Groceries", { selector: "span" })).not.toBeInTheDocument(); fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("The categories are back as they were.")).toBeInTheDocument(); expect(screen.getByText("Groceries", { selector: "span" })).toBeInTheDocument();
+    expect(await screen.findByText("3 entries moved to Fun.")).toBeInTheDocument(); const list = within(screen.getByRole("group", { name: "Entries" })); expect(list.queryByText("Groceries", { selector: "span" })).not.toBeInTheDocument(); fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("The categories are back as they were.")).toBeInTheDocument(); expect(within(screen.getByRole("group", { name: "Entries" })).getByText("Groceries", { selector: "span" })).toBeInTheDocument();
   });
   it("delete everything that is shown, and nothing else", async () => {
     open("/transactions?category=Groceries"); fireEvent.click(screen.getByRole("button", { name: "Select" })); fireEvent.click(screen.getByRole("button", { name: "Select all 2" })); fireEvent.click(within(screen.getByRole("region", { name: "Selected entries" })).getByRole("button", { name: "Delete" }));
@@ -123,6 +123,19 @@ describe("quiet extras", () => {
     vi.spyOn(console, "error").mockImplementation(() => {}); const twin = (id: string) => spend(id, "Paper Moon", 9, "Fun");
     renderWithProviders(<Duplicates groups={[[twin("a1"), twin("a2")]]} baseCurrency="CAD" onClose={() => {}} onDelete={async () => { throw new Error("offline"); }} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete 1 extra" })); expect(await screen.findByRole("alert")).toHaveTextContent("Not deleted.");
+  });
+  it("sum up what is listed beside the list on a wide screen, and filter with one tap", async () => {
+    open(); const summary = await screen.findByRole("complementary", { name: "Summary of the list" });
+    const spent = () => within(summary).getByRole("button", { name: /^Spent/ }); const before = spent().textContent;
+    expect(within(summary).getByText("Left over")).toBeInTheDocument();
+    fireEvent.click(spent()); await waitFor(() => expect(spent()).toHaveAttribute("aria-pressed", "true"));
+    expect(spent().textContent).toBe(before); expect(within(summary).queryByRole("button", { name: /^Income/ })).not.toBeInTheDocument(); expect(within(summary).queryByText("Left over")).not.toBeInTheDocument();
+    fireEvent.click(within(summary).getByRole("button", { name: /^Groceries/ })); expect(await within(summary).findByRole("heading", { name: "Shops" })).toBeInTheDocument();
+    fireEvent.click(within(summary).getByRole("button", { name: "All categories" })); expect(await within(summary).findByRole("heading", { name: "Most spent on" })).toBeInTheDocument();
+    fireEvent.click(spent()); await waitFor(() => expect(spent()).toHaveAttribute("aria-pressed", "false"));
+  });
+  it("leave the summary out on a phone", async () => {
+    window.innerWidth = 390; open(); expect(await screen.findByRole("region", { name: "Totals" })).toBeInTheDocument(); expect(screen.queryByRole("complementary", { name: "Summary of the list" })).not.toBeInTheDocument();
   });
   it("list repeating entries, to pause or stop", async () => {
     open("/transactions", { recurringRules: [{ id: "r", uid: "u", type: "expense", amount: 65, vendor: "Phone bill", day_of_month: 18, frequency: "monthly", start_date: "2026-01-18", last_generated_month: "2026-06", is_active: true, created_at: "", updated_at: "" }] });

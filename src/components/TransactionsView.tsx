@@ -16,6 +16,7 @@ import { Duplicates, useDuplicates } from "./entries/Duplicates";
 import { EntryFilters } from "./entries/EntryFilters";
 import { EntryList } from "./entries/EntryList";
 import { buildRows, filterRows, groupDays, isFiltered, readListFilter, writeListFilter, type ListFilter, type Row } from "./entries/rows";
+import { ListSummary } from "./entries/ListSummary";
 import { Repeating } from "./entries/Repeating";
 import { SheetRefresh } from "./entries/SheetRefresh";
 import { clearStatus, say, type Status } from "./entries/StatusBar";
@@ -25,12 +26,14 @@ import { TransactionEntry } from "./TransactionEntry";
 
 interface TransactionsViewProps { transactions: Transaction[]; income: Income[]; expenseCategories: ExpenseCategory[]; incomeCategories: IncomeCategory[]; onRefresh: () => void }
 
+/** From this width the list and its summary both have enough room. */
+const SUMMARY_FROM = 1180;
 const linkButton = "inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-fintech-accent";
 const entriesText = (count: number) => plural(count, "entry", "entries");
 
 /** Every entry by day, with one search and filters that live in the address. */
 export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions, income, expenseCategories, incomeCategories, onRefresh }) => {
-  const { preferences } = useFirebase(); const { ledger, money } = useMoney(); const { isDesktop } = useBreakpoint();
+  const { preferences } = useFirebase(); const { ledger, money } = useMoney(); const { isDesktop, width } = useBreakpoint(); const hasSummary = width >= SUMMARY_FROM;
   const navigate = useNavigate(); const { pathname, search } = useLocation(); const isBack = useNavigationType() === "POP";
   const { remove, setCategory } = useEntryActions();
   const [isAdding, setIsAdding] = useState(false); const [isScanning, setIsScanning] = useState(false); const [showsDuplicates, setShowsDuplicates] = useState(false);
@@ -128,7 +131,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
       {!filtered && duplicates.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 text-sm text-fintech-muted">{plural(duplicates.length, "entry looks", "entries look")} like a duplicate.<button type="button" onClick={() => setShowsDuplicates(true)} className={linkButton}>Review</button></p>
       )}
-      {filtered && flows.length > 1 && <div className={`${panel} px-4 py-2`}><Equation totals={totals} money={money} /></div>}
+      {filtered && !hasSummary && flows.length > 1 && <div className={`${panel} px-4 py-2`}><Equation totals={totals} money={money} /></div>}
 
       {rows.length === 0 ? (
         <section className={`${panel} px-5 py-8 text-center`}>
@@ -143,10 +146,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
       ) : shown.length === 0 ? (
         <section className="px-4 py-12 text-center"><h2 className="text-lg font-bold">Nothing found</h2><p className="mt-1 text-[15px] text-fintech-muted">Try another word, or show all entries.</p></section>
       ) : (
-        <EntryList key="list" days={days} today={today} baseCurrency={baseCurrency} address={writeListFilter({ ...filter, q: undefined })} returning={isBack || !isFiltered(filter)} onOpen={setEditing} selection={selection} />
+        <div className={hasSummary ? "grid grid-cols-[minmax(0,1fr)_clamp(290px,32%,380px)] gap-6" : undefined}>
+          <EntryList key="list" days={days} today={today} baseCurrency={baseCurrency} address={writeListFilter({ ...filter, q: undefined })} returning={isBack || !isFiltered(filter)} onOpen={setEditing} selection={selection} />
+          {hasSummary && <ListSummary rows={shown} filter={active} onChange={change} money={money} />}
+        </div>
       )}
 
-      {!filtered && shown.length > 0 && <section aria-label="Totals" className={`${panel} px-4 py-3`}><p className="text-sm text-fintech-muted">All {entriesText(shown.length)}</p><Equation totals={totals} money={money} /></section>}
+      {!filtered && !hasSummary && shown.length > 0 && <section aria-label="Totals" className={`${panel} px-4 py-3`}><p className="text-sm text-fintech-muted">All {entriesText(shown.length)}</p><Equation totals={totals} money={money} /></section>}
 
       {isSelecting && (
         <section aria-label="Selected entries" className="fixed bottom-6 left-60 right-0 z-50 flex justify-center px-6">
