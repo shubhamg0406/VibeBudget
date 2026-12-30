@@ -7,28 +7,31 @@ import { FLOW_NAMES, PERIODS, periodLabel, periodOf, periodRange, type ListFilte
 
 interface EntryFiltersProps {
   filter: ListFilter; query: string; onQuery: (query: string) => void; onChange: (part: Partial<ListFilter>) => void; onClear: () => void;
-  categories: Array<{ key: string; name: string }>; today: string; count: number;
+  categories: Array<{ key: string; name: string }>; today: string; count: number; money: (value: number) => string;
 }
 
 const base = "min-h-11 rounded-xl border px-3 text-[15px] font-semibold";
 const on = "border-fintech-accent/40 bg-fintech-accent/10 text-fintech-accent"; const off = "border-[var(--app-border-strong)] bg-[var(--app-panel)] hover:bg-[var(--app-ghost)]";
 const SORT_NAMES: Record<Sort, string> = { newest: "Newest first", oldest: "Oldest first", largest: "Largest first", smallest: "Smallest first" };
 
-export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQuery, onChange, onClear, categories, today, count }) => {
+export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQuery, onChange, onClear, categories, today, count, money }) => {
   const [isOpen, setIsOpen] = useState(false); const id = useId();
   const period = periodOf(filter, today); const hasPeriod = Boolean(filter.start || filter.end);
-  const more = [filter.min !== undefined || filter.max !== undefined, Boolean(filter.sort), hasPeriod && !period].filter(Boolean).length;
+  const chips = hiddenFilters(filter, today, money); const more = chips.filter((chip) => chip.key !== "shop").length;
   const category = filter.category ? categories.find((item) => item.key === categoryKey(filter.category!))?.name || filter.category : "";
   const amount = (value: string) => { const number = Number(value); return value.trim() && Number.isFinite(number) && number >= 0 ? number : undefined; };
 
   return (
-    <div className="space-y-2.5">
-      <div className="relative">
+    <>
+      {/* The only part that stays in view while scrolling. */}
+      <div className="sticky top-0 z-20 bg-[var(--app-bg)] py-1">
+        <div className="relative">
         <Search aria-hidden size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fintech-muted" />
         <input type="search" aria-label="Search entries" placeholder="Search shop, note or amount" value={query} onChange={(event) => onQuery(event.target.value)} enterKeyHint="search" autoComplete="off"
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
           className={`${field} !pl-10 !pr-12 [&::-webkit-search-cancel-button]:hidden`} />
         {query && <button type="button" aria-label="Clear the search" onClick={() => onQuery("")} className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-lg text-fintech-muted"><X size={18} /></button>}
+        </div>
       </div>
       <div className="flex flex-col gap-2 lg:flex-row">
         <div role="group" aria-label="Type" className="flex gap-1.5 sm:gap-2">
@@ -41,16 +44,22 @@ export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQue
             onChange={(event) => { const { value } = event.target; if (value === "custom") setIsOpen(true); else onChange(value ? periodRange(value as PeriodId, today) : { start: undefined, end: undefined }); }}>
             <option value="">All time</option>
             {PERIODS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            <option value="custom">{hasPeriod && !period ? periodLabel(filter) : "Choose dates…"}</option>
+            <option value="custom">{hasPeriod && !period ? "Chosen dates" : "Choose dates…"}</option>
           </select>
           <select aria-label="Category" value={category} onChange={(event) => onChange({ category: event.target.value || undefined })} className={`${base} min-w-0 flex-1 truncate !rounded-xl lg:w-48 lg:flex-none ${category ? `!border-fintech-accent/40 !bg-fintech-accent/10 !text-fintech-accent` : off}`}>
-            <option value="">All categories</option>
+            {/* Closed, a phone has room for one word. */}
+            <option value="">{category ? "All categories" : "Category"}</option>
             {category && !categories.some((item) => item.name === category) && <option value={category}>{category}</option>}
             {categories.map((item) => <option key={item.key} value={item.name}>{item.name}</option>)}
           </select>
           <button type="button" onClick={() => setIsOpen(true)} className={`${base} shrink-0 ${more ? on : off}`}>More{more > 0 && <span> ({more})</span>}</button>
         </div>
       </div>
+      {chips.length > 0 && (
+        <div role="group" aria-label="More filters" className="flex flex-wrap gap-2">
+          {chips.map((chip) => <button key={chip.key} type="button" aria-label={`Remove ${chip.text}`} onClick={() => onChange(chip.without)} className={`${base} ${on} inline-flex max-w-full items-center gap-1.5`}><span className="truncate">{chip.text}</span><X aria-hidden size={16} className="shrink-0" /></button>)}
+        </div>
+      )}
 
       {isOpen && (
         <Dialog title="Filter and sort" onClose={() => setIsOpen(false)}>
@@ -71,15 +80,19 @@ export const EntryFilters: React.FC<EntryFiltersProps> = ({ filter, query, onQue
           </form>
         </Dialog>
       )}
-    </div>
+    </>
   );
 };
 
 const Labelled: React.FC<{ id: string; name: string; children: React.ReactNode }> = ({ id, name, children }) => <div className="min-w-0"><label htmlFor={id} className="mb-1 block text-sm text-fintech-muted">{name}</label>{children}</div>;
 
-/** The active filters in words. */
-export const describeFilter = (filter: ListFilter, money: (value: number) => string) => [
-  filter.flow && FLOW_NAMES[filter.flow], filter.category, filter.shop, (filter.start || filter.end) && periodLabel(filter),
-  filter.min !== undefined && filter.max !== undefined ? `${money(filter.min)} to ${money(filter.max)}` : filter.min !== undefined ? `from ${money(filter.min)}` : filter.max !== undefined && `up to ${money(filter.max)}`,
-  filter.q && `“${filter.q}”`,
-].filter(Boolean).join(" · ");
+/** The active filters that no control shows in full, each with the change that removes it. */
+export const hiddenFilters = (filter: ListFilter, today: string, money: (value: number) => string): Array<{ key: string; text: string; without: Partial<ListFilter> }> => {
+  const { shop, start, end, min, max, sort } = filter;
+  return [
+    ...(shop ? [{ key: "shop", text: shop, without: { shop: undefined } }] : []),
+    ...((start || end) && !periodOf(filter, today) ? [{ key: "dates", text: periodLabel(filter), without: { start: undefined, end: undefined } }] : []),
+    ...(min !== undefined || max !== undefined ? [{ key: "amount", text: min === undefined ? `Up to ${money(max!)}` : max === undefined ? `From ${money(min)}` : `${money(min)} to ${money(max)}`, without: { min: undefined, max: undefined } }] : []),
+    ...(sort && sort !== "newest" ? [{ key: "sort", text: SORT_NAMES[sort], without: { sort: undefined } }] : []),
+  ];
+};

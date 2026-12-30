@@ -126,7 +126,7 @@ export const EntryRow = memo<EntryRowProps>(({ row, index, baseCurrency, showDat
   const isBack = row.type === "income" ? row.ownAmount >= 0 : row.ownAmount < 0;
   const isForeign = Boolean(row.currency && row.currency !== baseCurrency);
   const tone = row.flow === "invested" ? "text-fintech-import" : isBack ? "text-fintech-success" : "";
-  const details = [showDate && shortDay(row.date), row.category, row.type === "expense" && row.flow === "spent" && isBack && "refund", row.note].filter(Boolean).join(" · ");
+  const details = [showDate && shortDay(row.date), row.category, row.type === "expense" && row.flow === "spent" && isBack && "refund", row.note].filter(Boolean).join(", ");
   const sign = isBack ? "+" : row.type === "income" ? "-" : "";
   const content = (
     <>

@@ -13,12 +13,12 @@ import { BulkAddModal } from "./BulkAddModal";
 import { AddEntry } from "./entries/AddEntry";
 import { Dialog, primaryButton, quietButton } from "./entries/Dialog";
 import { Duplicates, useDuplicates } from "./entries/Duplicates";
-import { describeFilter, EntryFilters } from "./entries/EntryFilters";
+import { EntryFilters } from "./entries/EntryFilters";
 import { EntryList } from "./entries/EntryList";
 import { buildRows, filterRows, groupDays, isFiltered, readListFilter, writeListFilter, type ListFilter, type Row } from "./entries/rows";
 import { Repeating } from "./entries/Repeating";
 import { SheetRefresh } from "./entries/SheetRefresh";
-import { StatusBar, useStatus } from "./entries/StatusBar";
+import { clearStatus, say, type Status } from "./entries/StatusBar";
 import { useEntryActions } from "./entries/useEntryActions";
 import { Equation, panel, plural } from "./money/parts";
 import { TransactionEntry } from "./TransactionEntry";
@@ -32,7 +32,7 @@ const entriesText = (count: number) => plural(count, "entry", "entries");
 export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions, income, expenseCategories, incomeCategories, onRefresh }) => {
   const { preferences } = useFirebase(); const { ledger, money } = useMoney(); const { isDesktop } = useBreakpoint();
   const navigate = useNavigate(); const { pathname, search } = useLocation(); const isBack = useNavigationType() === "POP";
-  const { remove, setCategory } = useEntryActions(); const { status, say, clear } = useStatus();
+  const { remove, setCategory } = useEntryActions();
   const [isAdding, setIsAdding] = useState(false); const [isScanning, setIsScanning] = useState(false); const [showsDuplicates, setShowsDuplicates] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const today = getTodayStr(); const baseCurrency = preferences?.baseCurrency || "CAD";
@@ -91,7 +91,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
   const pickedType = picked.length > 0 && picked.every((row) => row.type === picked[0].type) ? picked[0].type : null;
 
   // ── Changes, each with a way back.
-  const undoWith = (undo: () => Promise<void>, done: string) => ({ label: "Undo", run: () => { clear(); void undo().then(() => say({ text: done }), (error) => { console.error("Failed to undo", error); say({ text: "Not undone. Check your connection and try again.", tone: "problem", action: undoWith(undo, done) }); }); } });
+  const undoWith = (undo: () => Promise<void>, done: string): Status["action"] => ({ label: "Undo", run: () => { clearStatus(); void undo().then(() => say({ text: done }), (error) => { console.error("Failed to undo", error); say({ text: "Not undone. Check your connection and try again.", tone: "problem", action: undoWith(undo, done) }); }); } });
   const removeRows = async (list: Row[], stopRepeating = false) => {
     const undo = await remove(list, stopRepeating); onRefresh();
     say({ text: list.length === 1 ? `Deleted ${list[0].name}${stopRepeating ? " and its monthly repeat" : ""}.` : `Deleted ${entriesText(list.length)}.`, action: undoWith(undo, list.length === 1 ? `${list[0].name} is back.` : `${entriesText(list.length)} are back.`) });
@@ -105,28 +105,26 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
     say({ text: `${entriesText(list.length)} moved to ${name}.`, action: undoWith(undo, "The categories are back as they were.") });
   });
 
-  const fullFilter = describeFilter(active, (value) => money(value, value % 1 ? 2 : 0));
+  const countText = `${shown.length.toLocaleString("en")} of ${entriesText(rows.length)}${flows.length === 1 ? `, ${money(totals[flows[0]])}` : ""}`;
   return (
     <div className="mx-auto max-w-4xl space-y-3 pb-24">
       <div className="flex flex-wrap items-center gap-x-5">
-        <p className="mr-auto text-sm text-fintech-muted">{rows.length > 0 && entriesText(rows.length)}</p>
+        <p className="mr-auto text-sm text-fintech-muted">{rows.length > 0 && !filtered && entriesText(rows.length)}</p>
         {isDesktop && rows.length > 0 && <button type="button" aria-pressed={isSelecting} onClick={() => (isSelecting ? stopSelecting() : setIsSelecting(true))} className={linkButton}>{isSelecting ? "Stop selecting" : "Select"}</button>}
         <Repeating />
         <button type="button" onClick={() => setIsScanning(true)} className={linkButton}><ScanLine aria-hidden size={17} />Scan receipt</button>
         {isDesktop && rows.length > 0 && <button type="button" onClick={() => setIsAdding(true)} className={`${primaryButton} inline-flex items-center gap-1.5`}><Plus aria-hidden size={18} />Add</button>}
       </div>
 
-      {rows.length > 0 && <EntryFilters filter={active} query={query} onQuery={onQuery} onChange={change} onClear={clearFilter} categories={categories} today={today} count={shown.length} />}
+      {rows.length > 0 && <EntryFilters filter={active} query={query} onQuery={onQuery} onChange={change} onClear={clearFilter} categories={categories} today={today} count={shown.length} money={(value) => money(value, value % 1 ? 2 : 0)} />}
 
       {filtered && (
-        <section aria-label="Shown entries" className={`${panel} sticky top-0 z-20 flex items-center justify-between gap-3 py-1.5 pl-4 pr-2 shadow-sm`}>
-          <div className="min-w-0 py-1">
-            <p className="line-clamp-2 break-words text-[15px] font-semibold">{fullFilter}</p>
-            <p aria-live="polite" className="text-sm tabular-nums text-fintech-muted">{flows.length === 1 ? `${entriesText(shown.length)}, ${money(totals[flows[0]])} in total` : entriesText(shown.length)}</p>
-          </div>
-          <button type="button" onClick={clearFilter} className="min-h-11 shrink-0 rounded-lg px-3 text-[15px] font-semibold text-fintech-accent hover:bg-[var(--app-ghost)]">Show all</button>
+        <section aria-label="Shown entries" className="flex min-h-11 items-center justify-between gap-3">
+          <p className="min-w-0 text-[15px] font-semibold tabular-nums">{countText}</p>
+          <button type="button" onClick={clearFilter} className={`${linkButton} shrink-0`}>Show all</button>
         </section>
       )}
+      <p aria-live="polite" className="sr-only">{filtered ? countText : ""}</p>
       {!filtered && <SheetRefresh />}
       {!filtered && duplicates.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 text-sm text-fintech-muted">{plural(duplicates.length, "entry looks", "entries look")} like a duplicate.<button type="button" onClick={() => setShowsDuplicates(true)} className={linkButton}>Review</button></p>
@@ -181,7 +179,6 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({ transactions
         <Duplicates groups={duplicates} baseCurrency={baseCurrency} onClose={() => setShowsDuplicates(false)} onDelete={async (ids) => { const extra = new Set(ids); await removeRows(rows.filter((row) => row.type === "expense" && extra.has(String(row.raw.id)))); setShowsDuplicates(false); }} />
       )}
       {isScanning && <BulkAddModal expenseCategories={expenseCategories} incomeCategories={incomeCategories} onClose={() => setIsScanning(false)} onRefresh={() => { onRefresh(); setIsScanning(false); }} />}
-      <StatusBar status={status} onClose={clear} />
     </div>
   );
 };

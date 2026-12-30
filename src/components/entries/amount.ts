@@ -10,7 +10,7 @@ const readNumber = (text: string): number | null => {
 
 /** Reads an amount, which may be a small sum such as "=100+20" or "18(1.12)". Rounded to cents. */
 export const evaluateAmount = (input: string): number | null => {
-  const text = input.replace(/^\s*=/, "").replace(/[\s$€£₹¥]/g, "");
+  const text = input.replace(/^\s*=/, "").replace(/[\s$€£₹¥]/g, "").replace(/−/g, "-").replace(/×/g, "*").replace(/÷/g, "/");
   const tokens = text.match(/[\d.,]+|[-+*/()]/g) || [];
   if (!text || tokens.join("") !== text) return null;
   let at = 0; let failed = false;

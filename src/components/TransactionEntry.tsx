@@ -14,7 +14,7 @@ import { dangerButton, field, primaryButton, quietButton } from "./entries/Dialo
 import { keepDraft, readDraft, type Draft } from "./entries/draft";
 import type { EntryType } from "./entries/rows";
 import { ShopField } from "./entries/ShopField";
-import { findShop, learnShops } from "./entries/suggest";
+import { automaticIds, findShop, learnShops } from "./entries/suggest";
 
 export interface SavedEntry { type: EntryType; name: string; amount: number; currency: string; category: string; date: string }
 
@@ -43,7 +43,7 @@ const startWith = (entry: TransactionEntryProps["entry"], baseCurrency: string):
 
 /** Amount, shop, category, date. Everything that is rarely needed is under More. */
 export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSaved, onDelete }) => {
-  const { user, preferences, expenseCategories, incomeCategories, addTransaction, updateTransaction, addIncome, updateIncome, createRecurringRule } = useFirebase();
+  const { user, preferences, transactions, income, expenseCategories, incomeCategories, addTransaction, updateTransaction, addIncome, updateIncome, createRecurringRule } = useFirebase();
   const { ledger } = useMoney();
   const baseCurrency = preferences?.baseCurrency || "CAD"; const today = getTodayStr();
   const owner = user?.uid || ""; const draftId = entry ? `${entry.type}:${entry.raw.id}` : "new";
@@ -65,7 +65,7 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
   useEffect(() => { if (!isDone.current) keepDraft(owner, draftId, JSON.stringify(draft) === JSON.stringify(original) ? null : draft); }, [draft]);
 
   const categories = isExpense ? expenseCategories : incomeCategories;
-  const shops = useMemo(() => { const known = new Set(categories.map((item) => categoryKey(item.name))); return learnShops(ledger.entries, type, today, (key) => known.has(key)); }, [ledger, type, categories, today]);
+  const shops = useMemo(() => { const known = new Set(categories.map((item) => categoryKey(item.name))); return learnShops(ledger.entries, type, today, (key) => known.has(key), automaticIds(isExpense ? transactions : income)); }, [ledger, type, categories, transactions, income, today]);
   const suggested = findShop(shops, draft.shop)?.category || null;
   const category = draft.category[type] ?? suggested ?? "";
   const names = useMemo(() => getCategoryDropdownNames(type, expenseCategories, incomeCategories), [type, expenseCategories, incomeCategories]);
@@ -76,11 +76,19 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
 
   const typed = evaluateAmount(draft.amount);
   const amount = typed === null ? null : draft.isRefund && isExpense ? -Math.abs(typed) : typed;
-  const isSum = typed !== null && /[-+*/(]/.test(draft.amount.trim().replace(/^-/, ""));
+  const isSum = typed !== null && /[-+*/(−×÷]/.test(draft.amount.trim().replace(/^[-−]/, ""));
   const isForeign = draft.currency !== baseCurrency;
   const date = draft.date ?? today;
   const canRepeat = !entry || (!entry.raw.recurring_rule_id && !entry.raw.is_recurring_instance);
   const isRepeated = Boolean(entry?.raw.is_recurring_instance && entry.raw.recurring_rule_id);
+
+  /** Puts a sign where the cursor is, and keeps the number pad open. */
+  const typeSign = (sign: string) => {
+    const input = amountRef.current; if (!input) return;
+    const at = input.selectionStart ?? input.value.length; input.focus(); input.setRangeText(sign, at, input.selectionEnd ?? at, "end");
+    const cursor = input.selectionStart; change({ amount: input.value });
+    requestAnimationFrame(() => input.setSelectionRange(cursor, cursor));
+  };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -158,7 +166,13 @@ export const TransactionEntry: React.FC<TransactionEntryProps> = ({ entry, onSav
         )}
 
         <div>
-          <label htmlFor={`${id}-amount`} className={label}>Amount</label>
+          <div className="flex items-end justify-between gap-3">
+            <label htmlFor={`${id}-amount`} className={label}>Amount</label>
+            {/* A phone's number pad has no signs. */}
+            <div role="group" aria-label="Add up amounts" className="mb-1 hidden gap-1.5 pointer-coarse:flex">
+              {([["+", "Plus"], ["−", "Minus"], ["÷", "Divided by"]] as const).map(([sign, name]) => <button key={sign} type="button" aria-label={name} onMouseDown={(event) => event.preventDefault()} onClick={() => typeSign(sign)} className="h-11 w-11 rounded-xl border border-[var(--app-border-strong)] text-lg font-semibold text-fintech-muted">{sign}</button>)}
+            </div>
+          </div>
           <div className="relative">
             <span aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-2xl font-bold text-fintech-muted">{getCurrencySymbol(draft.currency)}</span>
             <input id={`${id}-amount`} ref={amountRef} data-autofocus={!entry || undefined} value={draft.amount} onChange={(event) => change({ amount: event.target.value })} inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="0.00" {...invalid("amount")}
