@@ -5,8 +5,9 @@
 | Problem | What to do |
 |---|---|
 | Data looks out of date | Reload. If that does not help, sign out and in again. |
-| "Google Sheets connection expired" | Google access lasts about an hour. Reconnect in Settings → Connections. |
-| A sheet row was not imported | Preview the pull: it lists rows without a valid date or amount. |
+| "Google Sheets connection expired" | Google access lasts about an hour. Tap **Connect Google** in Settings → Google Sheet. |
+| "This sheet can't be read with the link alone" | Set sharing to “Anyone with the link” in Google Sheets, or connect Google. |
+| A sheet row was not imported | Open Settings → Google Sheet → Change what is imported. The skipped rows are listed with the reason. |
 | AI limit reached | Wait until tomorrow or add your own key in Settings → AI. |
 | Plaid or Teller asks for credentials again | They are not stored after you close the tab. |
 | A file is too large to scan | The limit is about 3 MB per file. Photos are shrunk automatically; split large PDFs. |

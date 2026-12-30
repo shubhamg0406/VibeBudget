@@ -17,7 +17,10 @@ Runs free on Supabase, Vercel Hobby and GitHub for personal use. You need Node 2
 3. In Supabase → Authentication → URL Configuration, set the Site URL to your website and add it to the redirect URLs. For the Android app also add `com.vibebudget.app://login-callback`.
 4. For Sheets and Drive, enable the Google Sheets, Drive and Picker APIs.
 
-Sheets uses the `spreadsheets.readonly` permission. Until Google verifies your OAuth app, people see a warning and at most 100 can connect.
+Reading a sheet that is shared with “Anyone with the link” needs none of this. For private sheets there are two ways:
+
+- **With the file picker (recommended).** Create an API key, restrict it to the Picker API and to your app's address, and set it as `VITE_GOOGLE_PICKER_API_KEY`. The app then asks only for `drive.file`, which covers just the files a person picks. Google does not count that as a sensitive permission. Remove `spreadsheets.readonly` from your consent screen, and connect Google once more.
+- **Without a key.** The app also asks for `spreadsheets.readonly`. Until Google verifies your OAuth app, people see a warning and at most 100 can connect.
 
 ## 3. Vercel
 

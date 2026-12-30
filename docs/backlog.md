@@ -21,6 +21,6 @@ lightweight until the owner asks to turn one into a prompt or implementation.
 
 - Status: Open
 - Source/context: Owner request from production Google auth warning flow.
-- Observed/requested: Production-grade fix for Google “app not verified” warning by submitting OAuth app verification for sensitive scopes (`drive.file`, `spreadsheets.readonly`) and publishing.
+- Observed/requested: Production-grade fix for Google “app not verified” warning by submitting OAuth app verification for sensitive scopes (`drive.file`, `spreadsheets.readonly`) and publishing. Not needed once `VITE_GOOGLE_PICKER_API_KEY` is set, because the app then asks only for `drive.file`.
 - Why it matters: Removes trust-friction warnings for end users and stabilizes Google Sheet connect flow for production rollout.
 - Acceptance notes: Keep current testing-mode path as short-term workaround (#2), then complete formal OAuth verification/publish path (#3) when ready.

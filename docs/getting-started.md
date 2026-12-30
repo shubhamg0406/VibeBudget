@@ -40,15 +40,13 @@ See [Troubleshooting](troubleshooting.md) for common fixes.
 
 ## 3. Onboarding Wizard
 
-After your first sign-in, the onboarding wizard walks you through five steps:
+After your first sign-in, a short setup asks three things:
 
-1. **Welcome** — overview of VibeBudget, click Next to begin.
-2. **Currency** — choose your base currency (the currency all amounts display in). This can be changed later in Settings → Currency.
-3. **Budgets (Categories)** — set up expense categories and monthly targets. Default categories are provided. You can customize them here or later in Settings → Categories.
-4. **First Transaction** — add your first expense or income entry. Fill in date, vendor, amount, and category.
-5. **Done** — wizard complete. The Dashboard is now populated with your first data.
+1. **Currency**: the one your totals are shown in.
+2. **Your entries**: start from a Google Sheet, from an Excel or CSV file, or by hand.
+3. **Done**.
 
-You can skip any step and come back later. The wizard closes once you complete it or navigate away.
+You can change all of it later in Settings.
 
 ---
 
@@ -59,8 +57,8 @@ After sign-in (and completing or skipping onboarding), you can add transactions 
 - **On mobile**: tap the `+` FAB button (bottom-right) in the Transactions view.
 - **On desktop**: click the `+` button in the Transactions view.
 - **Bulk add**: use the Bulk Add option to add multiple rows at once.
-- **Import**: use Settings → Data to import from CSV or Google Sheets.
-- **Bank feeds**: connect Plaid or Teller in Settings → Finance Feeds to auto-import from your bank.
+- **Import**: use Settings → Import a file, or Settings → Google Sheet.
+- **Bank feeds**: connect Plaid or Teller in Settings → Bank.
 
 Each transaction has:
 - **Date** — when it occurred.
@@ -76,7 +74,7 @@ Each transaction has:
 
 VibeBudget comes with default expense categories. To customize them:
 
-1. Go to **Settings → Categories**.
+1. Go to **Settings → Categories and targets**.
 2. Add, rename, or delete expense categories.
 3. Set a monthly **target amount** for each category.
 4. Do the same for income categories and income targets.
@@ -147,7 +145,7 @@ Ask anything about your finances:
 
 The AI has access to your transaction and category data. Responses reference your actual numbers.
 
-**Setup for BYOK/self-hosted**: go to **Settings → AI**, choose a provider (Gemini or DeepSeek), enter your API key and model. For hosted: a server-side key is provided; you can override it with your own.
+**Setup for BYOK/self-hosted**: go to **Settings → Advanced → AI assistant**, choose a provider (Gemini or DeepSeek), enter your API key and model. For hosted: a server-side key is provided; you can override it with your own.
 
 ---
 
@@ -157,25 +155,15 @@ All integrations are optional. Core budgeting works without any of them.
 
 ### Google Drive (Backup & Restore)
 
-Go to **Settings → Google Workspace**:
-1. Connect a Google Drive folder.
-2. **Backup**: saves `budget.json` to Drive.
-3. **Restore**: loads from the saved file.
+Go to **Settings → Backup and restore** and turn on Google Drive backup. A copy is saved after each change. Save a backup before you clear or replace data.
 
-Good practice: run a Drive backup before any bulk import or wipe.
+### Google Sheet
 
-### Google Sheets (Import and Sync)
-
-Go to **Settings → Google Workspace**:
-1. Connect a Google Sheet with the Drive picker.
-2. Configure tab names and column mappings for expenses, income, and categories.
-3. **Pull**: import rows from the sheet.
-4. Pull again whenever you like: only new rows are added, and the sheet is never changed.
-5. Optional: enable auto-sync for ongoing background updates.
+Go to **Settings → Google Sheet**, paste the link, check what was found and tap **Import**. Any layout works and the sheet is never changed. Tap **Refresh** whenever you like. Details are in the [Feature Guide](feature-guide.md#google-sheet).
 
 ### Bank Feeds (Plaid / Teller)
 
-Go to **Settings → Finance Feeds**:
+Go to **Settings → Bank**:
 1. Enter your Plaid or Teller credentials.
 2. Connect your bank accounts via the provider's secure link flow.
 3. Sync transactions automatically.
@@ -183,7 +171,7 @@ Go to **Settings → Finance Feeds**:
 
 ### AI Provider
 
-Go to **Settings → AI**:
+Go to **Settings → Advanced → AI assistant**:
 - Choose Gemini or DeepSeek.
 - Enter your API key.
 - Select the model.
@@ -192,21 +180,15 @@ Go to **Settings → AI**:
 
 ## 11. Import and Export Data
 
-**Data Hub** (upload icon in the header toolbar):
-- Quick access to import from CSV/Excel or Google Sheets.
-- Check for new sheet data and pull updates.
-
-**Settings → Data** (full import/export hub):
-- Import any domain: Expense Categories, Income Categories, Expense History, Income Records.
-- Preview imports before committing — see new, duplicate, warning, and invalid records.
-- Export any domain as CSV or full budget as JSON.
-- View import history with timestamps and record counts.
+- **Settings → Import a file**: Excel or CSV. You see what was found, and what was skipped, before anything is saved.
+- **Settings → Export**: Excel or CSV files.
+- **Settings → Backup and restore**: one file with everything.
 
 ---
 
 ## 12. Verify Your Setup (Self-Hosted Only)
 
-After configuring environment variables and optional providers, check **Settings → Setup** for a diagnostic overview:
+After configuring environment variables and optional providers, check **Settings → Advanced → Server setup** for a diagnostic overview:
 
 - Supabase configuration status.
 - AI server key configuration.
@@ -215,7 +197,7 @@ After configuring environment variables and optional providers, check **Settings
 
 Each check is public-safe — no secrets are exposed.
 
-This tab only appears when `VITE_SELF_HOSTED=true`.
+This row only appears when `VITE_SELF_HOSTED=true`.
 
 ---
 

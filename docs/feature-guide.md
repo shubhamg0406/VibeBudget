@@ -18,7 +18,6 @@ The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mob
 
 Additional access points in the header toolbar:
 - **Search bar** (desktop): context-sensitive search for the current view.
-- **Upload icon**: opens the Data Hub import panel.
 - **Profile avatar**: opens the profile menu — shows your name and email, Sign Out button.
 - **Docs link** (sidebar bottom): opens the built-in documentation viewer.
 - **AI Chat button** (bottom-right floating): opens the AI chat panel.
@@ -172,11 +171,11 @@ Click the **scan** icon (receipt with camera) to open document OCR:
 - Upload a receipt, invoice, or statement image.
 - AI extracts transaction details (vendor, amount, date, category suggestion).
 - Review and confirm before committing.
-- Requires an AI provider configured in Settings → AI.
+- Requires an AI provider configured in Settings → Advanced → AI assistant.
 
 ### Sheet Refresh
 
-If a Google Sheets import mapping is configured (via Settings → Data), a **refresh** icon appears in the toolbar. Click to pull the latest rows from the mapped sheet without opening Settings.
+When a Google Sheet is connected, **Refresh** brings in new and edited rows. If something needs a look first, the review screen opens.
 
 ### Multi-Currency Display
 
@@ -289,310 +288,84 @@ Chat history persists for the duration of your browser session (via `sessionStor
 ### Provider Setup
 
 - **Hosted**: a server-side Gemini key is pre-configured. Chat works without any user configuration.
-- **Self-Hosted / BYOK**: configure your own key in **Settings → AI** (Gemini or DeepSeek). Your key is stored client-side and sent directly to the AI API.
-
----
-
-## Data Hub (Quick Import)
-
-Access via the **upload icon** in the header toolbar (visible from any view).
-
-A fast-access panel for the most common import operations without entering Settings.
-
-### CSV / Excel Import
-
-1. Click **Import CSV/Excel**.
-2. Drag and drop or pick a file.
-3. Select the data type (Expenses, Income, Expense Categories, Income Categories).
-4. Preview results: new records, duplicates, warnings, invalid rows.
-5. Commit to import.
-
-Supported formats: `.csv`, `.xlsx`.
-
-### Google Sheets Import
-
-1. Click **Import from Google Sheets**.
-2. If not connected, connect your Google account first.
-3. Select or paste the spreadsheet URL.
-4. Configure column mapping.
-5. Pull data.
-
-### Sheet Refresh (Delta Pull)
-
-If a Google Sheets mapping is saved:
-- **Check for new data**: queries the sheet for rows added since the last import.
-- Shows count of new expenses and income rows.
-- **Pull new data**: imports only the new rows (incremental, not a full re-import).
+- **Self-Hosted / BYOK**: configure your own key in **Settings → Advanced → AI assistant** (Gemini or DeepSeek). Your key is stored client-side and sent directly to the AI API.
 
 ---
 
 ## Settings
 
-Accessible from the **Settings** nav item (gear icon).
+One page with four groups. Each row shows its current state and opens one screen. Links to the earlier tabs still work.
+
+### Budget
+
+#### Categories and targets
+
+Add, rename or delete categories and set a monthly target. Entries keep their category name when a category is deleted.
+
+#### Currency
+
+Choose your main currency. Totals are converted to it, and entries keep the currency you typed. For each other currency, pick a rate: **Live** (Yahoo Finance, refreshed after 24 hours), **Fixed** (you type it) or **Per Transaction** (kept from the day you added the entry).
+
+### Connections
+
+#### Google Sheet
+
+Reads your sheet and never changes it. Any layout works: separate tabs, one list with a type column, signed amounts, debit and credit columns, or a grid with months.
+
+1. Paste the link of a sheet that is shared with “Anyone with the link”, or connect Google for a private one.
+2. Check the review screen: how many expenses, income entries, categories and targets were found, a few sample rows, and what was skipped and why. Switch off what you don't want.
+3. Tap **Import**. Nothing is saved before that.
+
+After that, **Refresh** (here or under Transactions) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
+
+- Refreshing twice changes nothing. Two identical purchases on one day stay two entries.
+- Only entries that came from this sheet are edited or removed. Entries from a bank, a file or your own hand are never touched.
+- Rows that look the same as entries from elsewhere are counted, and you choose whether to add them.
+- What you delete or rename in the app stays that way.
+- **Undo** takes back the last import. If an import fails halfway, nothing is kept.
+- If a column was read wrongly, open **Something looks wrong?** on the review screen and pick the right one.
+
+#### Bank
+
+Connect Plaid or Teller with your own keys, then **Sync now**. Keys are forgotten when you close the app. Under **Category matching** you can say which category a bank label belongs to. Disconnecting keeps the entries.
+
+### Your data
+
+#### Import a file
+
+Excel or CSV, with the same review screen and undo as a Google Sheet. Sample files are on the same screen.
+
+#### Export
+
+Excel or CSV files (zip), with a choice of lists. An exported file can be imported again.
+
+#### Backup and restore
+
+- **Save a backup** downloads everything as one JSON file. Bank keys are not in it.
+- **Restore from a file** adds what is missing. **Replace everything** first removes what is in the app and needs a typed confirmation.
+- **Google Drive backup** saves a copy after each change.
+
+### Account
+
+Sign out, or delete the account and all its data for good.
+
+### Advanced
+
+- **AI assistant**: use your own Gemini or DeepSeek key for chat and receipts. It is saved in your profile. Without one, the server's key is used when there is one.
+- **Clear data**: remove all expenses or income, or reset categories. The screen says what you lose and asks you to type DELETE.
+- **Server setup** (only when `VITE_SELF_HOSTED=true`): shows which parts of the server are set up, without showing keys.
 
 ---
 
-### Settings → Data
+## Onboarding
 
-Full import/export hub organized by data domain.
+Three steps for new users:
 
-**Domains:**
+1. **Currency**
+2. **Your entries**: from a Google Sheet, from a file, or by hand
+3. **Done**
 
-| Domain | What it contains |
-|--------|-----------------|
-| Expense Categories | Category names and monthly targets |
-| Income Categories | Income category names and targets |
-| Expense History | All expense transactions |
-| Income Records | All income transactions |
-
-**Import from CSV**:
-1. Select a domain.
-2. Upload a CSV file.
-3. Enable **Upsert** to update existing records matched by ID (default: on for transactions, off for categories).
-4. Preview: counts of New, Duplicate, Warning, and Invalid records are shown before committing.
-5. Commit to finalize the import.
-
-**Import from Google Sheets** (full mapping):
-- Opens the Google Sheet Importer flow.
-- Connect a sheet, configure tab names and column mappings, pull data.
-
-**Export**:
-- **Export CSV**: downloads the selected domain as a `.csv` file.
-- **Export JSON**: downloads the full budget as a `.json` file (all domains combined).
-
-**Import History**:
-- Timestamped log of every import action.
-- Shows source (CSV or Google Sheet), domain, and counts (imported, skipped, invalid).
-- Persisted in `localStorage` across sessions.
-
-**Live Sync mode**: configure a Google Sheet URL for ongoing sync rather than one-time pull. Switch between **One-time** and **Live Sync** modes with the toggle at the top of the Data tab.
-
----
-
-### Settings → Categories
-
-Manage all expense and income categories.
-
-**Expense Categories**:
-- **Add**: enter a category name and click Add.
-- **Rename**: click the edit icon on any category row.
-- **Monthly Target**: set or change the budget target amount for the category.
-- **Delete**: remove a category. Existing transactions referencing the category retain their category name as a string; they are not deleted.
-
-**Income Categories**:
-- Same operations: add, rename, set target, delete.
-- Income targets appear in the Income Targets section of the Dashboard.
-
-**Tips**:
-- Categories are case-insensitive for matching purposes; "groceries" and "Groceries" merge in the Dashboard.
-- Changing a target takes effect immediately in Dashboard and Stats.
-
----
-
-### Settings → Currency
-
-Multi-currency support configuration.
-
-**Base Currency**:
-- The currency all amounts display in across the Dashboard, Stats, and export.
-- Choose from a full list of supported currencies (ISO 4217).
-- Changing the base currency prompts confirmation. Existing transaction amounts are unchanged; only the display conversion changes.
-
-**Exchange Rates**:
-Currencies detected in your transaction data appear here automatically.
-
-For each secondary currency, configure the exchange rate mode:
-
-| Mode | Description |
-|------|-------------|
-| **Live** | Auto-fetched from Yahoo Finance. Refreshes on demand or when stale (>24 hours). |
-| **Fixed** | You enter the rate manually. Stays fixed until you change it. |
-| **Per Transaction** | The rate is captured at the time each transaction was added. No conversion needed. |
-
-- **Refresh** button (Live mode): fetches the latest rate for that currency immediately.
-- **Missing coverage alert**: shown if transactions use a currency with no exchange rate configured.
-- **Stale rate alert**: shown if a Live rate has not been refreshed in over 24 hours.
-
----
-
-### Settings → Google Workspace
-
-Connect Google Drive and Google Sheets.
-
-#### Google Drive
-
-**Connect**:
-- Click **Connect Google Drive Folder**.
-- Authorize VibeBudget with your Google account.
-- Pick a folder. The folder path is shown once connected.
-
-**Backup**:
-- Click **Backup to Drive**.
-- Saves `budget.json` (all domains) to the connected folder.
-- The last backup timestamp is shown.
-
-**Restore**:
-- Click **Load from Drive**.
-- Loads `budget.json` from the connected folder.
-- Shows a preview of what will be imported before committing.
-
-**Disconnect**:
-- Unlinks the folder. Existing backup files remain in Drive.
-
-#### Google Sheets
-
-**Connect**:
-- Click **Connect Google Sheets** or use the Drive picker to select a spreadsheet.
-- Authorize if prompted.
-
-**Sheet Configuration**:
-- **Sheet tab names**: set the tab name for each domain (Expenses, Income, Expense Categories, Income Categories). Defaults: "Expenses", "Income", "Expense Categories", "Income Categories".
-- **Column mappings**: for each domain, map the spreadsheet columns to VibeBudget fields. Preview the first few rows of each tab to confirm alignment.
-
-**Pull (Import)**:
-- **Incremental**: imports only rows not seen in previous pulls. Uses a cursor to track progress.
-- **Full**: compares every row, and can remove entries whose sheet row has changed or gone if you tick the box in the preview.
-
-Data flows one way: the sheet is never changed.
-
-**Auto-sync**:
-- Toggle to enable periodic background sync.
-- Set sync interval in seconds.
-
-**Low-Quota Mode**:
-- Reduces API call frequency for accounts near Google API request limits.
-- Enable if you see quota errors in the sync log.
-
-**Status indicators**: last sync timestamp, last validation timestamp, and error messages for each domain.
-
----
-
-### Settings → Finance Feeds
-
-Connect bank accounts via Plaid or Teller for automatic transaction import.
-
-#### Plaid
-
-**Setup**:
-1. Enter your **Plaid Client ID** and **Secret**.
-2. Choose your Plaid environment (**Sandbox** for testing, **Development** or **Production** for real accounts).
-3. Click **Connect** to launch the Plaid Link flow.
-4. Authenticate with your bank inside the Plaid modal.
-
-**Sync**:
-- Click **Sync Transactions** to pull the latest transactions from Plaid.
-- New transactions are added as expenses with a `plaid` import source tag.
-
-**Category Mapping**:
-- Map Plaid's category labels to your VibeBudget expense categories.
-- Add a mapping row for each Plaid category you want to categorize automatically.
-
-**Accounts**:
-- Click **Fetch Accounts** to see connected accounts and their balances.
-
-**Disconnect**:
-- Removes Plaid credentials and connection. Imported transactions are not deleted.
-
-#### Teller
-
-**Setup**:
-1. Enter your **Teller App ID**, **certificate**, **private key**, and choose your Teller environment.
-2. Click **Connect** to launch the Teller Connect flow.
-3. Authenticate with your bank.
-
-**Sync**:
-- Click **Sync Transactions** to pull the latest transactions.
-- New transactions are added as expenses with a `teller` import source tag.
-
-**Category Mapping**:
-- Same as Plaid: map Teller category labels to VibeBudget categories.
-
-**Accounts**:
-- Click **Fetch Accounts** to see connected accounts.
-
-**Disconnect**:
-- Removes Teller credentials. Imported transactions are not deleted.
-
----
-
-### Settings → AI
-
-Configure the AI provider for the AI Chat panel and document OCR.
-
-**Provider options**:
-- **Gemini** (Google): supports `gemini-2.5-flash`, `gemini-2.0-flash`, `gemini-1.5-pro`, and others.
-- **DeepSeek**: supports DeepSeek Chat and DeepSeek Reasoner models.
-
-**Setup**:
-1. Choose a provider from the dropdown.
-2. Select a model.
-3. Enter your API key.
-4. Click **Save**.
-
-**Key storage**: your API key is stored client-side (in `localStorage`) and sent directly from your browser to the AI API. It is not stored on VibeBudget servers.
-
-**Hosted behavior**: the official hosted deployment ships with a server-side Gemini key. The AI Chat works without any user configuration. If you add your own key here, it overrides the server key for your account.
-
----
-
-### Settings → Maintenance
-
-Controlled data cleanup. All operations in this tab are destructive and irreversible.
-
-**Per-Domain Wipe**:
-
-| Domain | What is deleted |
-|--------|----------------|
-| Expense Categories | All expense categories and their targets |
-| Income Categories | All income categories and their targets |
-| Expense History | All expense transactions |
-| Income Records | All income transactions |
-
-For each domain:
-1. Click **Wipe [Domain]**.
-2. A confirmation dialog appears showing what will be deleted.
-3. Prompted to export first (recommended).
-4. Type the required confirmation phrase exactly.
-5. Click Confirm. A 15-second countdown allows cancellation.
-
-**Export Before Wipe**: always export a backup before wiping, especially for transactions. Use the **Export** button in the confirmation dialog, or go to Settings → Data first.
-
-**Delete Account**:
-- Permanently deletes your account and all associated data from the server.
-- Requires typing your email address as confirmation.
-- Irreversible. Your data cannot be recovered after this action.
-
----
-
-### Settings → Setup (Self-Hosted Only)
-
-Diagnostic panel for self-hosted deployments. Visible only when `VITE_SELF_HOSTED=true`.
-
-Each check is read-only and public-safe — no credentials or secrets are displayed.
-
-| Check | What it verifies |
-|-------|-----------------|
-| Supabase | The project URL, public key and service role key are set |
-| AI Server Key | `GEMINI_API_KEY` or equivalent is configured server-side |
-| Owner Claim | The current signed-in user has claimed this installation |
-| Feature Summary | Which server features are available given current configuration |
-
-Use this panel after initial deployment to confirm everything is wired up correctly, or when troubleshooting missing features.
-
----
-
-## Onboarding Wizard
-
-Shown to new users after their first sign-in (until completed).
-
-Steps:
-1. **Welcome**: introduction to VibeBudget.
-2. **Currency**: choose base currency.
-3. **Budgets**: configure expense categories and monthly targets.
-4. **First Transaction**: add an initial expense or income record.
-5. **Done**: wizard complete.
-
-Progress is saved at each step, so you can close the wizard and return where you left off. Once completed, the wizard does not appear again.
+Progress is saved, and the wizard does not come back once it is finished.
 
 ---
 
@@ -610,7 +383,6 @@ Click **Docs** in the sidebar (desktop) or from the navigation to open the built
 
 - All interactive elements are keyboard-accessible.
 - Modal dialogs trap focus and close on Escape.
-- The Data Hub panel closes when clicking outside.
 - Animations use `motion/react` and respect `prefers-reduced-motion`.
 
 ---

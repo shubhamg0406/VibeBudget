@@ -2,7 +2,7 @@
 
 All providers are optional. Prices and terms change, so check the provider before you rely on them.
 
-## AI (Settings → AI)
+## AI (Settings → Advanced → AI assistant)
 
 | | Get a key | Cost |
 |---|---|---|
@@ -11,11 +11,11 @@ All providers are optional. Prices and terms change, so check the provider befor
 
 The key is saved in your profile. A question sends your transactions, income and categories to the provider.
 
-## Google Sheets and Drive (Settings → Connections)
+## Google Sheet and Drive (Settings → Google Sheet, Backup and restore)
 
-Free. Sheets are read-only: rows are pulled in and the sheet is never changed. Google access lasts about an hour, then you reconnect; your mapping is kept. Self-hosters: see [Self-hosting](self-hosting.md#2-google-sign-in).
+Free. A sheet shared with “Anyone with the link” needs no Google connection. For a private sheet, connect Google. Access lasts about an hour, then you connect again; your answers are kept. The sheet is never changed. Self-hosters: see [Self-hosting](self-hosting.md#2-google-sign-in).
 
-## Plaid (Settings → Bank Feeds)
+## Plaid (Settings → Bank)
 
 - **Sandbox** is free and uses made-up banks. Log in with `user_good` / `pass_good`.
 - **Production** (real banks) needs approval by Plaid. Newer US and Canadian teams have a free Trial plan with up to 10 bank connections; after that it is pay as you go.
@@ -23,7 +23,7 @@ Free. Sheets are read-only: rows are pulled in and the sheet is never changed. G
 
 Enter your client ID and secret, then connect. OAuth banks may also need your website added under Allowed redirect URIs in the Plaid dashboard.
 
-## Teller (Settings → Bank Feeds)
+## Teller (Settings → Bank)
 
 - **Sandbox** is free and needs only an application ID. Log in with `username` / `password`.
 - **Development** is free for up to 100 connections to real US banks. It needs the certificate and private key from the Teller dashboard.
