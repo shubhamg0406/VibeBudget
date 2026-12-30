@@ -8,6 +8,7 @@ import {
   LogIn,
   LogOut,
   Settings as SettingsIcon,
+  Sparkles,
   User,
   Wallet2
 } from "lucide-react";
@@ -23,6 +24,7 @@ interface LayoutProps {
   currentView: View;
   onNavigate: (view: View, section?: SettingsScreen) => void;
   onOpenDocs?: () => void;
+  onOpenAssistant?: () => void;
 }
 
 const PAGE_META: Record<View, { title: string }> = {
@@ -43,7 +45,7 @@ const VIEW_PATHS: Record<View, string> = {
   docs: "/docs",
 };
 
-export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onOpenDocs }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onOpenDocs, onOpenAssistant }) => {
   const { user, signIn, logout } = useFirebase();
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -131,6 +133,11 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
             <h2 className="text-lg font-semibold tracking-tight text-[var(--app-text)]">{pageMeta.title}</h2>
 
             <div className="flex items-center gap-3">
+              {user && onOpenAssistant && (
+                <button onClick={onOpenAssistant} aria-label="Open AI assistant" title="Ask the AI assistant" className="flex h-11 w-11 items-center justify-center rounded-full text-fintech-accent hover:bg-[var(--app-hover)]">
+                  <Sparkles size={20} />
+                </button>
+              )}
                 <button
                   onClick={() => setShowProfileMenu((value) => !value)}
                   className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border bg-[var(--app-panel-strong)]"

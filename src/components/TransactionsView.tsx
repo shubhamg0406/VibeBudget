@@ -258,6 +258,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           )}
           <button
             type="button"
+            onClick={() => setShowBulkAdd(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-[var(--app-panel)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-fintech-accent transition-colors hover:bg-fintech-accent/10"
+            style={{ borderColor: "var(--app-border)" }}
+            title="Add several entries from a photo or a file"
+          >
+            <ScanLine size={15} />
+            <span>Scan</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowDuplicatePanel((prev) => !prev)}
             className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
               showDuplicatePanel
@@ -804,16 +814,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       </section>
 
       {/* Floating Action Button */}
-      <div className="pointer-events-none fixed bottom-24 right-24 z-40 lg:bottom-8 lg:right-28 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setShowBulkAdd(true)}
-          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--app-panel)] text-fintech-accent shadow-lg transition-all hover:bg-fintech-accent/10 hover:scale-105 active:scale-95"
-          style={{ borderColor: "var(--app-border)" }}
-          title="Scan / bulk import from file or photo"
-        >
-          <ScanLine size={20} />
-        </button>
+      <div className="pointer-events-none fixed bottom-24 right-4 z-40 lg:bottom-8 lg:right-8">
         <FAB onClick={() => setShowAddModal(true)} className="pointer-events-auto" />
       </div>
 

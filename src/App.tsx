@@ -73,6 +73,7 @@ export default function App() {
   };
 
   // Default date range: This Month
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange>(() => getPresetDateRange("this-month"));
   const effectiveDateRange = resolveDateRange(dateRange);
 
@@ -271,6 +272,7 @@ export default function App() {
     <>
       <Layout
         currentView={view}
+        onOpenAssistant={() => setAssistantOpen(true)}
         onNavigate={onNavigate}
         onOpenDocs={() => window.open("/docs", "_blank", "noopener,noreferrer")}
       >
@@ -284,7 +286,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
-      <AiChat />
+      <AiChat isOpen={assistantOpen} onClose={() => setAssistantOpen(false)} />
       {!onboardingCompleted && (
         <OnboardingWizard
           onComplete={() => undefined}
