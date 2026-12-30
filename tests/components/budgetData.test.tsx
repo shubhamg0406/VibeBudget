@@ -96,8 +96,10 @@ describe("accounts and entries", () => {
     const refs = [{ type: "expense" as const, id: a.id }, { type: "expense" as const, id: b.id }, { type: "income" as const, id: work.id }];
 
     local.failNext(/PATCH \/rest\/v1\/income/);
-    await expect(run(() => budget.deleteEntries(refs))).rejects.toThrow("simulated outage");
-    await waitFor(() => expect(budget.transactions.map((item) => item.vendor)).toEqual(["C"])); expect(budget.income).toHaveLength(1);
+    // Caught inside, because React's act drops the screen updates of an action that throws.
+    const problem = await run(() => budget.deleteEntries(refs).then(() => null, (error: Error) => error.message));
+    expect(problem).toMatch("simulated outage");
+    expect(budget.transactions.map((item) => item.vendor)).toEqual(["C"]); expect(budget.income).toHaveLength(1);
     await run(() => budget.deleteEntries(refs));
     expect(budget.income).toEqual([]); expect(await live("transactions")).toHaveLength(1);
 
