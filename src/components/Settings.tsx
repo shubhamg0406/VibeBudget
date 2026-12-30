@@ -4,6 +4,7 @@ import { lastBackupAt } from "../utils/exportData";
 import { CategoryManager } from "./CategoryManager";
 import { CurrencySettings } from "./CurrencySettings";
 import { SetupStatus } from "./SetupStatus";
+import { AccountScreen } from "./settings/AccountScreen";
 import { AiScreen } from "./settings/AiScreen";
 import { BackupScreen } from "./settings/BackupScreen";
 import { BankScreen } from "./settings/BankScreen";
@@ -35,7 +36,6 @@ const useStates = (): SettingsStates => {
 };
 
 export const Settings: React.FC<{ screen: SettingsScreen | null; reviewNow?: boolean; onOpen: (screen: SettingsScreen | null) => void }> = ({ screen, reviewNow, onOpen }) => {
-  const { logout } = useFirebase();
   const states = useStates();
   const showSetup = import.meta.env.VITE_SELF_HOSTED === "true";
   const back = () => onOpen(null);
@@ -49,10 +49,11 @@ export const Settings: React.FC<{ screen: SettingsScreen | null; reviewNow?: boo
     case "import": return <FileScreen onBack={back} />;
     case "export": return <ExportScreen onBack={back} />;
     case "backup": return <BackupScreen onBack={back} />;
-    case "delete-account": return <DeleteAccountScreen onBack={back} />;
+    case "account": return <AccountScreen onBack={back} onDelete={() => onOpen("delete-account")} />;
+    case "delete-account": return <DeleteAccountScreen onBack={() => onOpen("account")} />;
     case "ai": return <AiScreen onBack={back} />;
     case "clear-data": return <ClearDataScreen onBack={back} />;
     case "setup": if (showSetup) return <Screen title="Server setup" intro="Shows which parts of this server are set up. No keys are shown." onBack={back}><SetupStatus /></Screen>;
   }
-  return <SettingsHome states={states} showSetup={showSetup} onOpen={onOpen} onSignOut={() => void logout()} />;
+  return <SettingsHome states={states} showSetup={showSetup} onOpen={onOpen} />;
 };

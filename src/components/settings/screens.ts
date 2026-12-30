@@ -1,6 +1,6 @@
-export type SettingsScreen = "categories" | "currency" | "google-sheet" | "bank" | "import" | "export" | "backup" | "delete-account" | "ai" | "clear-data" | "setup";
+export type SettingsScreen = "categories" | "currency" | "google-sheet" | "bank" | "import" | "export" | "backup" | "account" | "delete-account" | "ai" | "clear-data" | "setup";
 
-const SCREENS: SettingsScreen[] = ["categories", "currency", "google-sheet", "bank", "import", "export", "backup", "delete-account", "ai", "clear-data", "setup"];
+const SCREENS: SettingsScreen[] = ["categories", "currency", "google-sheet", "bank", "import", "export", "backup", "account", "delete-account", "ai", "clear-data", "setup"];
 
 /** Addresses of the earlier version, so that bookmarks and links keep working. */
 const OLD_ADDRESSES: Record<string, SettingsScreen> = {

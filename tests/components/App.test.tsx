@@ -124,7 +124,7 @@ describe("App", () => {
     expect(await screen.findByText("2 entries added, 1 entry updated.")).toBeInTheDocument();
     answer = { status: "review" };
     fireEvent.click(screen.getByRole("button", { name: "Refresh from Google Sheet" }));
-    expect(await screen.findByRole("heading", { name: "Check before importing" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "What changed" })).toBeInTheDocument();
   });
 
   it("has no refresh button without a sheet", () => {

@@ -214,7 +214,7 @@ export interface FirebaseContextType {
   prepareSheetImport: (spreadsheetId?: string) => Promise<{ deletedIds: Set<string>; budget: Budget }>;
   importSheet: (plan: SheetPlan, connection?: SheetConnection) => Promise<void>;
   /** "review" means that something needs a look first, so nothing was saved. */
-  refreshSheet: () => Promise<{ status: "review" } | { status: "done"; added: number; changed: number }>;
+  refreshSheet: () => Promise<{ status: "review" } | { status: "done"; added: number; changed: number; plan?: SheetPlan }>;
   undoLastImport: () => Promise<void>; disconnectSheet: () => Promise<void>;
   restoreSheetConnection: (state: SheetState | null) => Promise<void>;
   backingUp: boolean; isSyncing: boolean; lastSynced: Date | null; driveConnection: DriveConnection | null;
@@ -754,10 +754,11 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!connection) throw new Error("Connect a Google Sheet first.");
     const reading = readWorkbook(await readSheet(connection.spreadsheetId, connection.access), connection.corrections);
     const { budget, deletedIds } = await prepareSheetImport(connection.spreadsheetId);
-    const plan = planImport({ reading, budget, deletedIds, connection, switches: connection.switches, addLookalikes: connection.addLookalikes, source: "google_sheet", normalizeName: normalizeCategoryName });
+    const plan = planImport({ reading, budget, deletedIds, connection, switches: connection.switches, addLookalikes: connection.addLookalikes, source: "google_sheet", normalizeName: normalizeCategoryName,
+      currency: connection.currency && connection.currency !== preferencesRef.current.baseCurrency ? connection.currency : undefined });
     if (needsReview(reading, plan, connection)) return { status: "review" };
     await importSheet(plan, nextConnection(connection, reading, plan));
-    return { status: "done", added: plan.added, changed: plan.changed };
+    return { status: "done", added: plan.added, changed: plan.changed, plan };
   };
 
   const undoLastImport = async () => {

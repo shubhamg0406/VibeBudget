@@ -10,7 +10,7 @@ export const DeleteAccountScreen: React.FC<{ onBack: () => void }> = ({ onBack }
   const [saved, setSaved] = useState(false);
   const loses = `${transactions.length.toLocaleString("en")} expenses, ${income.length.toLocaleString("en")} income entries, ${expenseCategories.length + incomeCategories.length} categories, and all targets and connections`;
   return (
-    <Screen title="Delete account" intro={user?.email ? `Signed in as ${user.email}` : undefined} onBack={onBack}>
+    <Screen title="Delete account" intro={user?.email ? `Signed in as ${user.email}` : undefined} onBack={onBack} backLabel="Account">
       <section className={`${card} space-y-3 p-4 text-sm leading-relaxed`}>
         <p><strong>This erases for good:</strong> {loses}.</p>
         <p>Files in your Google Drive and your Google Sheet are not touched. If you sign in again later, you start empty.</p>

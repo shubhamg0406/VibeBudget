@@ -78,7 +78,7 @@ test("boots in mock mode, navigates core views, and can add an expense", async (
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" }).first()).toBeVisible();
   await page.getByRole("button", { name: /^Google Sheet/ }).click();
-  await expect(page.getByLabel("Paste the link to your sheet")).toBeVisible();
+  await expect(page.getByLabel(/paste the link/i)).toBeVisible();
   await page.goto("/settings/google-workspace");
   await expect(page).toHaveURL(/\/settings\/google-sheet$/);
 

@@ -40,7 +40,14 @@ export interface PlanInput {
   deletedIds?: Set<string>;
   connection?: SheetConnection | null;
   normalizeName?: (name: string) => string;
+  /** Set when the sheet's amounts are not in the main currency. */
+  currency?: string;
+  /** Take out entries of the older version that match no row. */
+  removeOlder?: boolean;
 }
+
+export interface EntryValues { date: string; name: string; amount: number; category: string; notes: string; currency?: string }
+export interface EntryChange { kind: EntryKind; before?: EntryValues; after?: EntryValues }
 
 export interface SheetPlan {
   tag: string; title: string; isFirstImport: boolean;
@@ -50,6 +57,8 @@ export interface SheetPlan {
   targets: Array<{ kind: EntryKind; category: ExpenseCategory; oldTarget: number }>;
   categoryMap: SheetConnection["categoryMap"];
   added: number; changed: number; removed: number; unchanged: number;
+  /** The entries behind those counts, with old and new values. */
+  changes: { added: EntryChange[]; changed: EntryChange[]; removed: EntryChange[] };
   lookalikes: number; deletedInApp: number;
   /** Entries of the older Google Sheets version that are linked to their row, and those that match none. */
   linked: number; olderUnmatched: number;
@@ -59,9 +68,41 @@ export interface SheetPlan {
 
 const FALLBACK: Record<EntryKind, string> = { expense: "Misc.", income: "Other" };
 const looks = (kind: EntryKind, date: string, name: string, amount: number) => [kind, date, key(name), Number(amount).toFixed(2)].join("\u0001");
+const plain = ({ date, name, amount, category, notes, currency }: EntryValues): EntryValues => ({ date, name, amount: Number(amount), category, notes, ...(currency ? { currency } : {}) });
+
+// ── The older version ──
+// It named each entry after the content of its row, so a row is still recognised after the entry was edited in the app.
+const olderHash = (value: string) => {
+  let result = 2166136261;
+  for (let index = 0; index < value.length; index += 1) { result ^= value.charCodeAt(index); result = Math.imul(result, 16777619); }
+  return (result >>> 0).toString(36);
+};
+const olderId = (kind: EntryKind, item: EntryValues, category = item.category) =>
+  `sheet-${kind}-${olderHash([item.date, ...[item.name, Number(item.amount).toFixed(2), category, item.notes].map((text) => text.trim().replace(/\s+/g, " ").toLowerCase())].join("|"))}`;
+const isOlder = (item: { id: string; source?: string; sourceId?: string }) => !item.id.startsWith("gs-") && (item.source === "google_sheet" || /^sheet-(expense|income)-/.test(item.sourceId || ""));
+
+/** Finds which new row an old one turned into: they still share most fields. The closest kind of match goes first. */
+const PAIR_BY: Array<(item: EntryValues) => string> = [
+  (item) => [item.date, key(item.name), Number(item.amount).toFixed(2)].join("\u0001"), (item) => [item.date, key(item.name)].join("\u0001"),
+  (item) => [item.date, Number(item.amount).toFixed(2)].join("\u0001"), (item) => [key(item.name), Number(item.amount).toFixed(2), key(item.category)].join("\u0001"),
+];
+const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+const pairUp = <T extends EntryValues, R extends { entry: SheetEntry }>(before: T[], after: R[]): Map<R, T> => {
+  const pairs = new Map<R, T>(); const used = new Set<T>();
+  for (const by of PAIR_BY) {
+    const waiting = new Map<string, R[]>();
+    for (const row of after) if (!pairs.has(row)) { const id = by(row.entry); waiting.set(id, [...(waiting.get(id) || []), row]); }
+    for (const item of before) {
+      if (used.has(item)) continue;
+      const options = waiting.get(by(item)) || []; const index = options.findIndex((row) => daysApart(item.date, row.entry.date) <= 31);
+      if (index >= 0) { pairs.set(options.splice(index, 1)[0], item); used.add(item); }
+    }
+  }
+  return pairs;
+};
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
-export const planImport = ({ reading, budget, switches, addLookalikes, source, deletedIds = new Set(), connection, normalizeName = clean }: PlanInput): SheetPlan => {
+export const planImport = ({ reading, budget, switches, addLookalikes, source, deletedIds = new Set(), connection, normalizeName = clean, currency, removeOlder }: PlanInput): SheetPlan => {
   const tag = source === "csv" ? fileTag(reading) : sheetTag(reading.spreadsheetId);
   const isSheet = source === "google_sheet";
   const isFirstImport = !isSheet || !connection?.lastRefreshAt;
@@ -101,64 +142,87 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
   for (const [name, value] of Object.entries(known)) categoryMap[name] ??= value;
 
   // ── Entries ──
-  const existing = { expense: budget.transactions.map((item) => ({ id: item.id, date: item.date, name: item.vendor, amount: item.amount, category: item.category_name, notes: item.notes || "", source: item.import_source })),
-    income: budget.income.map((item) => ({ id: item.id, date: item.date, name: item.source, amount: item.amount, category: item.category, notes: item.notes || "", source: item.import_source })) };
+  const existing = { expense: budget.transactions.map((item) => ({ id: item.id, date: item.date, name: item.vendor, amount: item.amount, category: item.category_name, notes: item.notes || "", source: item.import_source, sourceId: item.source_id, currency: item.currency })),
+    income: budget.income.map((item) => ({ id: item.id, date: item.date, name: item.source, amount: item.amount, category: item.category, notes: item.notes || "", source: item.import_source, sourceId: item.source_id, currency: item.currency })) };
   const plan: SheetPlan = {
     tag, title: reading.title, isFirstImport, transactions: [], income: [], hide: { transactions: [], income: [] }, newCategories: created, targets, categoryMap,
-    added: 0, changed: 0, removed: 0, unchanged: 0, lookalikes: 0, deletedInApp: 0, linked: 0, olderUnmatched: 0, warnings: [],
+    added: 0, changed: 0, removed: 0, unchanged: 0, changes: { added: [], changed: [], removed: [] }, lookalikes: 0, deletedInApp: 0, linked: 0, olderUnmatched: 0, warnings: [],
   };
   const sheetRows = withIds(reading.entries, tag);
   for (const kind of kinds) {
     const hide = kind === "expense" ? plan.hide.transactions : plan.hide.income;
+    type Existing = typeof existing.expense[number];
     const own = existing[kind].filter((item) => isOwn(item.id));
     const ownIds = new Set(own.map((item) => item.id));
-    const others = new Map<string, Array<typeof existing.expense[number]>>();
-    let older = 0;
-    for (const item of existing[kind]) {
-      if (isOwn(item.id)) continue;
-      if (isSheet && item.source === "google_sheet" && !item.id.startsWith("gs-")) older += 1;
-      const same = looks(kind, item.date, item.name, item.amount);
-      others.set(same, [...(others.get(same) || []), item]);
-    }
+    const byLooks = (items: Existing[]) => { const found = new Map<string, Existing[]>(); for (const item of items) { const same = looks(kind, item.date, item.name, item.amount); found.set(same, [...(found.get(same) || []), item]); } return found; };
+    const older = new Set(isSheet ? existing[kind].filter((item) => !isOwn(item.id) && isOlder(item)) : []);
+    const others = byLooks(existing[kind].filter((item) => !isOwn(item.id) && !older.has(item)));
     const rows = sheetRows.filter(({ entry }) => entry.kind === kind);
     const rowIds = new Set(rows.map(({ id }) => id));
-    const fresh: Array<{ id: string; entry: SheetEntry }> = [];
-    for (const { entry, id } of rows) {
-      if (ownIds.has(id)) { plan.unchanged += 1; continue; }
-      if (!isFirstImport && deletedIds.has(id)) { plan.deletedInApp += 1; continue; }
-      const same = others.get(looks(kind, entry.date, entry.name, entry.amount)) || [];
-      const olderIndex = isSheet ? same.findIndex((item) => item.source === "google_sheet" && !item.id.startsWith("gs-")) : -1;
-      let category = findOrCreate(kind, clean(entry.category) || FALLBACK[kind]); let notes = entry.notes;
-      if (olderIndex >= 0) {
-        // The older version already imported this row. Replace it, keeping what was changed in the app.
-        const [match] = same.splice(olderIndex, 1);
-        hide.push(match.id); plan.linked += 1; older -= 1;
-        category = find(kind, match.category) || category; notes = match.notes || notes;
-      } else if (same.length > 0) {
-        same.shift(); plan.lookalikes += 1;
-        if (!addLookalikes) continue;
-      }
-      if (olderIndex < 0) fresh.push({ id, entry });
-      const shared = { id, date: entry.date, amount: entry.amount, currency: entry.currency, category_id: category.id, notes, import_source: source, source_id: tag };
-      if (kind === "expense") plan.transactions.push({ ...shared, vendor: entry.name, category_name: category.name });
-      else plan.income.push({ ...shared, source: entry.name, category: category.name });
-    }
-    plan.olderUnmatched += older;
+    let waiting = rows.filter(({ id }) => {
+      if (ownIds.has(id)) { plan.unchanged += 1; return false; }
+      if (!isFirstImport && deletedIds.has(id)) { plan.deletedInApp += 1; return false; }
+      return true;
+    });
+    const save = (id: string, item: EntryValues, category: ExpenseCategory) => {
+      const shared = { id, date: item.date, amount: item.amount, currency: item.currency || currency, category_id: category.id, notes: item.notes, import_source: source, source_id: tag };
+      if (kind === "expense") plan.transactions.push({ ...shared, vendor: item.name, category_name: category.name });
+      else plan.income.push({ ...shared, source: item.name, category: category.name });
+      return plain({ ...item, currency: shared.currency, category: category.name });
+    };
+    const categoryOf = (entry: SheetEntry) => findOrCreate(kind, clean(entry.category) || FALLBACK[kind]);
 
-    // ── Rows that left the sheet ──
+    // ── Entries of the older version take over the id of their row, so there is never a second copy ──
+    if (older.size > 0) {
+      /** `edited`: the app's values win. Otherwise the sheet's do, and the review shows what that changes. */
+      const link = (id: string, entry: SheetEntry, match: Existing, keepApp: boolean) => {
+        older.delete(match); hide.push(match.id); plan.linked += 1;
+        if (keepApp) { save(id, match, find(kind, match.category) || findOrCreate(kind, match.category || FALLBACK[kind])); return; }
+        const after = save(id, { ...entry, notes: entry.notes || match.notes, currency: entry.currency || match.currency }, categoryOf(entry));
+        plan.changed += 1; plan.changes.changed.push({ kind, before: plain(match), after });
+      };
+      const byOlderId = new Map<string, Existing[]>();
+      for (const item of older) { const id = (item.sourceId || "").replace(/^(sheet-\w+-\w+)-\d+$/, "$1"); if (/^sheet-/.test(id)) byOlderId.set(id, [...(byOlderId.get(id) || []), item]); }
+      waiting = waiting.filter(({ id, entry }) => {
+        const match = [entry.category, normalizeName(entry.category)].flatMap((category) => byOlderId.get(olderId(kind, entry, category)) || []).find((item) => older.has(item));
+        if (match) link(id, entry, match, true);
+        return !match;
+      });
+      const same = byLooks([...older]);
+      waiting = waiting.filter(({ id, entry }) => {
+        const match = same.get(looks(kind, entry.date, entry.name, entry.amount))?.shift();
+        if (!match) return true;
+        // Still exactly as the older version saved it, so a difference comes from the sheet.
+        const untouched = (match.sourceId || "").startsWith(olderId(kind, match));
+        const differs = key(normalizeName(entry.category)) !== key(match.category) || (entry.notes !== "" && key(entry.notes) !== key(match.notes));
+        link(id, entry, match, !(untouched && differs));
+        return false;
+      });
+      if (isFirstImport) {
+        const pairs = pairUp([...older], waiting);
+        waiting = waiting.filter((row) => { const match = pairs.get(row); if (match) link(row.id, row.entry, match, false); return !match; });
+      }
+      plan.olderUnmatched += older.size;
+      if (removeOlder) for (const item of older) { hide.push(item.id); plan.removed += 1; plan.changes.removed.push({ kind, before: plain(item) }); }
+    }
+
+    // ── New rows, and rows that left the sheet ──
+    const fresh = waiting.filter(({ entry }) => {
+      const same = others.get(looks(kind, entry.date, entry.name, entry.amount));
+      if (!same?.length) return true;
+      same.shift(); plan.lookalikes += 1;
+      return addLookalikes;
+    });
     const gone = isSheet ? own.filter((item) => !rowIds.has(item.id)) : [];
     hide.push(...gone.map((item) => item.id));
-    // A removed row and a new one that share most fields are one edited row.
-    const pairKeys = (date: string, name: string, amount: number, category: string) => [`1${date}\u0001${key(name)}`, `2${key(name)}\u0001${amount.toFixed(2)}\u0001${key(category)}`, `3${date}\u0001${amount.toFixed(2)}`];
-    const waiting = new Map<string, Set<string>>();
-    for (const { id, entry } of fresh) for (const pair of pairKeys(entry.date, entry.name, entry.amount, entry.category)) waiting.set(pair, (waiting.get(pair) || new Set()).add(id));
-    const paired = new Set<string>(); let changed = 0;
-    for (const item of gone) {
-      const match = pairKeys(item.date, item.name, Number(item.amount), item.category).flatMap((pair) => [...(waiting.get(pair) || [])]).find((id) => !paired.has(id));
-      if (match) { paired.add(match); changed += 1; }
+    const edited = pairUp(gone, fresh); const kept = new Set(edited.values());
+    for (const row of fresh) {
+      const after = save(row.id, row.entry, categoryOf(row.entry)); const before = edited.get(row);
+      if (before) plan.changes.changed.push({ kind, before: plain(before), after }); else plan.changes.added.push({ kind, after });
     }
-    const removed = gone.length - changed;
-    plan.changed += changed; plan.removed += removed; plan.added += fresh.length - changed;
+    for (const item of gone) if (!kept.has(item)) plan.changes.removed.push({ kind, before: plain(item) });
+    const removed = gone.length - edited.size;
+    plan.changed += edited.size; plan.removed += removed; plan.added += fresh.length - edited.size;
     const [one, many] = kind === "expense" ? ["expense", "expenses"] : ["income entry", "income entries"];
     if (own.length > 0 && rows.length === 0) plan.warnings.push(`No ${many} were found in the sheet this time. The tab may be missing, renamed or empty. All ${plural(own.length, one, many)} from this sheet would be removed.`);
     else if (removed > Math.max(5, own.length * 0.1)) plan.warnings.push(`${plural(removed, one, many)} of the ${own.length.toLocaleString("en")} that came from this sheet would be removed. That is more than usual.`);
@@ -177,10 +241,13 @@ export const needsReview = (reading: SheetReading, plan: SheetPlan, connection?:
   plan.isFirstImport || (plan.added > 50 && plan.added > plan.unchanged) || plan.removed > 0 || plan.warnings.length > 0 || plan.lookalikes > (connection?.lookalikes || 0) || reading.lists.some((list) => list.needsHelp?.length || list.unclearDate);
 
 /** What to remember after an import. */
-export const nextConnection = (connection: SheetConnection, reading: SheetReading, plan: SheetPlan): SheetConnection => ({
+export const nextConnection = ({ removeOlder: _once, ...connection }: SheetConnection, reading: SheetReading, plan: SheetPlan): SheetConnection => ({
   ...connection, title: reading.title, lastRefreshAt: new Date().toISOString(), categoryMap: plan.categoryMap, lookalikes: plan.lookalikes,
   tabs: reading.lists.filter((list) => list.count > 0 && connection.corrections[list.id]?.kind !== "ignore").map((list) => ({ title: list.tabTitle, kind: list.kind })),
 });
+
+/** Entries that came in through the older version's sheet import. */
+export const hasOlderEntries = (budget: Budget) => [...budget.transactions, ...budget.income].some((item) => isOlder({ id: item.id, source: item.import_source, sourceId: item.source_id }));
 
 export const ALL_SWITCHES: ImportSwitches = { expenses: true, income: true, categories: true, targets: true };
 

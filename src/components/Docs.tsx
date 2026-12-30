@@ -295,7 +295,8 @@ const CONTENTS: Record<string, React.ReactNode> = {
       <h1 className="text-2xl font-bold tracking-tight">Google Drive & Sheets</h1>
       <Card title="Google Sheets">
         <List items={[
-          "Open Settings → Google Sheet and paste the link. It works right away when the sheet is shared with “Anyone with the link”. For a private sheet, connect Google.",
+          "Open Settings → Google Sheet, connect Google and choose your sheet. It stays private. In the Android app, choose it once on the website first.",
+          "A sheet that is already shared by link can be read by pasting the link. Anyone who has that link can read the whole sheet, so do not share a private budget this way.",
           "Any layout works: separate tabs, one list, signed amounts, debit and credit columns, or a grid with months. The sheet is never changed.",
           "Refresh brings in new and edited rows. It asks first when rows would be removed or a tab is missing.",
           "Only entries from this sheet are changed. What you add, delete or rename in the app stays that way.",

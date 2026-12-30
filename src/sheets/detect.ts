@@ -1,4 +1,5 @@
 import type { EntryColumns, EntryField, EntryKind, EntryList, ListCorrections, SheetCategory, SheetCell, SheetEntry, SheetReading, SheetTab, SheetWorkbook } from "./types";
+import { findCurrencyMarks } from "./currency";
 import { cellText, clean, dateOrder, isBlank, key, monthNumber, readAmount, readDate, readMonth, toDay, usesCommaDecimals, yearIn, type DateHints } from "./values";
 
 /**
@@ -302,9 +303,13 @@ const readBlock = (block: Block, id: string, workbook: SheetWorkbook, incomeName
   const headers = block.headerless
     ? Array.from({ length: width(tab) }, (_, column) => ({ column, label: `Column ${column + 1}: ${cellText(tab.rows.find((row) => !isBlank(row[column]))?.[column])}` }))
     : filled(tab, block.headerRow, block).map(({ column, cell }) => ({ column, label: cellText(cell) }));
+  const samples: string[][] = [];
+  const sampleRows = Array.from({ length: Math.max(0, block.lastRow - block.firstRow + 1) }, (_, index) => block.firstRow + index).filter((row) => filled(tab, row, block).length > 1);
+  if (unclear) sampleRows.sort((a, b) => Number(cellText(at(tab, b, columns.date!)) === unclear) - Number(cellText(at(tab, a, columns.date!)) === unclear));
+  for (const row of sampleRows.slice(0, 3)) samples.push(headers.map(({ column }) => cellText(at(tab, row, column))));
   const unclearDate = unclear && localeDayFirst === undefined && correction.dayFirst === undefined ? unclear : undefined;
   return {
-    list: { id, tabId: tab.id, tabTitle: tab.title, kind, layout: "list", headerRow: block.headerRow, columns, headers, count: entries.length, ...(needsHelp.length ? { needsHelp } : {}), ...(unclearDate ? { unclearDate } : {}) },
+    list: { id, tabId: tab.id, tabTitle: tab.title, kind, layout: "list", headerRow: block.headerRow, columns, headers, samples, count: entries.length, ...(needsHelp.length ? { needsHelp } : {}), ...(unclearDate ? { unclearDate } : {}) },
     entries, skipped, isDashboard: DASHBOARD_WORDS.test(key(tab.title)),
   };
 };
@@ -532,5 +537,6 @@ export const readWorkbook = (workbook: SheetWorkbook, corrections: ListCorrectio
     item.count += 1; if (item.examples.length < 5) item.examples.push(example);
     reasons.set(reason, item);
   }
-  return { spreadsheetId: workbook.id, title: workbook.title, lists, entries, categories: [...categories.values()], skipped: [...reasons.values()].sort((a, b) => b.count - a.count), notes };
+  return { spreadsheetId: workbook.id, title: workbook.title, lists, entries, categories: [...categories.values()], skipped: [...reasons.values()].sort((a, b) => b.count - a.count), notes,
+    currency: findCurrencyMarks(workbook, lists.filter((list) => !ignored(list.id)), entries.length > 0 && entries.every((entry) => entry.currency)) };
 };

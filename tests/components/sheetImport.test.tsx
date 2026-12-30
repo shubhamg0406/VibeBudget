@@ -80,7 +80,7 @@ describe("importing a sheet", () => {
     expect(app.expenseCategories.find((item) => item.name === "Groceries")!.target_amount).toBe(400);
     expect(app.incomeCategories.find((item) => item.name === "Salary")!.target_amount).toBe(2100);
     const before = await count("transactions"); const undo = (await config()).undo;
-    for (let time = 0; time < 2; time += 1) expect(await run(() => app.refreshSheet())).toEqual({ status: "done", added: 0, changed: 0 });
+    for (let time = 0; time < 2; time += 1) expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
     expect(await count("transactions")).toBe(before);
     expect((await config()).undo).toEqual(undo);
   });
@@ -88,7 +88,7 @@ describe("importing a sheet", () => {
   it("carries over new and edited rows, sorted or not", async () => {
     await open(); await importNow();
     sheet = ownersLayout({ expenses: [E("2025-01-07", "City Bus", 3, "Travel"), BASE[3], BASE[1], E("2025-01-02", "Corner Shop", 25), BASE[2]] });
-    expect(await run(() => app.refreshSheet())).toEqual({ status: "done", added: 1, changed: 1 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 1, changed: 1 });
     expect(await summary()).toEqual(["2025-01-02 Bean Bar 4 Coffee", "2025-01-02 Bean Bar 4 Coffee", "2025-01-02 Corner Shop 25 Groceries", "2025-01-05 Corner Shop -5 Groceries", "2025-01-07 City Bus 3 Travel"]);
   });
 
@@ -117,7 +117,7 @@ describe("importing a sheet", () => {
     await run(() => app.updateTransaction(bus.id, { notes: "changed here" })); await run(() => app.deleteTransaction(coffee.id));
     const travel = app.expenseCategories.find((item) => item.name === "Travel")!; const groceries = app.expenseCategories.find((item) => item.name === "Groceries")!;
     await run(() => app.updateExpenseCategoryName(travel.id, "Trips")); await run(() => app.updateExpenseCategoryTarget(groceries.id, 555));
-    expect(await run(() => app.refreshSheet())).toEqual({ status: "done", added: 0, changed: 0 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
     expect(await count("transactions", "not deleted")).toBe(3);
     expect(app.transactions.find((item) => item.id === bus.id)!.notes).toBe("changed here");
     expect(app.expenseCategories.map((item) => item.name)).toContain("Trips"); expect(app.expenseCategories.map((item) => item.name)).not.toContain("Travel");
@@ -131,10 +131,10 @@ describe("entries from other places", () => {
     const kept = await importNow();
     expect(kept).toMatchObject({ lookalikes: 1, added: 5 });
     expect((await summary()).filter((row) => /corner shop 20/i.test(row))).toHaveLength(1);
-    expect(await run(() => app.refreshSheet())).toEqual({ status: "done", added: 0, changed: 0 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
     expect(await importNow({ addLookalikes: true })).toMatchObject({ added: 1 });
     expect((await summary()).filter((row) => /corner shop 20/i.test(row))).toHaveLength(2);
-    expect(await run(() => app.refreshSheet())).toEqual({ status: "done", added: 0, changed: 0 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
   });
 
   it("links rows of the older version instead of adding them again", async () => {
@@ -155,6 +155,71 @@ describe("entries from other places", () => {
   });
 });
 
+describe("the first import over the older version", () => {
+  /** The ids and source ids that the older versions of the app wrote. */
+  const legacy = (kind: "expense" | "income", date: string, name: string, amount: number, category: string, notes = "") => {
+    let hash = 2166136261;
+    for (const letter of [date, name.toLowerCase(), amount.toFixed(2), category.toLowerCase(), notes.toLowerCase()].join("|")) { hash ^= letter.charCodeAt(0); hash = Math.imul(hash, 16777619); }
+    return `sheet-${kind}-${(hash >>> 0).toString(36)}`;
+  };
+  type Old = { date: string; name: string; amount: number; category: string; notes?: string; sourceId?: string; deleted?: boolean };
+  const seed = async (kind: "expense" | "income", rows: Old[]) => {
+    const [table, name, category] = kind === "expense" ? ["transactions", "vendor", "category_name"] : ["income", "source", "category"];
+    const data = rows.map((row, index) => { const sourceId = row.sourceId || legacy(kind, row.date, row.name, row.amount, row.category, row.notes); return { ...row, notes: row.notes || "", source_id: sourceId, id: `google_sheet-${kind}-${sourceId}-${index}`, deleted: row.deleted || false }; });
+    await local.db.query(`insert into public.${table} (id, user_id, date, ${name}, amount, ${category}, notes, import_source, source_id, deleted)
+      select id, $1, date, name, amount, category, notes, 'google_sheet', source_id, deleted from jsonb_to_recordset($2::jsonb) as r(id text, date text, name text, amount numeric, category text, notes text, source_id text, deleted boolean)`, [user.id, JSON.stringify(data)]);
+  };
+  const text = (row: any) => `${row.date} ${row.vendor} ${Number(row.amount)} ${row.category_name}`;
+
+  it("adopts every kind of old row without a second copy, and undo puts them back", async () => {
+    await open();
+    await seed("expense", [
+      { date: "2025-01-02", name: "Corner Shop", amount: 20, category: "Groceries" },
+      // Edited in the app: the source id still names the row as it is in the sheet.
+      { date: "2025-01-09", name: "Bean Bar downtown", amount: 6, category: "Treats", notes: "mine", sourceId: legacy("expense", "2025-01-02", "Bean Bar", 4, "Coffee") },
+      // Edited in the sheet since: same day and shop, another amount.
+      { date: "2025-01-05", name: "Corner Shop", amount: -7, category: "Groceries" },
+      // A much older id, made from the row number.
+      { date: "2025-01-02", name: "Bean Bar", amount: 4, category: "Coffee", sourceId: "google_sheet-row-12" },
+    ]);
+    await seed("income", [{ date: "2024-04-15", name: "Acme Co", amount: 2100, category: "Salary" }]);
+    const stored = async () => (await local.db.query<any>("select id, source_id, vendor, amount from public.transactions where not deleted order by id")).rows;
+    const before = await stored();
+    const made = await importNow();
+    expect(made).toMatchObject({ linked: 5, added: 1, changed: 1, removed: 0, lookalikes: 0, olderUnmatched: 0 });
+    expect(made.changes.changed).toEqual([{ kind: "expense", before: expect.objectContaining({ name: "Corner Shop", amount: -7 }), after: expect.objectContaining({ name: "Corner Shop", amount: -5 }) }]);
+    expect((await live("transactions")).map(text).sort()).toEqual(["2025-01-02 Bean Bar 4 Coffee", "2025-01-02 Corner Shop 20 Groceries", "2025-01-05 Corner Shop -5 Groceries", "2025-01-09 Bean Bar downtown 6 Treats"]);
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+    await run(() => app.undoLastImport());
+    expect(await stored()).toEqual(before);
+    expect(await importNow()).toMatchObject({ linked: made.linked, added: made.added, changed: 1 });
+  });
+
+  it("asks what to do with old entries that match no row", async () => {
+    await open(); await seed("expense", [{ date: "2024-06-01", name: "Gone Shop", amount: 7, category: "Coffee" }]);
+    const { plan: kept } = await run(() => plan());
+    expect(kept).toMatchObject({ olderUnmatched: 1, removed: 0, linked: 0 });
+    const removed = await importNow({ removeOlder: true });
+    expect(removed).toMatchObject({ olderUnmatched: 1, removed: 1 }); expect(removed.changes.removed[0].before).toMatchObject({ name: "Gone Shop" });
+    expect(await summary()).not.toContain("2024-06-01 Gone Shop 7 Coffee"); expect(await summary()).toHaveLength(4);
+  });
+
+  it("adopts more than 1,000 old rows, some edited, beside 3,810 hidden ones", async () => {
+    const date = (index: number) => new Date(Date.UTC(2026, 0, 1 + (index % 300))).toISOString().slice(0, 10);
+    const rows = Array.from({ length: 1300 }, (_, index) => ({ date: date(index), name: `Shop ${index % 40}`, amount: 1 + index / 100, category: index % 2 ? "Groceries" : "Coffee" }));
+    sheet = ownersLayout({ expenses: rows.map((row) => E(row.date, row.name, row.amount, row.category)) });
+    await open();
+    await seed("expense", rows.map((row, index) => (index % 100 === 0 ? { ...row, amount: row.amount + 500, sourceId: legacy("expense", row.date, row.name, row.amount, row.category) } : row)));
+    await seed("expense", Array.from({ length: 3810 }, (_, index) => ({ ...rows[index % rows.length], deleted: true, sourceId: `sheet-expense-old${index}` })));
+    const made = await importNow();
+    expect(made).toMatchObject({ linked: 1300, changed: 0, removed: 0, lookalikes: 0, olderUnmatched: 0, deletedInApp: 0 });
+    expect(made.changes.added.filter((change) => change.kind === "expense")).toEqual([]);
+    expect(await count("transactions", "not deleted")).toBe(1300);
+    expect(await count("transactions", "not deleted and amount > 500")).toBe(13);
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
+  }, 30_000);
+});
+
 describe("the deleted history", () => {
   it("does not grow when entries are cleared and imported again, five times over", async () => {
     await open(); await importNow();
@@ -167,7 +232,7 @@ describe("the deleted history", () => {
   it("neither blocks a new connection nor comes back by itself", async () => {
     await open(); await importNow();
     await run(() => app.deleteTransaction(app.transactions.find((item) => item.amount === 20)!.id));
-    expect(await run(() => app.refreshSheet())).toEqual({ status: "done", added: 0, changed: 0 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 0, changed: 0 });
     expect((await run(() => plan())).plan.deletedInApp).toBe(1);
     await run(() => app.disconnectSheet());
     expect(app.sheetConnection).toBeNull(); expect(await count("transactions", "not deleted")).toBe(3);
@@ -183,6 +248,33 @@ describe("the deleted history", () => {
   });
 });
 
+describe("rows hidden by the older version", () => {
+  it("suppress nothing, now or later; only a deletion made after a new import does", async () => {
+    await open();
+    // 3,810 hidden copies: of rows in the sheet now, and of a row that is added to it later.
+    await local.db.query(`insert into public.transactions (id, user_id, date, vendor, amount, category_name, import_source, source_id, deleted)
+      select 'google_sheet-expense-' || n, $1, case when n % 2 = 0 then '2025-01-02' else '2025-02-01' end, case when n % 2 = 0 then 'Corner Shop' else 'Later Shop' end, 20, 'Groceries', 'google_sheet', 'sheet-expense-' || n, true from generate_series(1, 3810) n`, [user.id]);
+    expect(await importNow()).toMatchObject({ added: 6, linked: 0, deletedInApp: 0, lookalikes: 0, olderUnmatched: 0 });
+    sheet = ownersLayout({ expenses: [...BASE, E("2025-02-01", "Later Shop", 20)] });
+    expect((await run(() => plan())).plan).toMatchObject({ added: 1, deletedInApp: 0 });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 1 });
+    await run(() => app.deleteTransaction(app.transactions.find((item) => item.vendor === "Later Shop")!.id));
+    expect((await run(() => plan())).plan).toMatchObject({ added: 0, deletedInApp: 1 });
+    expect(await count("transactions", "not deleted")).toBe(4);
+    expect(await count("transactions", "deleted and source_id like 'sheet-expense-%'")).toBe(3810);
+  });
+});
+
+describe("currency", () => {
+  it("saves the sheet's own currency when it is not the main one, and keeps it on refresh", async () => {
+    await open(); const made = await run(async () => { const result = await plan({ currency: "EUR" }); await app.importSheet(result.plan, { ...result.next, currency: "EUR" }); return result.plan; });
+    expect(made.added).toBe(6); expect((await live("transactions")).every((row) => row.currency === "EUR")).toBe(true);
+    sheet = ownersLayout({ expenses: [...BASE, E("2025-02-01", "Later Shop", 20)] });
+    expect(await run(() => app.refreshSheet())).toMatchObject({ status: "done", added: 1, changed: 0 });
+    expect(await count("transactions", "not deleted and currency = 'EUR'")).toBe(5);
+  });
+});
+
 describe("undo and failures", () => {
   it("undoes the last import, including edits, removals, categories and targets", async () => {
     await open(); await importNow(); const before = await summary(); const beforeCategories = app.expenseCategories;
@@ -192,6 +284,10 @@ describe("undo and failures", () => {
     expect(app.expenseCategories.find((item) => item.name === "Groceries")!.target_amount).toBe(450);
     await run(() => app.undoLastImport());
     expect(await summary()).toEqual(before);
+    // Undoing is a new write: the restored row gets a later time, so other devices pick it up. The rest is not touched.
+    const time = (items: typeof beforeCategories, name: string) => new Date((items.find((item) => item.name === name) as any).updated_at).getTime();
+    expect(time(app.expenseCategories, "Groceries")).toBeGreaterThan(time(beforeCategories, "Groceries"));
+    expect(time(app.expenseCategories, "Coffee")).toBe(time(beforeCategories, "Coffee"));
     const plain = (items: typeof beforeCategories) => items.map(({ id, name, target_amount }) => ({ id, name, target_amount }));
     expect(plain(app.expenseCategories)).toEqual(plain(beforeCategories));
     expect(app.lastImport).toBeNull();

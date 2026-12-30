@@ -6,8 +6,14 @@ import { SheetAccessError } from "../../src/sheets/load";
 import { rememberAfterGoogle } from "../../src/utils/afterGoogle";
 import { makeTransaction } from "../utils/fixtures";
 import { renderWithProviders } from "../utils/renderWithProviders";
-import { ownersLayout } from "../utils/sheetFixtures";
+import { book as makeBook, day, ownersLayout, tab } from "../utils/sheetFixtures";
+import { readWorkbook } from "../../src/sheets/detect";
+import { getConnection, nextConnection, planImport } from "../../src/sheets/plan";
+import type { SheetWorkbook } from "../../src/sheets/types";
+import { normalizeCategoryName } from "../../src/utils/categoryNames";
 
+/** A Canadian sheet, like the main currency, so the app has nothing to ask. */
+const ownSheet = () => ({ ...ownersLayout(), locale: "en_CA" });
 type Options = Parameters<typeof renderWithProviders>[1];
 const LINK = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit#gid=0";
 const openSettings = (path = "", options: Options = {}) => {
@@ -25,10 +31,11 @@ describe("the settings page", () => {
     for (const name of ["Budget", "Connections", "Your data", "Account"]) expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Google Sheet.*Not connected/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Currency.*CAD/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete account/ })).toBeNull();
     expect(screen.getByText("Advanced").closest("details")).not.toHaveAttribute("open");
   });
 
-  it.each([["Categories and targets", "Categories and targets"], ["Currency", "Currency"], ["Google Sheet", "Google Sheet"], ["Bank", "Bank"], ["Import a file", "Import a file"], ["Export", "Export"], ["Backup and restore", "Backup and restore"], ["Delete account", "Delete account"], ["AI assistant", "AI assistant"], ["Clear data", "Clear data"]])("opens %s and goes back", (row, heading) => {
+  it.each([["Categories and targets", "Categories and targets"], ["Currency", "Currency"], ["Google Sheet", "Google Sheet"], ["Bank", "Bank"], ["Import a file", "Import a file"], ["Export", "Export"], ["Backup and restore", "Backup and restore"], ["Account", "Account"], ["AI assistant", "AI assistant"], ["Clear data", "Clear data"]])("opens %s and goes back", (row, heading) => {
     openSettings(row);
     expect(screen.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Settings" }).at(-1)!);
@@ -44,10 +51,10 @@ describe("the settings page", () => {
 describe("the Google Sheet screen", () => {
   it("goes from a pasted link to a review to an import, and saves nothing before that", async () => {
     const importSheet = vi.fn(async () => undefined);
-    const readSheet = vi.fn(async () => ownersLayout());
+    const readSheet = vi.fn(async () => ownSheet());
     openSettings("Google Sheet", { firebase: { readSheet, importSheet, googleSheetsConnected: false } });
-    fireEvent.change(screen.getByLabelText("Paste the link to your sheet"), { target: { value: LINK } });
-    fireEvent.click(screen.getByRole("button", { name: "Read my sheet" }));
+    fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: LINK } });
+    fireEvent.click(screen.getByRole("button", { name: "Read this sheet" }));
     expect(await screen.findByRole("heading", { name: "Check before importing" })).toBeInTheDocument();
     expect(readSheet).toHaveBeenCalledWith("1AbCdEfGhIjKlMnOpQrStUvWxYz012345", "link");
     expect(importSheet).not.toHaveBeenCalled();
@@ -60,12 +67,12 @@ describe("the Google Sheet screen", () => {
   });
 
   it("explains a private sheet, offers Google, and carries on after the return", async () => {
-    const readSheet = vi.fn(async (_id: string, access: string) => { if (access === "link") throw new SheetAccessError("This sheet can't be read with the link alone."); return ownersLayout(); });
+    const readSheet = vi.fn(async (_id: string, access: string) => { if (access === "link") throw new SheetAccessError("This sheet is private."); return ownSheet(); });
     const connectGoogleSheets = vi.fn(async () => { throw new Error("Redirecting to Google to authorize Drive access."); });
     const first = openSettings("Google Sheet", { firebase: { readSheet, connectGoogleSheets, googleSheetsConnected: false } });
-    fireEvent.change(screen.getByLabelText("Paste the link to your sheet"), { target: { value: LINK } });
-    fireEvent.click(screen.getByRole("button", { name: "Read my sheet" }));
-    expect(await screen.findByText(/can't be read with the link alone/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: LINK } });
+    fireEvent.click(screen.getByRole("button", { name: "Read this sheet" }));
+    expect(await screen.findByText(/This sheet is private/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Connect Google" })[0]);
     await waitFor(() => expect(connectGoogleSheets).toHaveBeenCalled());
     first.unmount();
@@ -76,18 +83,81 @@ describe("the Google Sheet screen", () => {
 
   it("refuses something that is not a sheet link", async () => {
     openSettings("Google Sheet");
-    fireEvent.change(screen.getByLabelText("Paste the link to your sheet"), { target: { value: "https://example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Read my sheet" }));
+    fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: "https://example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Read this sheet" }));
     expect(await screen.findByText(/not a Google Sheets link/)).toBeInTheDocument();
   });
 
   it("keeps the review open when the import fails", async () => {
-    openSettings("Google Sheet", { firebase: { readSheet: async () => ownersLayout(), importSheet: async () => { throw new Error("Nothing was imported. Check your connection."); } } });
-    fireEvent.change(screen.getByLabelText("Paste the link to your sheet"), { target: { value: LINK } });
-    fireEvent.click(screen.getByRole("button", { name: "Read my sheet" }));
+    openSettings("Google Sheet", { firebase: { readSheet: async () => ownSheet(), importSheet: async () => { throw new Error("Nothing was imported. Check your connection."); } } });
+    fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: LINK } });
+    fireEvent.click(screen.getByRole("button", { name: "Read this sheet" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Import/ }));
     expect(await screen.findByText(/Nothing was imported/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Import/ })).toBeEnabled();
+  });
+});
+
+describe("the refresh review", () => {
+  const book = (rows: Array<[string, string, number, string]>) => { const workbook = ownersLayout({ expenses: rows.map(([date, shop, amount, category]) => [null, day(date), shop, amount, category, ""]) }); return { ...workbook, id: "sheet-one" }; };
+  const before = book([["2026-01-02", "Corner Shop", 20, "Groceries"], ["2026-01-03", "Old Shop", 5, "Groceries"], ["2026-01-04", "Bean Bar", 4, "Coffee"]]);
+  /** The app as it is after the first import. */
+  const connected = () => {
+    const connection = { ...getConnection({ spreadsheetId: "sheet-one", spreadsheetTitle: "Example budget" })!, currency: "CAD" };
+    const reading = readWorkbook(before);
+    const plan = planImport({ reading, budget: { transactions: [], income: [], expenseCategories: [], incomeCategories: [] }, switches: connection.switches, addLookalikes: false, source: "google_sheet", connection, normalizeName: normalizeCategoryName });
+    return { transactions: plan.transactions, income: plan.income, expenseCategories: [...plan.newCategories.expense], incomeCategories: [...plan.newCategories.income], googleSheetsConfig: { connection: nextConnection(connection, reading, plan) } };
+  };
+  const review = async (after: ReturnType<typeof book>, importSheet = vi.fn(async () => undefined)) => {
+    openSettings("Google Sheet", { seed: connected(), firebase: { readSheet: async () => after, importSheet } });
+    fireEvent.click(screen.getByRole("button", { name: "Change what is imported" }));
+    await screen.findByRole("heading", { name: "What changed" });
+    return importSheet;
+  };
+
+  it("leads with new, edited and removed rows, with old and new values", async () => {
+    const importSheet = await review(book([["2026-01-02", "Corner Shop", 25, "Groceries"], ["2026-01-04", "Bean Bar", 4, "Coffee"], ["2026-01-09", "New Shop", 1, "Coffee"]]));
+    expect(screen.getByRole("heading", { name: "1 edited" }).parentElement).toHaveTextContent("Corner Shop");
+    expect(screen.getByText("CA$20.00").tagName).toBe("DEL"); expect(screen.getByText("CA$25.00", { selector: "ins" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 new" }).parentElement).toHaveTextContent("New Shop");
+    expect(screen.getByRole("heading", { name: "1 removed" }).parentElement).toHaveTextContent("Old Shop");
+    expect(screen.getByText("Everything in this sheet").closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: "Apply 3 changes" }));
+    await waitFor(() => expect(importSheet).toHaveBeenCalled());
+  });
+
+  it("says so when nothing changed, and offers nothing to import", async () => {
+    await review(before);
+    expect(screen.getByText("Already up to date.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Import|Apply|Save)/ })).toBeNull();
+    // Switching a group off is worth saving, even when no entry changes.
+    fireEvent.click(screen.getByRole("switch", { name: /monthly target/, hidden: true }));
+    expect(screen.getByRole("button", { name: "Save my choices" })).toBeInTheDocument();
+  });
+});
+
+describe("questions before an import", () => {
+  const start = async (workbook: SheetWorkbook) => {
+    openSettings("Google Sheet", { firebase: { readSheet: async () => workbook } });
+    fireEvent.change(screen.getByLabelText(/^(Or )?paste the link/i), { target: { value: LINK } });
+    fireEvent.click(screen.getByRole("button", { name: "Read this sheet" }));
+  };
+  it("shows only the unclear one, with rows from the sheet, then the next", async () => {
+    await start({ ...makeBook([tab("Expenses", [["Date", "Shop", "Amount"], ["03/04/2026", "Corner Shop", 20], ["05/04/2026", "Bean Bar", 4]])]), locale: undefined });
+    expect(await screen.findByRole("heading", { name: "Which day is 03/04/2026?" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("Corner Shop")).toBeInTheDocument();
+    expect(screen.queryByText(/Found in your sheet/)).toBeNull(); expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
+    expect(screen.getByText("Check the other columns").closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: /3 Apr 2026/i }));
+    expect(await screen.findByRole("heading", { name: "Which currency is this sheet in?" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: /Which currency/ }), { target: { value: "EUR" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Import 2 entries" })).toBeEnabled();
+    expect(screen.getByText("€20.00")).toBeInTheDocument();
+  });
+  it("never suggests sharing a private sheet by link", () => {
+    openSettings("Google Sheet", { firebase: { googleSheetsConnected: false } });
+    expect(screen.getByText(/Anyone who has that link can read the whole sheet/)).toBeInTheDocument();
   });
 });
 
@@ -118,7 +188,8 @@ describe("things that cannot be undone", () => {
 
   it("asks before deleting the account, and shows an error without closing", async () => {
     const deleteAccount = vi.fn(async () => { throw new Error("The server did not answer."); });
-    openSettings("Delete account", { firebase: { deleteAccount } });
+    openSettings("Account", { firebase: { deleteAccount } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     expect(deleteAccount).not.toHaveBeenCalled();
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "DELETE" } });
@@ -155,7 +226,7 @@ describe("onboarding", () => {
 
   it("comes back to the sheet after connecting Google", async () => {
     rememberAfterGoogle({ screen: "google-sheet", action: "read", spreadsheetId: "abc" });
-    start({ googleSheetsConnected: true, readSheet: async () => ownersLayout() });
+    start({ googleSheetsConnected: true, readSheet: async () => ownSheet() });
     expect(await screen.findByRole("heading", { name: "Check before importing" })).toBeInTheDocument();
   });
 });

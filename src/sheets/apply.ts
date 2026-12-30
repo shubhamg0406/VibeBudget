@@ -29,9 +29,7 @@ export const applyPlan = async (uid: string, plan: SheetPlan, state: SheetState 
     await saveIncomeCategories(uid, changed("income"));
     if (plan.transactions.length > 0) await patchBatch("transactions", uid, batchId, { deleted: false });
     if (plan.income.length > 0) await patchBatch("income", uid, batchId, { deleted: false });
-    // Without a source id, a hidden row does not count as one that was deleted in the app.
-    await patchRows("transactions", uid, plan.hide.transactions, { deleted: true, source_id: null });
-    await patchRows("income", uid, plan.hide.income, { deleted: true, source_id: null });
+    await hideOrShow(uid, journal, true);
     await saveState({ pending: null, undo: journal, ...(connection ? { connection } : {}) });
     return journal;
   } catch (error) {
@@ -43,10 +41,22 @@ export const applyPlan = async (uid: string, plan: SheetPlan, state: SheetState 
   }
 };
 
+/**
+ * Hides the rows an import replaces or removes, or shows them again. This sheet's own rows lose their
+ * source id while hidden, so they do not count as deleted in the app. Rows of the older version keep
+ * theirs, because it is what links them to the sheet.
+ */
+const hideOrShow = async (uid: string, { hidden, tag }: ImportJournal, hide: boolean) => {
+  for (const table of ["transactions", "income"] as const) {
+    const own = (id: string) => id.startsWith(`${tag}-`);
+    await patchRows(table, uid, hidden[table].filter(own), { deleted: hide, source_id: hide ? null : tag });
+    await patchRows(table, uid, hidden[table].filter((id) => !own(id)), { deleted: hide });
+  }
+};
+
 /** Puts the budget back to how it was before an import. Safe to run more than once. */
 export const takeBack = async (uid: string, journal: ImportJournal) => {
-  await patchRows("transactions", uid, journal.hidden.transactions, { deleted: false, source_id: journal.tag });
-  await patchRows("income", uid, journal.hidden.income, { deleted: false, source_id: journal.tag });
+  await hideOrShow(uid, journal, false);
   await patchBatch("transactions", uid, journal.batchId, { deleted: true, source_id: null });
   await patchBatch("income", uid, journal.batchId, { deleted: true, source_id: null });
   for (const { kind, id, target } of journal.oldTargets) await patchRows(CATEGORY_TABLE[kind], uid, [id], { target_amount: target });

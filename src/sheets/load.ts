@@ -45,7 +45,7 @@ export const loadFile = async (file: File): Promise<SheetWorkbook> => {
   catch { throw new Error("This file could not be read. Use an Excel file (.xlsx or .xls) or a CSV file."); }
 };
 
-const NOT_SHARED = "This sheet can't be read with the link alone. In Google Sheets, choose Share and set it to “Anyone with the link”, or connect Google and pick the sheet.";
+const NOT_SHARED = "This sheet is private, so the link alone does not open it. Connect Google to read it. It can stay private.";
 
 /** Google lets a browser download a link-shared sheet as a workbook, with every tab, without signing in. */
 export const loadSharedSheet = async (spreadsheetId: string): Promise<SheetWorkbook> => {
@@ -78,7 +78,7 @@ const callApi = async <T,>(token: string, spreadsheetId: string, fields: string,
   catch { throw new Error("Google could not be reached. Check your connection and try again."); }
   if (response.ok) return response.json() as Promise<T>;
   if (response.status === 401) throw new SheetAccessError("Your Google connection has expired. Connect Google again.");
-  if (response.status === 403 || response.status === 404) throw new SheetAccessError("VibeBudget is not allowed to read this sheet yet. Pick it with “Choose from Google Drive”.");
+  if (response.status === 403 || response.status === 404) throw new SheetAccessError("VibeBudget is not allowed to read this sheet yet. Choose it once from Google Drive.");
   throw new Error(response.status === 429 || response.status >= 500 ? "Google is busy right now. Please try again in a minute." : `Google could not read this sheet (${response.status}).`);
 };
 

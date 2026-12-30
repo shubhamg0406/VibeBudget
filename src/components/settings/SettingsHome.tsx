@@ -1,12 +1,12 @@
 import React from "react";
-import { Banknote, Bot, Coins, Database, Download, Eraser, FileSpreadsheet, FileUp, HardDrive, Landmark, LogOut, Trash2 } from "lucide-react";
+import { Banknote, Bot, Coins, Database, Download, Eraser, FileSpreadsheet, FileUp, HardDrive, Landmark, UserRound } from "lucide-react";
 import { card, Group, Row } from "./ui";
 
 import type { SettingsScreen } from "./screens";
 
 export interface SettingsStates { categories: string; currency: string; sheet: string; bank: string; backup: string; account: string; ai: string }
 
-export const SettingsHome: React.FC<{ states: SettingsStates; showSetup: boolean; onOpen: (screen: SettingsScreen) => void; onSignOut: () => void }> = ({ states, showSetup, onOpen, onSignOut }) => (
+export const SettingsHome: React.FC<{ states: SettingsStates; showSetup: boolean; onOpen: (screen: SettingsScreen) => void}> = ({ states, showSetup, onOpen }) => (
   <div className="mx-auto w-full max-w-2xl space-y-6 pb-10">
     <Group title="Budget">
       <Row icon={<Banknote size={20} />} label="Categories and targets" state={states.categories} onClick={() => onOpen("categories")} />
@@ -22,11 +22,12 @@ export const SettingsHome: React.FC<{ states: SettingsStates; showSetup: boolean
       <Row icon={<HardDrive size={20} />} label="Backup and restore" state={states.backup} onClick={() => onOpen("backup")} />
     </Group>
     <Group title="Account">
-      <Row icon={<LogOut size={20} />} label="Sign out" state={states.account} onClick={onSignOut} />
-      <Row icon={<Trash2 size={20} />} label="Delete account" tone="danger" onClick={() => onOpen("delete-account")} />
+      <Row icon={<UserRound size={20} />} label="Account" state={states.account} onClick={() => onOpen("account")} />
     </Group>
     <details className={`${card} overflow-hidden`}>
-      <summary className="flex min-h-[52px] cursor-pointer items-center px-4 text-[15px] font-semibold">Advanced</summary>
+      <summary className="flex min-h-[60px] cursor-pointer items-center px-4 py-3">
+        <span className="min-w-0"><span className="block text-[15px] font-semibold">Advanced</span><span className="block text-[13px] text-fintech-muted">AI assistant, clear data{showSetup ? ", server setup" : ""}</span></span>
+      </summary>
       <div className="divide-y divide-[var(--app-border)] border-t border-[var(--app-border)]">
         <Row icon={<Bot size={20} />} label="AI assistant" state={states.ai} onClick={() => onOpen("ai")} />
         <Row icon={<Eraser size={20} />} label="Clear data" state="Remove entries or categories, keep the account" onClick={() => onOpen("clear-data")} />

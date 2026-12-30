@@ -130,6 +130,10 @@ body {
   }
 }
 
+/* The import review has its own button at the bottom, so the tab bar steps aside. */
+:root[data-focus="review"] { --mobile-nav-offset: 0px; }
+:root[data-focus="review"] nav[aria-label="Primary"] { display: none; }
+
 /* An arrow on every row that opens in place. */
 summary[class*="min-h-"]::-webkit-details-marker { display: none; }
 summary[class*="min-h-"] { list-style: none; }

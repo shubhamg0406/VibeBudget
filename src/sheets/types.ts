@@ -20,16 +20,22 @@ export interface EntryList {
   count: number; needsHelp?: EntryField[];
   /** A date from the list that could be read as day/month or month/day, when nothing in the sheet settles it. */
   unclearDate?: string;
+  /** A few rows as text, one value per heading, to show next to a question. */
+  samples?: string[][];
 }
 
 export interface SheetEntry { kind: EntryKind; date: string; name: string; amount: number; category: string; notes: string; currency?: string; where: string }
 export interface SheetCategory { kind: EntryKind; name: string; target: number | null; where: string }
 export interface SkippedRows { reason: string; count: number; examples: string[] }
 
+/** Currency codes and signs seen next to the amounts, and the currency of the sheet's country. */
+export interface CurrencyMarks { codes: string[]; signs: string[]; everyRowHasOne: boolean; local?: string }
+
 export interface SheetReading {
   spreadsheetId: string; title: string; lists: EntryList[]; entries: SheetEntry[]; categories: SheetCategory[]; skipped: SkippedRows[];
   /** Plain sentences about choices the reader made, such as a tab left out because it repeats another. */
   notes: string[];
+  currency: CurrencyMarks;
 }
 
 /** What someone corrected by hand on the review screen, by list id. */
@@ -42,6 +48,10 @@ export interface SheetConnection {
   /** "link" reads a sheet that anyone with the link can view; "google" needs the user's Google sign-in. */
   access: "link" | "google";
   corrections: ListCorrections; switches: ImportSwitches; addLookalikes: boolean;
+  /** The currency of amounts that do not name one. Missing until the first import. */
+  currency?: string;
+  /** Only while reviewing: take out entries of the older version that match no row. */
+  removeOlder?: boolean;
   lastRefreshAt?: string | null;
   /** Where each list was at the last import, to notice a tab that went missing. */
   tabs: Array<{ title: string; kind: EntryKind | "mixed" }>;
