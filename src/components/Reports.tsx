@@ -4,17 +4,17 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import {
-  addTotals, baselinesFor, byMonth, compareCategories, entriesLink, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
+  addTotals, baselinesFor, byMonth, compareCategories, cutBarsAt, entriesLink, investedTooMuch, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
   type CategoryChange, type CompareWith, type Flow, type Ledger, type Period, type Range, type Totals,
 } from "../utils/money";
 import { addMonthsToKey, listMonthsInclusive } from "../utils/recurring";
 import { CategoryIcon, categoryLook } from "./common/CategoryIcon";
-import { Bar, COLORS, LegendItem, panel, plural, Section, spentTooMuch, SplitBar } from "./money/parts";
+import { Bar, COLORS, Cut, LegendItem, panel, plural, Section, spentTooMuch, SplitBar } from "./money/parts";
 
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const monthName = (month: string) => LONG[Number(month.slice(5, 7)) - 1];
 const longMonth = (month: string) => `${monthName(month)} ${month.slice(0, 4)}`;
-const longDate = (date: string) => `${shortDate(date)} ${date.slice(0, 4)}`;
+const longDate = (date: string) => `${shortDate(date)}, ${date.slice(0, 4)}`;
 const isDate = (value: string | null): value is string => /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(value || "");
 
 const readPeriod = (query: URLSearchParams, today: string): Period => {
@@ -35,28 +35,42 @@ const textButton = "inline-flex items-center gap-1 font-semibold text-fintech-ac
 /** Where each month's money went. Each bar is as high as what was made; if more went out it is higher, with a line at what was made. */
 const Trend: React.FC<{ rows: Array<Totals & { month: string }>; selected?: string; money: (value: number, digits?: number) => string; onPick: (month: string) => void }> = ({ rows, selected, money, onPick }) => {
   const out = (row: Totals) => Math.max(0, row.spent) + Math.max(0, row.invested);
-  const top = Math.max(1, ...rows.map((row) => Math.max(row.made, out(row))));
-  const height = (value: number) => `${Math.max(2.5, (value / top) * 100)}%`;
+  const cutAt = cutBarsAt(rows.map((row) => Math.max(row.made, out(row)))); const top = cutAt ?? Math.max(1, ...rows.map((row) => Math.max(row.made, out(row))));
+  // One very high month is drawn shorter in its largest part, so that the ordinary months stay readable.
+  const PARTS = [["spent", "Spent"], ["invested", "Invested"], ["leftOver", "Left over"]] as const;
+  const draw = (row: Totals) => {
+    const parts = PARTS.map(([id, name]) => ({ id, name, amount: Math.max(0, row[id]), drawn: Math.max(0, row[id]) })); const total = parts.reduce((sum, part) => sum + part.amount, 0);
+    if (cutAt === null || total <= cutAt) return { parts, cut: null };
+    const cut = parts.reduce((largest, part) => (part.amount > largest.amount ? part : largest)); const others = total - cut.amount;
+    if (others <= cutAt * 0.7) cut.drawn = cutAt - others; else for (const part of parts) part.drawn = (part.amount / total) * cutAt;
+    return { parts, cut };
+  };
+  const percent = (value: number) => (value / top) * 100; const height = (value: number) => `${Math.max(2.5, percent(value))}%`;
+  // Where the income falls in a bar, also when the bar was cut.
+  const madeAt = (row: Totals) => { let left = row.made; let at = 0; for (const part of draw(row).parts) { if (part.amount <= 0) continue; at += part.drawn * Math.min(1, left / part.amount); left -= Math.min(left, part.amount); } return percent(at); };
+  const cuts = rows.flatMap((row, index) => { const { cut } = draw(row); return cut ? [{ month: row.month, cut, index }] : []; });
   const isShort = (row: Totals) => row.made > 0 && out(row) - row.made >= 0.005;
   const [hovered, setHovered] = useState<string | null>(null);
   const shown = rows.find((row) => row.month === (hovered || selected)) || rows[rows.length - 1];
   return (
     <div className="p-4">
       <p className="text-sm text-fintech-muted" aria-live="polite"><span className="font-semibold text-[var(--app-text)]">{longMonth(shown.month)}</span>: made {money(shown.made, 0)}, spent {money(shown.spent, 0)}, invested {money(shown.invested, 0)}, left over {money(shown.leftOver, 0)}</p>
-      <div className="mt-3 flex gap-1 sm:gap-2" onMouseLeave={() => setHovered(null)}>
+      <div className="mt-3 flex gap-1 sm:gap-2" style={cuts.length ? { paddingTop: 22 * Math.min(2, cuts.length) } : undefined} onMouseLeave={() => setHovered(null)}>
         {rows.map((row) => (
           <button key={row.month} onClick={() => onPick(row.month)} onMouseEnter={() => setHovered(row.month)} onFocus={() => setHovered(row.month)} onBlur={() => setHovered(null)}
             aria-label={`${longMonth(row.month)}: made ${money(row.made)}, spent ${money(row.spent)}, invested ${money(row.invested)}, left over ${money(row.leftOver)}`}
             className={`relative flex h-40 min-w-0 flex-1 flex-col items-center justify-end gap-0.5 rounded-md ${row.month === selected ? "bg-[var(--app-accent-soft)]" : "hover:bg-[var(--app-hover)]"}`}>
-            {row.leftOver > 0 && <span className="w-4/5 max-w-10 rounded-t" style={{ height: height(row.leftOver), background: COLORS.leftOver }} />}
-            {row.invested > 0 && <span className={`w-4/5 max-w-10 ${row.leftOver > 0 ? "" : "rounded-t"}`} style={{ height: height(row.invested), background: COLORS.invested }} />}
-            {row.spent > 0 && <span className={`w-4/5 max-w-10 ${row.leftOver > 0 || row.invested > 0 ? "" : "rounded-t"}`} style={{ height: height(row.spent), background: COLORS.spent }} />}
-            {isShort(row) && <span data-made-line className="absolute w-full max-w-12 border-t-[3px] border-[var(--app-text)] ring-1 ring-[var(--app-panel)]" style={{ bottom: height(row.made) }} />}
+            {draw(row).parts.filter((part) => part.amount > 0).reverse().map((part, index) => (
+              <span key={part.id} data-bar-part={part.id} className={`relative w-4/5 max-w-10 ${index === 0 ? "rounded-t" : ""}`} style={{ height: height(part.drawn), background: COLORS[part.id] }}>{draw(row).cut?.id === part.id && <Cut upright behind="var(--app-panel)" />}</span>
+            ))}
+            {cuts.map((item, order) => item.month === row.month && <span key="amount" aria-hidden className={`absolute whitespace-nowrap text-[13px] font-semibold text-[var(--app-text)] ${rows.length < 4 ? "" : item.index >= rows.length / 2 ? "right-0" : "left-0"}`} style={{ bottom: `calc(100% + ${2 + 20 * (order % 2)}px)` }}>{money(item.cut.amount, 0)}</span>)}
+            {isShort(row) && <span data-made-line className="absolute w-full max-w-12 border-t-[3px] border-[var(--app-text)] ring-1 ring-[var(--app-panel)]" style={{ bottom: `${madeAt(row)}%` }} />}
           </button>
         ))}
       </div>
       <div aria-hidden className="mt-1 flex gap-1 text-center text-[13px] text-fintech-muted sm:gap-2">{rows.map((row) => <span key={row.month} className={`min-w-0 flex-1 ${row.month === selected ? "font-bold text-[var(--app-text)]" : ""}`}>{rows.length > 8 ? monthName(row.month).slice(0, 1) : monthName(row.month).slice(0, 3)}</span>)}</div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1"><LegendItem color={COLORS.spent}>Spent</LegendItem><LegendItem color={COLORS.invested}>Invested</LegendItem><LegendItem color={COLORS.leftOver}>Left over</LegendItem></div>
+      {cuts.length > 0 && <p className="mt-1 text-sm text-fintech-muted">{cuts.map(({ month, cut }) => `${cut.name} in ${monthName(month)} was ${money(cut.amount, 0)}`).join(". ")}. {cuts.length === 1 ? "That bar is" : "Those bars are"} cut short to keep the other months readable.</p>}
       {rows.some(isShort) && <p className="mt-1 text-sm text-fintech-muted">A line across a bar marks what you made in a month when more went out.</p>}
     </div>
   );
@@ -169,6 +183,8 @@ export const Reports: React.FC = () => {
     return { baselines, totals, spent: list("spent"), made: list("made"), invested: list("invested") };
   }, [ledger, id, today]);
   const { totals, baselines } = data; const rate = savingsRate(totals);
+  // A month below zero only because of an investment is no alarm, so it leads with the spending.
+  const investedMore = investedTooMuch(totals); const lead = investedMore ? { name: "Spent", value: totals.spent, color: COLORS.spent } : { name: "Left over", value: totals.leftOver, color: COLORS.leftOver };
 
   const step = (by: number) => { if (period.type === "month") openMonth(addMonthsToKey(period.month, by)); else if (period.type === "year") open({ type: "year", year: period.year + by }); };
   const anchor = period.type === "month" ? period.month : range.end > today ? today.slice(0, 7) : range.end.slice(0, 7);
@@ -223,14 +239,11 @@ export const Reports: React.FC = () => {
 
       <section className="plum-panel grid gap-x-10 gap-y-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:py-6">
         <div className="min-w-0">
-          <h2 className="font-sans font-normal tracking-normal"><LegendItem color={COLORS.leftOver}>{isRunning ? "Left over so far" : "Left over"}</LegendItem></h2>
-          <p className={`font-display my-1.5 font-semibold leading-none tracking-tight ${money(totals.leftOver).length > 11 ? "text-[2rem] sm:text-5xl" : "text-[2.75rem] sm:text-[3.5rem]"} ${spentTooMuch(totals) && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</p>
-          {(rate !== null && rate >= 0 || totals.spent > 0) && <p className="text-sm text-fintech-muted">
-            {rate !== null && rate >= 0 && "The savings rate is the share of what you made that you did not spend. "}
-            {totals.spent > 0 && `${money(totals.spent / days, 0)} spent a day on average${isRunning ? " so far" : ""}.`}
-          </p>}
+          <h2 className="font-sans font-normal tracking-normal"><LegendItem color={lead.color}>{lead.name}{isRunning && " so far"}</LegendItem></h2>
+          <p className={`font-display my-1.5 font-semibold leading-none tracking-tight ${money(lead.value).length > 11 ? "text-[2rem] sm:text-5xl" : "text-[2.75rem] sm:text-[3.5rem]"} ${spentTooMuch(totals) && !isRunning ? "text-fintech-danger" : ""}`}>{money(lead.value)}</p>
+          {totals.spent > 0 && <p className="text-sm text-fintech-muted">{money(totals.spent / days, 0)} spent a day on average{isRunning && " so far"}.</p>}
         </div>
-        <div className="min-w-0"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={rate} /></div>
+        <div className="min-w-0"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={investedMore ? undefined : rate} /></div>
       </section>
 
       {tableRows.length > 1 && <Section title="Month by month"><MonthTable rows={tableRows} total={addTotals(tableRows)} range={range} today={today} money={money} onPick={openMonth} /></Section>}

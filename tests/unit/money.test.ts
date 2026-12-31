@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Income, Preferences, RecurringRule, Transaction } from "../../src/types";
 import { suggestKind, renameKind, kindOf } from "../../src/utils/categoryKinds";
 import {
-  addTotals, baselinesFor, byMonth, compareCategories, createLedger, dueThisMonth, entriesLink, findPatterns, forecastMonth, formatMoney, lastMonths, matchesFilter, monthRange,
+  addTotals, baselinesFor, byMonth, compareCategories, createLedger, dueThisMonth, cutBarsAt, entriesLink, findPatterns, forecastMonth, formatMoney, lastMonths, matchesFilter, monthRange,
   needsAttention, readFilter, sameDaysOf, savingsRate, spendingByDay, stillToSpend, suggestBudgets, totalsIn, usualSpending, yearByMonth,
 } from "../../src/utils/money";
 import { partBudgets } from "../utils/partBudgets";
@@ -226,6 +226,14 @@ describe("spending by day", () => {
   });
 });
 
+describe("bars", () => {
+  it("cuts only what would squeeze the others", () => {
+    expect(cutBarsAt([9000, 8800, 9100, 32000])).toBe(9100 * 1.3); expect(cutBarsAt([9000, 8800, 9100, 18000])).toBeNull();
+    expect(cutBarsAt([5, 5, 5, 5, 5, 5, 40, 30])).toBe(6.5); // Two of eight.
+    expect(cutBarsAt([100, 900])).toBeNull(); expect(cutBarsAt([0, 0, 50])).toBeNull(); expect(cutBarsAt([])).toBeNull();
+  });
+});
+
 describe("comparisons", () => {
   it("compares a running month with the same days of earlier months", () => {
     const ledger = book([...PAST.flatMap(month), ["2026-12-04", "Market", 200]]); const period = { type: "month", month: "2026-12" } as const;
@@ -263,14 +271,14 @@ describe("what needs attention", () => {
     const ledger = book([...past, ["2026-12-01", "Landlord", 1650, "Rent"], ["2026-12-03", "Grill", 260, "Eating out"], ["2026-12-04", "Cafe", 60, "Eating out"], ["2026-12-05", "Airline", 900, "Travel"], ["2026-12-06", "Market", 80], ["2026-12-07", "Market", 80]], pay(PAST, "02"));
     const items = needsAttention(ledger, "2026-12-08");
     expect(items.map((item) => item.title)).toEqual(["Rent is $150 over its budget", "Eating out is $120 over its budget", "Employer has not come in yet"]);
-    expect(items[0].cause).toBe("Landlord: $1,650, usually $1,500"); expect(items[1].cause).toBe("Mostly $260 at Grill on 3 Dec");
+    expect(items[0].cause).toBe("Landlord: $1,650, usually $1,500"); expect(items[1].cause).toBe("Mostly $260 at Grill on Dec\u00a03");
     expect(items.slice(0, 2).map((item) => ledger.entries.filter((entry) => matchesFilter(entry, item.filter)).length)).toEqual([1, 2]);
     const without = book(ledger.entries.filter((entry) => entry.flow === "spent").map((entry): Row => [entry.date, entry.name, entry.amount, entry.category]), pay([...PAST, "2026-12"], "02"), { targets: false });
-    expect(needsAttention(without, "2026-12-08").map((item) => [item.title, item.cause])).toEqual([["Travel is $900 more than usual by now", "Mostly $900 at Airline on 5 Dec"], ["Eating out is $260 more than usual by now", "Mostly $260 at Grill on 3 Dec"], ["Landlord is $150 higher than usual", "$1,650 on 1 Dec, usually $1,500"]]);
+    expect(needsAttention(without, "2026-12-08").map((item) => [item.title, item.cause])).toEqual([["Travel is $900 more than usual by now", "Mostly $900 at Airline on Dec\u00a05"], ["Eating out is $260 more than usual by now", "Mostly $260 at Grill on Dec\u00a03"], ["Landlord is $150 higher than usual", "$1,650 on Dec\u00a01, usually $1,500"]]);
   });
   it("says how far a category is over its budget", () => {
     const [item] = needsAttention(book([...past, ["2026-12-03", "Grill", 150, "Eating out"], ["2026-12-04", "Bistro", 110, "Eating out"]]), "2026-12-05");
-    expect(item).toMatchObject({ title: "Eating out is $60 over its budget", tone: "problem", amount: 60, cause: "Mostly $150 at Grill on 3 Dec" });
+    expect(item).toMatchObject({ title: "Eating out is $60 over its budget", tone: "problem", amount: 60, cause: "Mostly $150 at Grill on Dec\u00a03" });
   });
   it("shows the same amounts as Reports, with bills and everyday entries in one category", () => {
     const today = "2026-12-12"; const reports = (ledger: ReturnType<typeof book>) => compareCategories(ledger, monthRange("2026-12"), "spent", baselinesFor(ledger, { type: "month", month: "2026-12" }, "usual", today));

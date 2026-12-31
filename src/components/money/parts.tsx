@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { barWidth } from "../../utils/barWidth";
-import { entriesLink, type Flow, type Range, type Totals } from "../../utils/money";
+import { entriesLink, investedTooMuch, type Flow, type Range, type Totals } from "../../utils/money";
 
 /** A card. It stands out from the page by its colour and a faint shadow, without a border. */
 export const panel = "rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)]";
@@ -47,37 +47,49 @@ export const LegendItem: React.FC<{ color: string; children: React.ReactNode }> 
   <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-fintech-muted"><span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />{children}</span>
 );
 
+/** Two slanted cuts through a bar that is drawn shorter than it is. */
+export const Cut: React.FC<{ upright?: boolean; behind: string }> = ({ upright, behind }) => (
+  <span data-cut aria-hidden className={`absolute flex justify-between ${upright ? "-inset-x-0.5 top-1/2 h-2 -translate-y-1/2 -rotate-12 flex-col" : "-inset-y-1 right-[22%] w-2 rotate-12"}`}>
+    {[0, 1].map((item) => <span key={item} className={upright ? "h-[3px] w-full" : "h-full w-[3px]"} style={{ background: behind }} />)}
+  </span>
+);
+
 /**
  * Where the money that was made went. The whole bar is what was made. When more went out, the whole bar is
- * what went out, and a line shows how far the income reached, so nothing is cut off.
+ * what went out, and a line shows how far the income reached. An investment far above the income is drawn shorter,
+ * with a cut through it, so that the rest stays readable. `brief` leaves one short sentence under the bar.
  */
-export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: number) => string; isRunning?: boolean; savings?: number | null }> = ({ totals, range, money, isRunning, savings }) => {
+export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: number) => string; isRunning?: boolean; savings?: number | null; brief?: boolean }> = ({ totals, range, money, isRunning, savings, brief }) => {
   const { made, leftOver } = totals; const spent = Math.max(0, totals.spent); const invested = Math.max(0, totals.invested);
-  const whole = Math.max(made, spent + invested, 0.01); const tooMuch = spent + invested - Math.max(0, made) >= 0.005;
+  const ordinary = Math.max(made, spent); const isCut = ordinary > 0 && invested > ordinary * 2; const drawn = isCut ? ordinary * 1.5 : invested;
+  const whole = Math.max(made, spent + drawn, 0.01); const tooMuch = spent + invested - Math.max(0, made) >= 0.005;
   // Investing more than was left is a choice. Only spending more than was made is a problem.
   const isShort = spentTooMuch(totals); const now = isRunning && range.start.slice(0, 7) === range.end.slice(0, 7) ? " this month" : "";
   const part = (value: number) => `${(value / whole) * 100}%`;
   const soFar = isRunning ? " so far" : "";
+  // Three long amounts only fit beside each other on a small phone when they are a little smaller.
+  const long = [totals.spent, totals.invested, leftOver].map((value) => money(value)).join("").length > 26; const size = long ? "text-[15px]" : "";
   const link = (flow: Flow) => <Link to={entriesLink({ flow, ...range })} className={quiet}>{money(totals[flow])}</Link>;
   return (
     <div>
       <div aria-hidden className="relative">
         <div className={`flex h-2.5 gap-[3px] rounded-full *:rounded-full ${spent + invested + Math.max(0, leftOver) > 0 ? "" : "bg-[var(--app-track)]"}`}>
           {spent > 0 && <span data-part="spent" style={{ width: part(spent), minWidth: 6, background: COLORS.spent }} />}
-          {invested > 0 && <span data-part="invested" style={{ width: part(invested), minWidth: 6, background: COLORS.invested }} />}
+          {invested > 0 && <span data-part="invested" className="relative" style={{ width: part(drawn), minWidth: 6, background: COLORS.invested }}>{isCut && <Cut behind="var(--app-shell)" />}</span>}
           {leftOver > 0 && <span data-part="left-over" className="flex-1" style={{ minWidth: 6, background: COLORS.leftOver }} />}
         </div>
-        {tooMuch && made > 0 && <span data-made-line className="absolute -top-1.5 h-6 w-[3px] -translate-x-1/2 rounded-full bg-[var(--app-text)] ring-2 ring-[var(--app-shell)]" style={{ left: part(made) }} />}
+        {tooMuch && made > 0 && !brief && <span data-made-line className="absolute -top-1.5 h-6 w-[3px] -translate-x-1/2 rounded-full bg-[var(--app-text)] ring-2 ring-[var(--app-shell)]" style={{ left: part(made) }} />}
       </div>
-      <dl className="mt-3 grid max-w-xl grid-cols-[auto_auto_auto] justify-between gap-x-2">
-        {(["spent", "invested"] as const).map((flow) => <div key={flow} className="min-w-0"><dt><LegendItem color={COLORS[flow]}>{NAMES[flow]}</LegendItem></dt><dd className="flex min-h-11 items-start font-bold sm:text-lg">{link(flow)}</dd></div>)}
+      <dl className="mt-3 flex max-w-xl flex-wrap justify-between gap-x-2">
+        {(["spent", "invested"] as const).map((flow) => <div key={flow} className="min-w-0"><dt><LegendItem color={COLORS[flow]}>{NAMES[flow]}</LegendItem></dt><dd className={`${size} flex min-h-11 items-start font-bold sm:text-lg`}>{link(flow)}</dd></div>)}
         {/* A page that already shows Left over in large passes the savings rate instead. */}
         {savings === undefined
-          ? <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar}</LegendItem></dt><dd className={`font-bold sm:text-lg ${isShort && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
+          ? <div className="min-w-0"><dt><LegendItem color={COLORS.leftOver}>Left over{soFar && (long ? <span className="max-sm:hidden">{soFar}</span> : soFar)}</LegendItem></dt><dd className={`${size} font-bold sm:text-lg ${isShort && !isRunning ? "text-fintech-danger" : ""}`}>{money(leftOver)}</dd></div>
           : savings !== null && savings >= 0 && <div className="min-w-0"><dt className="whitespace-nowrap text-sm text-fintech-muted">Savings rate</dt><dd className="font-bold sm:text-lg">{Math.round(savings)}%</dd></div>}
       </dl>
+      {savings !== undefined && savings !== null && savings >= 0 && <p className="mb-2 text-sm text-fintech-muted">The savings rate is the share of what you made that you did not spend.</p>}
       <p className="text-sm text-fintech-muted">
-        {made > 0 ? <>You made <Link to={entriesLink({ flow: "made", ...range })} className={`font-semibold text-[var(--app-text)] ${quiet}`}>{money(made)}</Link>{soFar}{tooMuch && ", the line in the bar"}.{isShort ? <> You spent {money(spent - made)} more than that{invested > 0 && <>, and invested {money(invested)}</>}.</> : tooMuch && <> You invested {money(spent + invested - made)} more than was left{now}.</>}</> : `No income was entered for this time${isRunning ? " yet" : ""}.`}
+        {brief && investedTooMuch(totals) ? <>You invested {money(spent + invested - Math.max(0, made))} more than was left.</> : brief && isShort && made > 0 ? <>You spent {money(spent - made)} more than you made.</> : made > 0 ? <>You made <Link to={entriesLink({ flow: "made", ...range })} className={`font-semibold text-[var(--app-text)] ${quiet}`}>{money(made)}</Link>{soFar}{tooMuch && ", the line in the bar"}.{isShort ? <> You spent {money(spent - made)} more than that{invested > 0 && <>, and invested {money(invested)}</>}.</> : tooMuch && <> You invested {money(spent + invested - made)} more than was left{now}.</>}</> : `No income was entered for this time${isRunning ? " yet" : ""}.`}
       </p>
     </div>
   );

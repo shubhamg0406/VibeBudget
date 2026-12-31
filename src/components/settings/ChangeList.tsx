@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import type { EntryChange, EntryValues, SheetPlan } from "../../sheets/plan";
-import { formatDisplayDate } from "../../utils/dateUtils";
+import { shortDate } from "../../utils/money";
 import { card } from "./ui";
 
-export const day = (date: string) => formatDisplayDate(date).replace(/-/g, " ");
+export const day = (date: string) => (/^\d{4}-\d{2}-\d{2}/.test(date) ? `${shortDate(date)}, ${date.slice(0, 4)}` : date);
 /** Says which dollar it is: "$" for US dollars, "CA$" for Canadian ones. */
 export const money = (value: number, currency: string) => {
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value); } catch { return `${value.toFixed(2)} ${currency}`; }
