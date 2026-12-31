@@ -215,6 +215,8 @@ vibebudget/
 - `text-base` (16 px) is body text and `text-xs` (13 px) is the smallest. Sentence case, no spaced capitals. Cards have a faint shadow and no border.
 - `SplitBar` in `src/components/money/parts.tsx` shows Spent, Invested and Left over. When more went out than came in, it marks the income with a line. An investment more than twice the rest is drawn shorter with a visible cut; `cutBarsAt` in `money.ts` decides the same for the months in Reports. Always write the real amount beside a cut bar.
 - `SpendingChart` on Home draws `spendingByDay` from `src/utils/money.ts`. It works as a slider, so each day can be read by pointer, touch and keyboard.
+- `Bills.tsx` (`/reports/subscriptions`) shows `findBills` from `money.ts`, which builds on `findPatterns` so that it agrees with Coming up. `isSurelyBill` decides what counts; the rest is listed as "Maybe bills". `notRegular`, `countAsBill` and `priceRisesSeen` in the preferences remember the person's choices.
+- `src/utils/categoryGroups.ts` is the one list of words that says what a category is about, for the icons and for bills.
 - The menu is in `src/components/nav/items.ts`. Entries keeps the address `/transactions`.
 
 <!-- AUTO-MANAGED: git-insights -->

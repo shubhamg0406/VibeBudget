@@ -39,6 +39,8 @@ The budgets of your spending categories, minus what you spent, minus regular bil
 
 At most three things: first the categories over their budget, then others by amount, such as spending well above your usual by this day of the month. Each line says what caused it and opens the entries. The amounts are those of the whole category, the same as in Reports. A bill paid as planned appears only when it puts its category over the budget. Anything under 5% or about $20 is left out.
 
+A price rise is one of the three when a bill with a steady price goes up: see Subscriptions and bills. **Got it** hides it until the next rise.
+
 ### Coming up
 
 - Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
@@ -131,6 +133,17 @@ Pick a **month**, a **year** or any **dates**, with quick choices for the last 3
 - **What you invested**: the categories that count as Invested.
 
 Every amount opens its list in Entries, already filtered. "Show all" there removes the filter.
+
+### Subscriptions and bills
+
+Opens from Reports, and with **All bills** under Coming up on Home. Everything that comes back and counts as spending, with its amount, how often it comes, the next date and what it costs in a year. The total spreads quarterly and yearly bills over the year. Bills have the same amounts as in Coming up.
+
+- **What counts**: your repeating entries, guesses with a steady price, and guesses with a varying amount in a category such as utilities, phone, insurance, housing, childcare, loans or memberships, when nothing else was bought at that shop. A monthly guess works as in Coming up. A bill every three months needs three payments, a yearly one two, and no other purchases at that shop.
+- **Maybe bills**: everything else that comes back, such as groceries or fuel around the same day each month. It is closed and not in the totals. **Count as a bill** moves a shop up, **Do not count it** moves it back. Groceries, eating out and fuel need six payments of exactly the same amount before they count by themselves. Coming up on Home can still list such a shop, because it shows what is likely to be paid this month.
+- **about** marks a bill whose amount differs from time to time, such as electricity.
+- **Price rises**: at least about 5% and $1, after three payments at the same price (two for quarterly and yearly bills). A rise of more than half counts once the new price came twice. A bill whose amount varies never gives one. Home shows a rise for three months, this page for a year.
+- **Seems to have stopped**: no payment came when the last one was due, and by now a whole month has passed for a monthly bill. It is only a mark, does not count in the totals, and goes away after about half a year.
+- **Not a subscription** takes out a wrong guess here and in Coming up. The list of what you marked is on the same page, with **Show again**.
 
 The addresses of the earlier Stats and Monthly pages open Reports.
 

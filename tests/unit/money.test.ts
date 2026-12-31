@@ -274,7 +274,7 @@ describe("what needs attention", () => {
     expect(items[0].cause).toBe("Landlord: $1,650, usually $1,500"); expect(items[1].cause).toBe("Mostly $260 at Grill on Dec\u00a03");
     expect(items.slice(0, 2).map((item) => ledger.entries.filter((entry) => matchesFilter(entry, item.filter)).length)).toEqual([1, 2]);
     const without = book(ledger.entries.filter((entry) => entry.flow === "spent").map((entry): Row => [entry.date, entry.name, entry.amount, entry.category]), pay([...PAST, "2026-12"], "02"), { targets: false });
-    expect(needsAttention(without, "2026-12-08").map((item) => [item.title, item.cause])).toEqual([["Travel is $900 more than usual by now", "Mostly $900 at Airline on Dec\u00a05"], ["Eating out is $260 more than usual by now", "Mostly $260 at Grill on Dec\u00a03"], ["Landlord is $150 higher than usual", "$1,650 on Dec\u00a01, usually $1,500"]]);
+    expect(needsAttention(without, "2026-12-08").map((item) => [item.title, item.cause])).toEqual([["Landlord went up $150 in December", "Now $1,650, $1,800 more a year"], ["Travel is $900 more than usual by now", "Mostly $900 at Airline on Dec\u00a05"], ["Eating out is $260 more than usual by now", "Mostly $260 at Grill on Dec\u00a03"]]);
   });
   it("says how far a category is over its budget", () => {
     const [item] = needsAttention(book([...past, ["2026-12-03", "Grill", 150, "Eating out"], ["2026-12-04", "Bistro", 110, "Eating out"]]), "2026-12-05");
