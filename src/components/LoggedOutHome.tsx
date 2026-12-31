@@ -13,7 +13,6 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Target,
   TrendingUp,
   Wallet,
@@ -116,9 +115,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
       <div className="relative mx-auto min-h-screen w-full max-w-7xl px-5 pt-5 sm:px-6 lg:px-8">
         <header className="flex items-center justify-between rounded-full border border-[var(--app-border)] bg-[var(--app-panel)] px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-fintech-accent">
-              <Sparkles size={18} />
-            </div>
+            <img src="/icons/icon-192.png" alt="" width={44} height={44} className="shrink-0" />
             <div>
               <p className="text-sm font-semibold tracking-tight">VibeBudget</p>
               <p className="hidden text-xs text-[var(--app-text-muted)] sm:block">
@@ -134,7 +131,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                 className="inline-flex items-center gap-2 rounded-full border border-[var(--app-border)] bg-[var(--app-panel-muted)] px-3 py-2 text-xs font-semibold text-[var(--app-text-muted)] transition-colors hover:border-fintech-accent/40 hover:text-fintech-accent"
               >
                 <FileText size={14} />
-                <span>Docs</span>
+                <span className="max-sm:sr-only">Docs</span>
               </button>
             )}
             <button
@@ -154,7 +151,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
             transition={{ duration: 0.4 }}
             className="max-w-2xl"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-3 py-1 text-xs font-semibold text-fintech-accent">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-semibold text-fintech-accent">
               <ShieldCheck size={13} />
               Open-source personal finance hub
             </div>
@@ -207,9 +204,9 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
             transition={{ duration: 0.45, delay: 0.08 }}
             className="relative"
           >
-            <div className="relative overflow-hidden rounded-[2rem] border border-[var(--app-border-strong)] bg-[var(--app-panel)] p-6 sm:p-8">
+            <div className="plum-panel relative overflow-hidden p-6 sm:p-8">
               <div className="flex items-center justify-between">
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel-strong)] px-4 py-3">
+                <div className="rounded-2xl bg-[var(--app-hover)] px-4 py-3">
                   <p className="text-xs text-[var(--app-text-muted)]">
                     Status
                   </p>
@@ -218,40 +215,40 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                     Free & open source
                   </p>
                 </div>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-accent-soft)] text-fintech-accent">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-hover)] text-fintech-accent">
                   <WalletCards size={20} />
                 </div>
               </div>
 
               <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel-muted)] p-4">
+                <div className="rounded-2xl bg-[var(--app-hover)] p-4">
                   <p className="text-xs text-[var(--app-text-muted)]">
                     Monthly spending
                   </p>
-                  <p className="mt-2 text-2xl font-semibold">$2,480</p>
+                  <p className="font-display mt-2 text-3xl font-semibold">$2,480</p>
                   <p className="mt-1 text-xs text-fintech-accent">
                     vs $2,700 last month
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel-muted)] p-4">
+                <div className="rounded-2xl bg-[var(--app-hover)] p-4">
                   <p className="text-xs text-[var(--app-text-muted)]">
                     Budget targets
                   </p>
-                  <p className="mt-2 text-2xl font-semibold">3 of 5</p>
+                  <p className="font-display mt-2 text-3xl font-semibold">3 of 5</p>
                   <p className="mt-1 text-xs text-[var(--app-text-muted)]">
                     categories on track
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel-muted)] p-4">
+                <div className="rounded-2xl bg-[var(--app-hover)] p-4">
                   <p className="text-xs text-[var(--app-text-muted)]">
                     Saved this month
                   </p>
-                  <p className="mt-2 text-2xl font-semibold">$1,140</p>
+                  <p className="font-display mt-2 text-3xl font-semibold">$1,140</p>
                   <p className="mt-1 text-xs text-[var(--app-text-muted)]">
                     after fixed expenses
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-accent-soft)] p-4">
+                <div className="rounded-2xl bg-[var(--app-hover)] p-4">
                   <p className="text-xs text-[var(--app-text-muted)]">
                     Data ownership
                   </p>
@@ -267,7 +264,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center gap-2 rounded-2xl border border-[var(--app-border)] bg-[var(--app-ghost)] px-4 py-3">
+              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-[var(--app-hover)] px-4 py-3">
                 <ShieldCheck size={14} className="shrink-0 text-fintech-accent" />
                 <p className="text-xs text-[var(--app-text-muted)]">
                   No vendor lock-in. No tracking. No hidden costs.
@@ -279,7 +276,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
 
         <section id="core-outcomes" className="scroll-mt-20 pb-8 pt-12">
           <div className="mx-auto max-w-2xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-3 py-1 text-xs font-semibold text-fintech-accent">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-semibold text-fintech-accent">
               Core outcomes
             </div>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -300,7 +297,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-40px" }}
                   transition={{ duration: 0.35, delay: index * 0.06 }}
-                  className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-5"
+                  className="rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)] p-5"
                 >
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--app-panel-strong)] text-fintech-accent">
                     <Icon size={18} />
@@ -320,7 +317,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
           className="scroll-mt-20 border-t border-[var(--app-border)] pb-8 pt-14"
         >
           <div className="mx-auto max-w-2xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-3 py-1 text-xs font-semibold text-fintech-accent">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-semibold text-fintech-accent">
               How it works
             </div>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -360,7 +357,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
           className="scroll-mt-20 border-t border-[var(--app-border)] pb-8 pt-14"
         >
           <div className="mx-auto max-w-2xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-3 py-1 text-xs font-semibold text-fintech-accent">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-semibold text-fintech-accent">
               Two ways to use it
             </div>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -377,9 +374,9 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
               transition={{ duration: 0.35 }}
-              className="relative rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-6"
+              className="relative rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)] p-6"
             >
-              <div className="absolute right-4 top-4 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-2.5 py-0.5 text-xs font-semibold text-fintech-accent">
+              <div className="absolute right-4 top-4 rounded-full bg-[var(--app-accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-fintech-accent">
                 Quick start
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--app-accent-soft)] text-fintech-accent">
@@ -422,7 +419,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
               transition={{ duration: 0.35, delay: 0.08 }}
-              className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-6"
+              className="relative rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)] p-6"
             >
               <div className="absolute right-4 top-4 rounded-full border border-[var(--app-border)] bg-[var(--app-panel-muted)] px-2.5 py-0.5 text-xs font-semibold text-[var(--app-text-muted)]">
                 Full control
@@ -471,7 +468,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
           className="scroll-mt-20 border-t border-[var(--app-border)] pb-8 pt-14"
         >
           <div className="mx-auto max-w-2xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-3 py-1 text-xs font-semibold text-fintech-accent">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-semibold text-fintech-accent">
               Trust & privacy
             </div>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -491,7 +488,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-40px" }}
                   transition={{ duration: 0.35, delay: index * 0.06 }}
-                  className="flex gap-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-5"
+                  className="flex gap-4 rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)] p-5"
                 >
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--app-panel-strong)] text-fintech-accent">
                     <Icon size={18} />
@@ -513,7 +510,7 @@ export const LoggedOutHome: React.FC<LoggedOutHomeProps> = ({
           className="scroll-mt-20 border-t border-[var(--app-border)] pb-8 pt-14"
         >
           <div className="mx-auto max-w-2xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(105,246,184,0.22)] bg-[rgba(105,246,184,0.08)] px-3 py-1 text-xs font-semibold text-fintech-accent">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--app-accent-soft)] px-3 py-1 text-xs font-semibold text-fintech-accent">
               Integrations
             </div>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">

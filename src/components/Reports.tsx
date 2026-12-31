@@ -8,6 +8,7 @@ import {
   type CategoryChange, type CompareWith, type Flow, type Ledger, type Period, type Range, type Totals,
 } from "../utils/money";
 import { addMonthsToKey, listMonthsInclusive } from "../utils/recurring";
+import { CategoryIcon, categoryLook } from "./common/CategoryIcon";
 import { Bar, COLORS, LegendItem, panel, plural, Section, spentTooMuch, SplitBar } from "./money/parts";
 
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -101,9 +102,12 @@ const CompareList: React.FC<CompareProps> = ({ ledger, items, range, until, mont
           const isOpen = open === item.key; const budget = item.target * months;
           return (
             <li key={item.key}>
-              <button onClick={() => setOpen(isOpen ? null : item.key)} aria-expanded={isOpen} className="block w-full px-4 py-3 text-left hover:bg-[var(--app-panel-muted)]">
+              <button onClick={() => setOpen(isOpen ? null : item.key)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--app-hover)]">
+                <CategoryIcon name={item.name} flow={item.flow} />
+                <span className="min-w-0 flex-1">
                 <span className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3"><span className="max-w-full truncate">{item.name}</span><span className="ml-auto flex shrink-0 items-baseline gap-2 tabular-nums"><span className="text-sm">{change(item, item.flow)}</span><span className="font-bold">{money(item.amount)}</span>{isOpen ? <ChevronUp size={16} className="self-center text-fintech-muted" /> : <ChevronDown size={16} className="self-center text-fintech-muted" />}</span></span>
-                <Bar tone={item.flow} percent={(item.amount / top) * 100} mark={item.usual === null ? null : (item.usual / top) * 100} />
+                <Bar tone={item.flow} color={item.flow === "spent" ? categoryLook(item.name).ink : undefined} percent={(item.amount / top) * 100} mark={item.usual === null ? null : (item.usual / top) * 100} />
+                </span>
               </button>
               {isOpen && (
                 <div className="px-4 pb-4">
@@ -184,7 +188,7 @@ export const Reports: React.FC = () => {
   const hasInvested = data.invested.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="space-y-2"><div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div role="group" aria-label="Period" className={`${panel} flex gap-1 p-1 sm:w-72`}>
           <button aria-pressed={period.type === "month"} onClick={() => openMonth(anchor)} className={segment(period.type === "month")}>Month</button>
@@ -210,32 +214,34 @@ export const Reports: React.FC = () => {
       {period.type === "custom" && (
         <div role="group" aria-label="Quick dates" className="grid grid-cols-3 gap-2 sm:max-w-md">
           {[3, 6, 12].map((count) => { const quick = lastMonths(today, count); const active = quick.start === period.start && quick.end === period.end; return (
-            <button key={count} aria-pressed={active} onClick={() => open({ type: "custom", ...quick }, { compare: "year" })} className={`whitespace-nowrap rounded-xl border px-0 text-[13px] font-semibold sm:text-sm ${active ? "border-transparent bg-[var(--app-accent-soft)] text-fintech-accent" : "border-[var(--app-border)] bg-[var(--app-panel)] text-fintech-muted hover:text-[var(--app-text)]"}`}>Last {count} months</button>
+            <button key={count} aria-pressed={active} onClick={() => open({ type: "custom", ...quick }, { compare: "year" })} className={`whitespace-nowrap rounded-xl px-0 text-[13px] font-semibold sm:text-sm ${active ? "bg-[var(--app-accent-soft)] text-fintech-accent" : "bg-[var(--app-panel)] shadow-[var(--app-card-shadow)] text-fintech-muted hover:text-[var(--app-text)]"}`}>Last {count} months</button>
           ); })}
         </div>
       )}
 
       </div>
 
-      <section>
-        <h2><LegendItem color={COLORS.leftOver}>{isRunning ? "Left over so far" : "Left over"}</LegendItem></h2>
-        <p className={`text-4xl font-bold leading-tight tracking-tight sm:text-5xl sm:leading-tight ${spentTooMuch(totals) && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</p>
-        <div className="mt-4"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={rate} /></div>
-        {(rate !== null && rate >= 0 || totals.spent > 0) && <p className="mt-1 text-sm text-fintech-muted">
-          {rate !== null && rate >= 0 && "The savings rate is the share of what you made that you did not spend. "}
-          {totals.spent > 0 && `${money(totals.spent / days, 0)} spent a day on average${isRunning ? " so far" : ""}.`}
-        </p>}
+      <section className="plum-panel grid gap-x-10 gap-y-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:py-6">
+        <div className="min-w-0">
+          <h2 className="font-sans font-normal tracking-normal"><LegendItem color={COLORS.leftOver}>{isRunning ? "Left over so far" : "Left over"}</LegendItem></h2>
+          <p className={`font-display my-1.5 font-semibold leading-none tracking-tight ${money(totals.leftOver).length > 11 ? "text-[2rem] sm:text-5xl" : "text-[2.75rem] sm:text-[3.5rem]"} ${spentTooMuch(totals) && !isRunning ? "text-fintech-danger" : ""}`}>{money(totals.leftOver)}</p>
+          {(rate !== null && rate >= 0 || totals.spent > 0) && <p className="text-sm text-fintech-muted">
+            {rate !== null && rate >= 0 && "The savings rate is the share of what you made that you did not spend. "}
+            {totals.spent > 0 && `${money(totals.spent / days, 0)} spent a day on average${isRunning ? " so far" : ""}.`}
+          </p>}
+        </div>
+        <div className="min-w-0"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={rate} /></div>
       </section>
 
       {tableRows.length > 1 && <Section title="Month by month"><MonthTable rows={tableRows} total={addTotals(tableRows)} range={range} today={today} money={money} onPick={openMonth} /></Section>}
 
-      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <Section title="What you spent it on" note={compared ? <>Compared with {compared}.</> : ledger.entries.length > 0 ? whyNot : undefined}>
           {options.length > 1 && <label className="flex items-center gap-2 px-4 py-1 text-sm text-fintech-muted"><span className="shrink-0">Compare<span className="max-sm:sr-only"> with</span></span>
             <select value={compare} onChange={(event) => open(period, { compare: event.target.value })} className="min-w-0 flex-1 border-0 bg-transparent px-0 text-sm font-semibold text-fintech-accent">{options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>}
           <CompareList {...listProps} items={data.spent} empty="No spending in this time." />
         </Section>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4">
           {ledger.entries.length > 0 && (period.type === "year" ? yearRows : trend).length > 1 && <Section title="Where each month went" note={period.type === "custom" && !whole ? "Whole months, also the days outside your dates." : undefined}><Trend rows={period.type === "year" ? yearRows : trend} selected={period.type === "month" ? period.month : undefined} money={money} onPick={openMonth} /></Section>}
           <Section title="Where it came from"><CompareList {...listProps} items={data.made} empty="No income in this time." /></Section>
           {hasInvested && <Section title="What you invested"><CompareList {...listProps} items={data.invested} empty="Nothing invested in this time." /></Section>}

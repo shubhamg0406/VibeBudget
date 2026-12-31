@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CircleHelp, LogIn, LogOut, Plus, Sparkles, User, Wallet2 } from "lucide-react";
+import { CircleHelp, LogIn, LogOut, Plus, Sparkles, User } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Link, useNavigate } from "react-router-dom";
 import { View } from "../types";
@@ -35,7 +35,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDoc
     <div className="h-dvh overflow-hidden bg-[var(--app-shell)] text-[var(--app-text)]">
       <div className="flex h-full min-h-0 w-full">
         <aside className="hidden h-full w-[212px] shrink-0 flex-col gap-1 bg-[var(--app-panel)] px-3.5 py-6 lg:flex">
-          <div className="mb-4 flex items-center gap-2.5 px-3.5 text-lg font-bold"><Wallet2 aria-hidden size={22} className="text-fintech-accent" />VibeBudget</div>
+          <div className="mb-4 flex items-center gap-2.5 px-3.5 font-display text-xl font-semibold"><img src="/icons/icon-192.png" alt="" width={28} height={28} />VibeBudget</div>
           <button onClick={() => setIsAdding(true)} className="mb-3 flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-fintech-accent text-base font-semibold text-white hover:bg-fintech-accent/90"><Plus aria-hidden size={19} />Add</button>
           <nav aria-label="Pages" className="flex flex-1 flex-col gap-1">
             {NAV_ITEMS.map(({ id, path, label, icon: Icon }) => {

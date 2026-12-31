@@ -48,7 +48,7 @@ export const SetupStatus: React.FC = () => {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-4 text-xs text-fintech-warning">
+      <div className="rounded-xl bg-[var(--app-warning-soft)] p-4 text-xs text-[var(--app-text)]">
         <p>Setup diagnostics unavailable: {error}</p>
         <button onClick={() => fetchStatus()} className="mt-2 underline">Retry</button>
       </div>
@@ -114,7 +114,7 @@ export const SetupStatus: React.FC = () => {
             className={`flex items-start gap-3 rounded-xl border p-3 text-xs ${
               item.ok
                 ? "border-fintech-accent/20 bg-fintech-accent/5"
-                : "border-yellow-400/20 bg-yellow-500/5"
+                : "border-transparent bg-[var(--app-warning-soft)]"
             }`}
             style={{ borderColor: item.ok ? undefined : "var(--app-border)" }}
           >

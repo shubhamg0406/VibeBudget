@@ -55,7 +55,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
   return (
     <div data-keep-open className="fixed inset-0 z-[100] overflow-y-auto bg-[var(--app-shell)]">
       <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col p-4 sm:justify-center">
-        <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] shadow-xl">
+        <div className="rounded-3xl bg-[var(--app-panel)] shadow-xl">
           <div className="flex items-center justify-between border-b border-[var(--app-border)] px-4 py-3 text-[13px] text-fintech-muted sm:px-6">
             {step === 1 ? <button onClick={() => (start ? setStart(null) : goTo(0))} className="font-semibold text-fintech-accent">Back</button> : <span className="font-semibold">VibeBudget</span>}
             <span>Step {step + 1} of {STEPS.length}: {STEPS[step]}</span>

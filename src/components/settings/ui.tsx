@@ -6,13 +6,13 @@ export const secondaryButton = "inline-flex items-center justify-center gap-2 ro
 export const dangerButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-fintech-danger px-4 py-3 text-sm font-semibold text-white hover:bg-fintech-danger/90 disabled:opacity-50";
 export const card = "rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)]";
 
-export const Screen: React.FC<{ title: string; intro?: React.ReactNode; onBack: () => void; backLabel?: string; children: React.ReactNode }> = ({ title, intro, onBack, backLabel = "Settings", children }) => (
-  <section className="mx-auto w-full max-w-2xl space-y-4 pb-10">
+export const Screen: React.FC<{ title: string; intro?: React.ReactNode; onBack: () => void; backLabel?: string; wide?: boolean; children: React.ReactNode }> = ({ title, intro, onBack, backLabel = "Settings", wide, children }) => (
+  <section className={`w-full space-y-4 pb-10 ${wide ? "" : "max-w-3xl"}`}>
     <button onClick={onBack} className="-ml-2 inline-flex items-center gap-1 rounded-lg px-2 text-sm font-semibold text-fintech-accent">
       <ChevronLeft size={18} /> {backLabel}
     </button>
     <header className="space-y-1">
-      <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
+      <h2 className="text-2xl font-semibold">{title}</h2>
       {intro && <p className="text-sm leading-relaxed text-fintech-muted">{intro}</p>}
     </header>
     {children}
@@ -21,14 +21,14 @@ export const Screen: React.FC<{ title: string; intro?: React.ReactNode; onBack: 
 
 export const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <section className="space-y-2">
-    <h3 className="px-1 text-sm font-semibold text-fintech-muted">{title}</h3>
+    <h3 className="px-1 font-sans text-sm font-semibold text-fintech-muted">{title}</h3>
     <div className={`${card} divide-y divide-[var(--app-border)] overflow-hidden`}>{children}</div>
   </section>
 );
 
 export const Row: React.FC<{ icon: React.ReactNode; label: string; state?: React.ReactNode; onClick: () => void; tone?: "danger" }> = ({ icon, label, state, onClick, tone }) => (
   <button onClick={onClick} className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--app-ghost)]">
-    <span className={tone === "danger" ? "text-fintech-danger" : "text-fintech-accent"}>{icon}</span>
+    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone === "danger" ? "bg-[var(--app-danger-soft)] text-fintech-danger" : "bg-[var(--app-accent-soft)] text-fintech-accent"}`}>{icon}</span>
     <span className="min-w-0 flex-1">
       <span className={`block text-[15px] font-semibold ${tone === "danger" ? "text-fintech-danger" : ""}`}>{label}</span>
       {state && <span className="block truncate text-[13px] text-fintech-muted">{state}</span>}
@@ -77,7 +77,7 @@ export const ConfirmDialog: React.FC<{
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--app-overlay)] p-5">
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`${card} max-h-full w-full max-w-md space-y-4 overflow-y-auto p-5 shadow-2xl`}>
-        <h3 id={titleId} className="text-lg font-bold">{title}</h3>
+        <h3 id={titleId} className="text-xl font-semibold">{title}</h3>
         <div className="space-y-3 text-sm leading-relaxed text-[var(--app-text-soft)]">{children}</div>
         {typeToConfirm && (
           <label className="block space-y-1 text-sm">
