@@ -97,3 +97,51 @@ describe("stopped bills", () => {
   it("forgets what the person says is no subscription", () => { expect(bill(bookOf(undefined, { notRegular: ["spent|city gym", "spent|streamly"] }), "City Gym")).toBeUndefined(); });
 });
 
+
+describe("everyday shops are no bills", () => {
+  const shop = (category: string, name: string, visits: Array<[string, number]>, preferences = {}) => bookOf((seed) => { seed.transactions.push(...visits.map(([date, amount]) => line(date, name, amount, category))); }, preferences);
+  const each = (from: number, amounts: number[], day = "06"): Array<[string, number]> => amounts.map((amount, index) => [`2026-${String(from + index).padStart(2, "0")}-${day}`, amount]);
+  const total = billTotals(findBills(bookOf(), TODAY)); const of = (ledger: Ledger, name: string, today = TODAY) => findBills(until(ledger, today), today).filter((item) => item.name === name);
+
+  it("keeps groceries, fuel and restaurants out of the bills and the totals", () => {
+    for (const [category, name] of [["Groceries", "Green Foods"], ["Fuel", "City Pump"], ["Transport", "City Fuel"], ["Eating out", "Pizza Nova"], ["Shopping", "Corner Market"]]) {
+      const once = shop(category, name, each(7, [80, 88, 76, 84, 91])); expect(of(once, name).map((item) => item.sure)).toEqual([false]); expect(billTotals(findBills(once, TODAY))).toEqual(total);
+      const twice = shop(category, name, [...each(7, [80, 88, 76, 84, 91], "05"), ...each(7, [79, 85, 81, 90, 87], "18")]); expect(of(twice, name).map((item) => item.sure)).toEqual([false, false]); expect(billTotals(findBills(twice, TODAY))).toEqual(total);
+      for (const item of [once, twice]) expect(rises(item).some((rise) => rise.title.startsWith(name))).toBe(false);
+    }
+  });
+
+  it("wants six payments of exactly the same amount there, and nothing else bought", () => {
+    for (const [category, name] of [["Groceries", "Green Foods"], ["Transport", "City Fuel"], ["Eating out", "Pizza Nova"]]) {
+      const sure = (visits: Array<[string, number]>) => of(shop(category, name, visits), name).map((item) => item.sure);
+      expect(sure(each(10, [50, 50, 50]))).toEqual([]); expect(sure(each(9, [50, 50, 50, 50]))).toEqual([false]); expect(sure(each(7, [50, 50.3, 49.8, 50.2, 50, 50.4]))).toEqual([false]);
+      expect(sure(each(7, [50, 50, 50, 50, 50, 50]))).toEqual([true]); expect(sure(each(6, [50, 50, 50, 50, 50, 50, 54]))).toEqual([true]);
+      expect(sure([...each(7, [50, 50, 50, 50, 50, 50]), ["2026-10-21", 12]])).toEqual([false]);
+    }
+    expect(rises(shop("Eating out", "Pizza Nova", each(8, [20, 20, 20, 20, 24]))).some((item) => /Pizza/.test(item.title))).toBe(false);
+  });
+
+  it("counts a varying amount only for a typical bill that comes once", () => {
+    for (const [category, sure] of [["Utilities", true], ["Phone and internet", true], ["Car insurance", true], ["Rent", true], ["Daycare", true], ["Student loan", true], ["Gym membership", true], ["Health", false], ["Gifts", false], ["Kids", false]] as const)
+      expect([category, of(shop(category, "Someone", each(7, [80, 88, 76, 84, 91])), "Someone").map((item) => item.sure)]).toEqual([category, [sure]]);
+    const twice = [...each(7, [80, 88, 76, 84, 91], "05"), ...each(7, [79, 85, 81, 90, 87], "18")]; expect(of(shop("Utilities", "Someone", twice), "Someone").map((item) => item.sure)).toEqual([false, false]);
+    // The same bill entered twice is still one bill.
+    expect(of(shop("Utilities", "Someone", [...each(7, [80, 88, 76, 84, 91]), ["2026-11-06", 91]]), "Someone").map((item) => item.sure)).toEqual([true]);
+  });
+
+  it("counts what the person chose, and never marks another shop as stopped", () => {
+    const visits = each(7, [80, 88, 76, 84, 91]); expect(of(shop("Groceries", "Green Foods", visits, { countAsBill: ["spent|green foods"] }), "Green Foods")).toMatchObject([{ sure: true, varies: true }]);
+    expect(of(shop("Groceries", "Green Foods", each(4, [80, 88, 76, 84, 91])), "Green Foods")).toEqual([]);
+  });
+
+  it("does not put them in Coming up because they come every three months, or change the expected amount", () => {
+    const quarterly = shop("Groceries", "Farm Box", [["2026-03-20", 60], ["2026-06-20", 66], ["2026-09-20", 58]]); expect(dueThisMonth(quarterly, TODAY).some((item) => item.name === "Farm Box")).toBe(false); expect(of(quarterly, "Farm Box")).toMatchObject([{ cycle: "quarter", sure: false }]);
+    const once = shop("Groceries", "Green Foods", each(9, [80, 80, 90], "20")); expect(dueThisMonth(once, TODAY).find((item) => item.name === "Green Foods")?.amount).toBe(80);
+  });
+
+  it("finds a yearly bill and its price rise among ordinary entries", () => {
+    const ledger = shop("Fun", "Yearly Club", [["2024-12-10", 100], ["2025-12-10", 100], ["2026-12-10", 109]]);
+    expect(of(ledger, "Yearly Club")).toMatchObject([{ cycle: "year", amount: 109, yearly: 109, next: "2027-12-10", sure: true, rise: { by: 9, yearly: 9, from: "2026-12-10" } }]);
+    expect(rises(ledger).map((item) => [item.title, item.cause])).toContainEqual(["Yearly Club went up $9 in December", "Now $109, $9 more a year"]);
+  });
+});

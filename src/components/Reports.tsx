@@ -180,7 +180,7 @@ export const Reports: React.FC = () => {
     const list = (flow: Flow) => compareCategories(ledger, range, flow, baselines);
     return { baselines, totals, spent: list("spent"), made: list("made"), invested: list("invested") };
   }, [ledger, id, today]);
-  const bills = useMemo(() => findBills(ledger, today).filter((bill) => !bill.stopped), [ledger, today]); const perMonth = billTotals(bills);
+  const bills = useMemo(() => findBills(ledger, today).filter((bill) => bill.sure && !bill.stopped), [ledger, today]); const perMonth = billTotals(bills);
   const { totals, baselines } = data; const rate = savingsRate(totals);
   // A month below zero only because of an investment is no alarm, so it leads with the spending.
   const investedMore = investedTooMuch(totals); const lead = investedMore ? { name: "Spent", value: totals.spent, color: COLORS.spent } : { name: "Left over", value: totals.leftOver, color: COLORS.leftOver };

@@ -44,6 +44,22 @@ describe("Subscriptions and bills", () => {
   it("says so when there is nothing yet", () => { renderWithProviders(<Bills />, { seed: { ...billSeed(), transactions: [] } as any }); expect(screen.getByText(/^Nothing found yet/)).toBeInTheDocument(); expect(screen.queryByRole("region", { name: "Total" })).toBeNull(); });
 });
 
+describe("Maybe bills", () => {
+  const withShops = (preferences = {}) => { const seed = billSeed({ preferences }); const visit = (date: string, vendor: string, amount: number) => ({ ...seed.transactions[0], id: date + vendor, date, vendor, amount, category_id: "Groceries", category_name: "Groceries" });
+    seed.transactions.push(...["09", "10", "11"].flatMap((month, index) => [visit(`2026-${month}-05`, "Green Foods", 80 + index * 6), visit(`2026-${month}-18`, "Green Foods", 90 - index * 5), visit(`2026-${month}-25`, "Farm Shop", 40 + index * 5)])); return seed as any; };
+  it("are closed, outside the totals, and one line for each shop", async () => {
+    const updatePreferences = vi.fn(async () => {}); renderWithProviders(<Bills />, { seed: withShops({ countAsBill: ["spent|other"] }), firebase: { updatePreferences } });
+    expect(screen.getByText("$27,120")).toBeInTheDocument(); expect(screen.queryByText("Green Foods")).toBeNull(); const button = screen.getByRole("button", { name: "Maybe bills (2)" }); expect(button).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(button); expect(screen.getByText("Green Foods").closest("li")).toHaveTextContent("Twice a month, Groceries"); fireEvent.click(screen.getByRole("button", { name: "Count as a bill: Farm Shop" }));
+    await waitFor(() => expect(updatePreferences).toHaveBeenCalledWith({ countAsBill: ["spent|other", "spent|farm shop"] }));
+  });
+  it("can be counted and taken out again", async () => {
+    const updatePreferences = vi.fn(async () => {}); renderWithProviders(<Bills />, { seed: withShops({ countAsBill: ["spent|farm shop"] }), firebase: { updatePreferences } });
+    expect(screen.getByRole("button", { name: "Maybe bills (1)" })).toBeInTheDocument(); fireEvent.click(screen.getByRole("button", { name: /^Farm Shop/ })); fireEvent.click(screen.getByRole("button", { name: "Do not count it" }));
+    await waitFor(() => expect(updatePreferences).toHaveBeenCalledWith({ countAsBill: [] }));
+  });
+});
+
 describe("a price rise on Home", () => {
   it("is one line that opens the entries, until the person has seen it", async () => {
     const save = show(<Home />, "/", undefined, { priceRisesSeen: { "spent|old one": "2026-01-01" } }); const look = section("Needs a look");

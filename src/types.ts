@@ -231,6 +231,8 @@ export interface Preferences {
   categoryKinds?: import("./utils/categoryKinds").CategoryKinds;
   /** Bills and pay that the app took for regular and the person said are not. See `patternId`. */
   notRegular?: string[];
+  /** Shops the app was not sure about and the person counts as bills. See `patternId`. */
+  countAsBill?: string[];
   /** Price rises the person has seen: for each bill (`patternId`) the day of the first payment at the new price. */
   priceRisesSeen?: Record<string, string>;
   /** The person has read that categories they once left out now count as spending. */

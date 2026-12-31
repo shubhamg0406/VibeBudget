@@ -136,12 +136,13 @@ Every amount opens its list in Entries, already filtered. "Show all" there remov
 
 ### Subscriptions and bills
 
-Opens from Reports, and with **All bills** under Coming up on Home. Everything that comes back and counts as spending, with its amount, how often it comes, the next date and what it costs in a year. The total spreads quarterly and yearly bills over the year. It uses the same payments and amounts as Coming up.
+Opens from Reports, and with **All bills** under Coming up on Home. Everything that comes back and counts as spending, with its amount, how often it comes, the next date and what it costs in a year. The total spreads quarterly and yearly bills over the year. Bills have the same amounts as in Coming up.
 
-- **What counts**: your repeating entries, and guesses. A monthly guess works as in Coming up. A bill every three months needs three payments, a yearly one two, and no other purchases at that shop.
+- **What counts**: your repeating entries, guesses with a steady price, and guesses with a varying amount in a category such as utilities, phone, insurance, housing, childcare, loans or memberships, when nothing else was bought at that shop. A monthly guess works as in Coming up. A bill every three months needs three payments, a yearly one two, and no other purchases at that shop.
+- **Maybe bills**: everything else that comes back, such as groceries or fuel around the same day each month. It is closed and not in the totals. **Count as a bill** moves a shop up, **Do not count it** moves it back. Groceries, eating out and fuel need six payments of exactly the same amount before they count by themselves. Coming up on Home can still list such a shop, because it shows what is likely to be paid this month.
 - **about** marks a bill whose amount differs from time to time, such as electricity.
 - **Price rises**: at least about 5% and $1, after three payments at the same price (two for quarterly and yearly bills). A rise of more than half counts once the new price came twice. A bill whose amount varies never gives one. Home shows a rise for three months, this page for a year.
-- **Seems to have stopped**: no payment for a full turn, so a month for a monthly bill. It is only a mark, does not count in the totals, and goes away after about half a year.
+- **Seems to have stopped**: no payment came when the last one was due, and by now a whole month has passed for a monthly bill. It is only a mark, does not count in the totals, and goes away after about half a year.
 - **Not a subscription** takes out a wrong guess here and in Coming up. The list of what you marked is on the same page, with **Show again**.
 
 The addresses of the earlier Stats and Monthly pages open Reports.
