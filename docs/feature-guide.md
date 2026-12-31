@@ -31,8 +31,8 @@ Every expense category counts as **Spending** or **Invested** (investments and s
 
 The budgets of your spending categories, minus what you spent, minus regular bills still to come this month. The amount per day divides it by the days left, today included. Tap Made, Spent or Invested to see the entries.
 
-- A budget is only compared with spending in the categories that have one. What you spent in other categories is on its own line.
-- When your budgets are for less than half of your usual spending, or you have none, the page starts with what you spent, next to a usual month. **Set budgets from what you usually spend** suggests an amount for each category without a budget. Change or untick them; nothing is saved until you press Save.
+- A budget is only compared with spending in the categories that have one. What you spent in other categories is at the top of the Categories card.
+- When your budgets are for less than half of your usual spending, or you have none, the page starts with what you spent, compared with your usual by this day. What is left of the budgets you have, or how far you are over them, is at the top of the Categories card. **Set budgets from what you usually spend** suggests an amount for each category without a budget. Change or untick them; nothing is saved until you press Save.
 - Red means a budget was passed, or a finished month in which you spent more than you made. Investing more than was left is not red.
 
 ### Needs a look
@@ -42,7 +42,7 @@ At most three things: first the categories over their budget, then others by amo
 ### Coming up
 
 - Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
-- The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate.
+- The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate. The top of the page shows this result only when it clearly differs from today's.
 
 ### Spent so far
 
@@ -121,7 +121,8 @@ An entry in another currency shows its own amount, and below it about what that 
 
 Pick a **month**, a **year** or any **dates**, with quick choices for the last 3, 6 or 12 full months. The address holds the period, so a report can be bookmarked.
 
-- **Left over**, with a bar of what you spent, invested and kept. When more went out than you made, a line in the bar marks what you made.
+- **Left over**, with a bar of what you spent, invested and kept. When more went out than you made, a line in the bar marks what you made. When that is only because you invested more than was left, the page starts with what you spent instead.
+- An investment far larger than the rest is drawn shorter, with a cut through its bar and its amount written out, so that the other amounts and months stay readable.
 - What you made, the savings rate (Made - Spent) / Made, and the average spending per day.
 - **Month by month**, for a year or several whole months: every month with its four amounts, and totals that add up. Tap a month to open it.
 - **What you spent it on**: categories, largest first. The dark line marks what you compare with: your usual month, the month before, or the same month last year. A month that is still running is compared with the same days of earlier months. Open a category for its shops, its last twelve months and its budget.

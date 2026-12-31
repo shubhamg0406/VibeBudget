@@ -20,8 +20,9 @@ export const BottomNav: React.FC<{ currentView: View; onAdd: () => void }> = ({ 
   return (
     <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-[80] grid grid-cols-5 items-center gap-1 border-t border-[var(--app-border)] bg-[var(--app-panel)] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">
       {NAV_ITEMS.slice(0, 2).map(tab)}
-      <button onClick={onAdd} className="mx-auto flex min-h-12 w-full max-w-20 items-center justify-center gap-1 rounded-xl bg-fintech-accent text-[15px] font-semibold text-white">
-        <Plus aria-hidden size={18} />Add
+      <button onClick={onAdd} className="mx-auto flex min-h-12 w-full max-w-20 flex-col items-center justify-center gap-0.5 rounded-xl bg-fintech-accent font-semibold text-white">
+        <Plus aria-hidden size={21} strokeWidth={2.3} />
+        <span className="text-[13px] leading-tight">Add</span>
       </button>
       {NAV_ITEMS.slice(2).map(tab)}
     </nav>

@@ -80,6 +80,20 @@ export const totalsIn = (ledger: Ledger, range: Range) => totalsOf(entriesIn(led
 /** The share of what was made that was not spent. Null without income: there is nothing to take a share of. */
 export const savingsRate = ({ made, spent }: Totals) => (made > 0 ? ((made - spent) / made) * 100 : null);
 
+/** More went out than came in only because of what was invested. That is a choice, not a problem. */
+export const investedTooMuch = ({ made, spent, invested }: Totals) => spent <= Math.max(0, made) && spent + invested - Math.max(0, made) >= 0.005;
+
+/**
+ * Where to cut bars that would squeeze all the others: a little above the largest ordinary one. A bar is cut when it is
+ * more than twice the next largest, and at most a quarter of the bars are. Null when there is nothing to cut.
+ */
+export const cutBarsAt = (values: number[]): number | null => {
+  if (values.length < 3) return null;
+  const sorted = [...values].sort((a, b) => b - a);
+  for (let index = Math.max(1, Math.floor(values.length / 4)) - 1; index >= 0; index--) if (sorted[index + 1] > 0 && sorted[index] > sorted[index + 1] * 2) return sorted[index + 1] * 1.3;
+  return null;
+};
+
 export const byMonth = (ledger: Ledger, months: string[]) => months.map((month) => ({ month, ...totalsIn(ledger, monthRange(month)) }));
 export const addTotals = (rows: Totals[]): Totals => ({
   made: cents(rows.reduce((total, row) => total + row.made, 0)), spent: cents(rows.reduce((total, row) => total + row.spent, 0)),
@@ -348,7 +362,8 @@ export interface EntryFilter { flow?: Flow; category?: string; shop?: string; st
 export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const shortDate = (date: string) => `${dayOf(date)} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+/** "Dec 28", with a space that never breaks. */
+export const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]}\u00a0${dayOf(date)}`;
 
 /** At most three things worth a look this month: categories over their budget first, then by amount. */
 export const needsAttention = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))): Attention[] => {

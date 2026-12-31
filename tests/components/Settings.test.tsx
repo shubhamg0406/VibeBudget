@@ -176,7 +176,7 @@ describe("questions before an import", () => {
     expect(within(screen.getByRole("table")).getByText("Corner Shop")).toBeInTheDocument();
     expect(screen.queryByText(/Found in your sheet/)).toBeNull(); expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
     expect(screen.getByText("Check the other columns").closest("details")).not.toHaveAttribute("open");
-    fireEvent.click(screen.getByRole("button", { name: /3 Apr 2026/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Apr\s3, 2026/i }));
     expect(await screen.findByRole("heading", { name: "Which currency is this sheet in?" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: /Which currency/ }), { target: { value: "EUR" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));

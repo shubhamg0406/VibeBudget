@@ -78,11 +78,11 @@ describe("Home", () => {
 
   it("draws spending day by day, and reads out a day by keyboard and by pointing", () => {
     show(<Home />); const chart = screen.getByRole("slider", { name: "Spending by day" }); const line = (name: string) => chart.querySelector(`[data-line="${name}"]`);
-    expect(chart).toHaveAttribute("aria-valuetext", expect.stringMatching(/^\$1,610 spent by 15 Jun, usually \$1,3\d\d, budget \$1,700$/)); expect(line("budget")).not.toBeNull(); expect(line("usual")).not.toBeNull();
-    fireEvent.keyDown(chart, { key: "Home" }); expect(chart).toHaveAttribute("aria-valuetext", expect.stringContaining("$1,200 spent by 1 Jun"));
-    fireEvent.keyDown(chart, { key: "End" }); expect(chart).toHaveAttribute("aria-valuetext", expect.stringContaining("30 Jun is still to come"));
+    expect(chart).toHaveAttribute("aria-valuetext", expect.stringMatching(/^\$1,610 spent by Jun\s15, usually \$1,3\d\d, budget \$1,700$/)); expect(line("budget")).not.toBeNull(); expect(line("usual")).not.toBeNull();
+    fireEvent.keyDown(chart, { key: "Home" }); expect(chart).toHaveAttribute("aria-valuetext", expect.stringMatching(/\$1,200 spent by Jun\s1,/));
+    fireEvent.keyDown(chart, { key: "End" }); expect(chart).toHaveAttribute("aria-valuetext", expect.stringMatching(/Jun\s30 is still to come/));
     chart.getBoundingClientRect = () => ({ left: 0, width: 290 }) as DOMRect;
-    fireEvent(chart, new MouseEvent("pointermove", { clientX: 80, bubbles: true })); expect(chart).toHaveAttribute("aria-valuetext", expect.stringContaining("$1,350 spent by 9 Jun"));
+    fireEvent(chart, new MouseEvent("pointermove", { clientX: 80, bubbles: true })); expect(chart).toHaveAttribute("aria-valuetext", expect.stringMatching(/\$1,350 spent by Jun\s9,/));
     fireEvent.blur(chart); expect(chart).toHaveAttribute("aria-valuenow", "15");
   });
 
@@ -93,13 +93,13 @@ describe("Home", () => {
 
   it("lists the six latest entries, newest first", () => {
     show(<Home />); const rows = section("Latest entries").getAllByRole("listitem");
-    expect(rows).toHaveLength(6); expect(rows[0]).toHaveTextContent("Gadget Hub12 Jun, Shopping$260.00"); expect(rows.map((row) => row.textContent).join()).toContain("+$3,000.00");
+    expect(rows).toHaveLength(6); expect(rows[0]).toHaveTextContent("Gadget HubJun 12, Shopping$260.00"); expect(rows.map((row) => row.textContent).join()).toContain("+$3,000.00");
   });
 
   it("marks a guessed bill, and takes it out when it is not regular", () => {
     const updatePreferences = vi.fn(async () => {}); const gym = months.map((month) => out(`${month}-24`, "City Gym", 40, "Shopping"));
     renderWithProviders(<Home />, { seed: { ...seed, transactions: [...seed.transactions, ...gym] }, firebase: { updatePreferences } as any });
-    const coming = section("Coming up"); expect(coming.getByText("24 Jun, a guess")).toBeInTheDocument();
+    const coming = section("Coming up"); expect(coming.getByText("Jun 24, a guess")).toBeInTheDocument();
     fireEvent.click(coming.getByRole("button", { name: /City Gym/ })); fireEvent.click(coming.getByRole("button", { name: "Not a regular bill" }));
     expect(updatePreferences).toHaveBeenCalledWith({ notRegular: ["spent|city gym"] });
   });
@@ -130,9 +130,10 @@ describe("Home with budgets for only some categories", () => {
 
   it("leads with what was spent, and gives no false alarm", () => {
     show(<Home />, "/", load()); const top = section("Spent so far");
-    expect(top.getAllByText("$4,860")[0]).not.toHaveClass("text-fintech-danger"); expect(top.getByText(/more than usual by this day\. A usual month is \$/)).toBeInTheDocument();
-    expect(top.getByText("$110 over the $1,000 budget in the 4 categories with a budget. $3,750 spent in categories without a budget.")).toBeInTheDocument();
-    expect(document.body).toHaveTextContent("You made $39,000 so far, the line in the bar. You invested $5,860 more than was left this month.");
+    expect(top.getAllByText("$4,860")[0]).not.toHaveClass("text-fintech-danger"); expect(top.getByText(/^\$399 more than usual by this day$/)).toBeInTheDocument(); expect(top.queryByText(/A usual month|Expected at month end|You made/)).toBeNull();
+    expect(top.getByText("You invested $5,860 more than was left.")).toBeInTheDocument(); expect(top.getByRole("button", { name: "Set budgets from what you usually spend" })).toBeInTheDocument(); expect(top.getAllByText("$4,860")).toHaveLength(2);
+    expect(section("Categories").getByText("$110 over in the 4 categories with a budget")).toBeInTheDocument();
+    expect(document.querySelector("[data-cut]")).toBeNull();
     expect(document.body).toHaveTextContent("$110 over budget in the 4 categories with a budget."); expect(document.body).not.toHaveTextContent("$3,860");
     expect(top.getByText("-$5,860")).not.toHaveClass("text-fintech-danger");
     expect(document.querySelector('[data-line="usual"]')).not.toBeNull(); expect(document.querySelector('[data-line="budget"]')).toBeNull();
@@ -141,8 +142,23 @@ describe("Home with budgets for only some categories", () => {
 
   it("leads with the budget when it is for most of the spending, and says which categories", () => {
     show(<Home />, "/", load({ rent: 200 })); const top = section("Over your budget");
-    expect(top.getByText("$110")).toBeInTheDocument(); expect(top.getByRole("slider")).toHaveAttribute("aria-valuetext", expect.stringMatching(/^\$1,110 spent by 18 Dec, .*budget \$1,000$/)); expect(top.getByText("You spent $1,110 of a $1,000 budget in the 4 categories with a budget.")).toBeInTheDocument();
-    expect(top.getByText("$950 spent in categories without a budget.")).toBeInTheDocument();
+    expect(top.getByText("$110")).toBeInTheDocument(); expect(top.getByRole("slider")).toHaveAttribute("aria-valuetext", expect.stringMatching(/^\$1,110 spent by Dec\s18, .*budget \$1,000$/)); expect(top.getByText("You spent $1,110 of a $1,000 budget in the 4 categories with a budget.")).toBeInTheDocument();
+    expect(section("Categories").getByText("$950 spent in categories without a budget.")).toBeInTheDocument();
+  });
+
+  it("keeps ordinary amounts readable beside a very large investment", () => {
+    const seedOf = () => { const data = load(); return { ...data, income: data.income.map((item: any) => (item.date.startsWith("2026-12") ? { ...item, amount: 8800 } : item)) }; };
+    const home = show(<Home />, "/", seedOf()); const part = (name: string) => parseFloat(document.querySelector<HTMLElement>(`[data-part="${name}"]`)!.style.width);
+    expect(section("Spent so far").getByText("You invested $36,060 more than was left.")).toBeInTheDocument(); expect(document.querySelector("[data-cut]")).not.toBeNull(); expect(part("spent")).toBeGreaterThan(25); home.unmount();
+    show(<Reports />, "/reports", seedOf()); const top = section("Spent so far");
+    expect(top.getAllByText("$4,860.00")).toHaveLength(2); expect(top.getByText("-$36,060.00").closest("div")).toHaveTextContent("Left over so far-$36,060.00"); expect(top.queryByText("Savings rate")).toBeNull();
+    const months = section("Where each month went"); expect(months.getByText("Invested in December was $40,000. That bar is cut short to keep the other months readable.")).toBeInTheDocument();
+    const spent = [...document.querySelectorAll<HTMLElement>('[data-bar-part="spent"]')].map((bar) => parseFloat(bar.style.height)); expect(Math.min(...spent)).toBeGreaterThan(25);
+  });
+
+  it("writes a refund as in Entries", () => {
+    show(<Home />, "/", { ...seed, transactions: [...seed.transactions, out("2026-06-14", "Fresh Basket", -24.5, "Groceries")] });
+    const first = section("Latest entries").getAllByRole("listitem")[0]; expect(first).toHaveTextContent("Fresh BasketJun 14, Groceries, refund+$24.50"); expect(within(first).getByText("+$24.50")).toHaveClass("text-fintech-success");
   });
 
   it("saves suggested budgets only when asked, without the ones that were unticked", async () => {

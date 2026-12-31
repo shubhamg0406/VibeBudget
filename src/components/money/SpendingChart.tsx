@@ -7,7 +7,7 @@ const HEIGHT = 100; const clamp = (value: number, low: number, high: number) => 
  * Spending added up day by day, against a usual month and the budget. It is read like a slider: pointing, touching or
  * the arrow keys pick a day, and its numbers show above the lines. Without a pick it shows the last day.
  */
-export const SpendingChart: React.FC<{ data: SpendingByDay; budget: number | null; scope: string; money: (value: number) => string }> = ({ data, budget, scope, money }) => {
+export const SpendingChart: React.FC<{ data: SpendingByDay; budget: number | null; scope: string; /** The total stands beside the chart already, so it only appears for a day that is picked. */ isTotalShown?: boolean; money: (value: number) => string }> = ({ data, budget, scope, isTotalShown, money }) => {
   const { month, days, spent, usual } = data; const last = spent.length;
   const [picked, setPicked] = useState<number | null>(null); const day = clamp(picked ?? last, 1, days);
   const dateOf = (value: number) => shortDate(`${month}-${String(value).padStart(2, "0")}`);
@@ -26,9 +26,9 @@ export const SpendingChart: React.FC<{ data: SpendingByDay; budget: number | nul
 
   return (
     <div className="flex min-w-0 flex-col">
-      <h3 className="font-sans text-sm font-normal tracking-normal text-fintech-muted">Spent so far{scope && ` ${scope}`}</h3>
+      <h3 className="font-sans text-sm font-normal tracking-normal text-fintech-muted">{isTotalShown ? "By day" : `Spent so far${scope && ` ${scope}`}`}</h3>
       <p className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-4 text-sm text-fintech-muted" aria-hidden>
-        <span>{isAhead ? dateOf(day) : <><strong className="text-base text-[var(--app-text)]">{money(now)}</strong> by {dateOf(day)}</>}</span>
+        <span>{isTotalShown && picked === null ? "" : isAhead ? dateOf(day) : <><strong className="text-base text-[var(--app-text)]">{money(now)}</strong> by {dateOf(day)}</>}</span>
         {then !== undefined && <span className="inline-flex items-center gap-2"><span className="w-5 border-t-2 border-dashed border-current" />usually <strong className="font-semibold text-[var(--app-text)]">{money(then)}</strong></span>}
       </p>
       <div role="slider" tabIndex={0} aria-label="Spending by day" aria-valuemin={1} aria-valuemax={days} aria-valuenow={day} aria-valuetext={words}

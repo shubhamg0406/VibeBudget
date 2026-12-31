@@ -5,7 +5,7 @@ import { useFirebase } from "../contexts/FirebaseContext";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import { categoryKey } from "../utils/categoryKinds";
-import { compareCategories, dueThisMonth, entriesLink, findPatterns, forecastMonth, monthRange, needsAttention, patternId, settledCategories, shortDate, spendingByDay, stillToSpend, suggestBudgets, totalsIn, usualSpending } from "../utils/money";
+import { type Flow, compareCategories, dueThisMonth, entriesLink, findPatterns, forecastMonth, investedTooMuch, monthRange, needsAttention, patternId, settledCategories, shortDate, spendingByDay, stillToSpend, suggestBudgets, totalsIn, usualSpending } from "../utils/money";
 import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { Bar, panel, plural, Section, SplitBar } from "./money/parts";
 import { SpendingChart } from "./money/SpendingChart";
@@ -16,6 +16,12 @@ const rowClass = "flex min-h-[52px] items-center gap-3 px-4 py-2.5";
 const textButton = "font-semibold text-fintech-accent";
 
 const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/** Written as in Entries: money that comes in or back has a plus and is green. */
+const LatestAmount: React.FC<{ flow: Flow; amount: number; money: (value: number) => string }> = ({ flow, amount, money }) => {
+  const comesIn = flow === "made" ? amount >= 0 : amount < 0;
+  return <span className={`shrink-0 font-semibold ${flow === "invested" ? "text-[var(--app-invested)]" : comesIn ? "text-fintech-success" : ""}`}>{comesIn ? "+" : flow === "made" ? "-" : ""}{money(Math.abs(amount))}</span>;
+};
 
 /** Three questions: how much can I still spend, what needs a look, and what is coming up. */
 export const Home: React.FC = () => {
@@ -57,12 +63,18 @@ export const Home: React.FC = () => {
   const aboveUsual = usual ? totals.spent - usual.byNow : 0;
   const answer = usual && (usual.isMostlyWithoutBudget || !spendable) ? {
     label: "Spent so far", value: whole(totals.spent), bad: false,
-    detail: `${Math.abs(aboveUsual) < Math.max(ledger.minimum, usual.byNow * 0.05) ? "About as much as usual by this day." : `${whole(Math.abs(aboveUsual))} ${aboveUsual > 0 ? "more" : "less"} than usual by this day.`} A usual month is ${whole(usual.month)}.`,
-    budget: spendable ? `${whole(Math.abs(over))} ${over > 0 ? "over" : "left of"} the ${whole(spendable.budget)} budget${inScope}. ${elsewhere}` : "",
+    detail: `${Math.abs(aboveUsual) < Math.max(ledger.minimum, usual.byNow * 0.05) ? "About as much as usual by this day" : `${whole(Math.abs(aboveUsual))} ${aboveUsual > 0 ? "more" : "less"} than usual by this day`}`,
+    fewBudgets: true,
   } : !spendable ? null
     : over > 0 ? { label: "Over your budget", value: whole(over), bad: true, detail: `You spent ${whole(spendable.spent)} of a ${whole(spendable.budget)} budget${inScope}.${spendable.billsDue > 0 ? ` Bills of ${whole(spendable.billsDue)} are still to come.` : ""}` }
       : spendable.left < 0 ? { label: "Left to spend", value: "Nothing", bad: true, detail: `${whole(spendable.budget - spendable.spent)} of your ${whole(spendable.budget)} budget${inScope} is left, but bills of ${whole(spendable.billsDue)} are still to come. That is ${whole(-spendable.left)} too much.` }
         : { label: "Left to spend", value: whole(spendable.left), bad: false, detail: `${scope ? `For the ${spendable.categories === 1 ? "one category" : `${spendable.categories} categories`} with a budget, about` : "About"} ${whole(spendable.perDay)} a day for ${spendable.daysLeft === 1 ? "today" : `the next ${spendable.daysLeft} days`}.${spendable.billsDue > 0 ? ` ${whole(spendable.billsDue)} is set aside for bills still to come.` : ""}` };
+
+  // What the budgets say, when the panel leads with something else, and what they leave out.
+  const budgetNote = !spendable ? undefined : answer && "fewBudgets" in answer
+    ? <span className={over > 0 ? "font-semibold text-fintech-danger" : ""}>{whole(Math.abs(over))} {over > 0 ? "over" : "left"}{inScope}</span>
+    : elsewhere || undefined;
+  const fewBudgets = answer !== null && "fewBudgets" in answer; const isBrief = fewBudgets || investedTooMuch(totals);
 
   const shown = categories.filter((category) => category.target > 0 || Math.abs(category.amount) >= 0.005);
   // Closest to its budget first. A category with nothing but bills that came as planned, such as rent, needs no watching.
@@ -82,7 +94,10 @@ export const Home: React.FC = () => {
 
   const listedDue = showAllDue ? due : due.slice(0, 4);
   const billsToCome = due.filter((item) => item.flow === "spent").reduce((total, item) => total + item.amount, 0);
-  const { expected } = forecast; const budgetGap = spendable ? spendable.budget - forecast.expectedInBudget : 0;
+  const { expected } = forecast;
+  // The month end is worth a line only when it differs from today.
+  const showsMonthEnd = forecast.known && !isBrief && Math.abs(expected.leftOver - totals.leftOver) >= Math.max(ledger.minimum, Math.abs(expected.made) * 0.05);
+  const budgetGap = spendable ? spendable.budget - forecast.expectedInBudget : 0;
 
   const everydayToCome = Math.round(expected.spent) - Math.round(totals.spent) - Math.round(billsToCome);
   const stillExpected = [`${whole(totals.spent)} so far`, ...(Math.round(billsToCome) > 0 ? [`${whole(billsToCome)} in bills to come`] : []), ...(everydayToCome > 0 ? [`${whole(everydayToCome)} of everyday spending`] : [])];
@@ -122,21 +137,18 @@ export const Home: React.FC = () => {
         {answer ? <>
           <p className={`font-display my-1 font-semibold leading-none tracking-tight ${answer.value.length > 9 ? "text-[2.5rem]" : "text-[3.5rem] sm:text-6xl"} ${answer.bad ? "text-fintech-danger" : ""}`}>{answer.value}</p>
           <p className="text-sm text-fintech-muted">{answer.detail}</p>
-          {"budget" in answer ? <>
-            {answer.budget && <p className="text-sm text-fintech-muted">{answer.budget}</p>}
-            {!isSuggesting && (suggestions.length > 0
-              ? <button onClick={() => { setSavedBudgets(0); setIsSuggesting(true); }} className={`${textButton} text-left`}>Set budgets from what you usually spend</button>
-              : <Link to="/settings/categories" className={`${textButton} flex min-h-11 items-center`}>Set budgets for your categories</Link>)}
-          </> : elsewhere && <p className="text-sm text-fintech-muted">{elsewhere}</p>}
         </> : <>
           <p className="text-xl font-bold">Set a monthly budget to see this</p>
           <button onClick={() => navigate("/settings/categories")} className={textButton}>Set budgets for your categories</button>
         </>}
-        <div className="mt-5"><SplitBar totals={totals} range={range} money={whole} isRunning /></div>
-        {forecast.known && <p className="mt-2 text-sm">Expected at month end: <strong>{expected.leftOver < 0 ? expected.spent <= expected.made ? `${whole(-expected.leftOver)} more invested than was left` : `${whole(-expected.leftOver)} short` : `${whole(expected.leftOver)} left over`}</strong></p>}
+        <div className="mt-5"><SplitBar totals={totals} range={range} money={whole} isRunning brief={isBrief} /></div>
+        {fewBudgets && !isSuggesting && (suggestions.length > 0
+          ? <button onClick={() => { setSavedBudgets(0); setIsSuggesting(true); }} className={`${textButton} text-left`}>Set budgets from what you usually spend</button>
+          : <Link to="/settings/categories" className={`${textButton} flex min-h-11 items-center`}>Set budgets for your categories</Link>)}
+        {showsMonthEnd && <p className="mt-2 text-sm">Expected at month end: <strong>{expected.leftOver < 0 ? expected.spent <= expected.made ? `${whole(-expected.leftOver)} more invested than was left` : `${whole(-expected.leftOver)} short` : `${whole(expected.leftOver)} left over`}</strong></p>}
         {savedBudgets > 0 && <p role="status" className="mt-2 text-sm font-semibold text-fintech-accent">{plural(savedBudgets, "budget")} saved.</p>}
         </div>
-        {chart ? <SpendingChart key={month} data={chart} budget={showsBudget && spendable ? spendable.budget : null} scope={onlyBudgeted ? scope : ""} money={whole} />
+        {chart ? <SpendingChart key={month} data={chart} budget={showsBudget && spendable ? spendable.budget : null} scope={onlyBudgeted ? scope : ""} isTotalShown={fewBudgets} money={whole} />
           : <p className="self-center text-sm text-fintech-muted">Your spending shows here day by day, from the first entry of the month.</p>}
       </section>
 
@@ -154,7 +166,7 @@ export const Home: React.FC = () => {
           </div>
         </Section>
         {shown.length > 0 && (
-          <Section title="Categories" className="md:col-start-1 md:row-span-2 md:row-start-1" action={<Link to="/settings/categories" className={`${textButton} -my-1.5 flex min-h-11 items-center text-sm`}>Budgets</Link>}>
+          <Section title="Categories" note={budgetNote} className="md:col-start-1 md:row-span-2 md:row-start-1" action={<Link to="/settings/categories" className={`${textButton} -my-1.5 flex min-h-11 items-center text-sm`}>Budgets</Link>}>
             <ul className="divide-y divide-[var(--app-border)]">{listed.map(row)}</ul>
             {ranked.length > 6 && <button onClick={() => setShowAll(!showAll)} aria-expanded={showAll} className={`${textButton} block min-h-12 w-full px-4 text-left`}>{showAll ? "Show fewer" : `Show all ${ranked.length}`}</button>}
           </Section>
@@ -200,8 +212,8 @@ export const Home: React.FC = () => {
               <li key={`${entry.flow}-${entry.id}`}>
                 <Link to={entriesLink({ flow: entry.flow, shop: entry.name, start: entry.date, end: entry.date })} className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-[var(--app-hover)]">
                   <CategoryIcon name={entry.category} flow={entry.flow} />
-                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{entry.name}</span><span className="block truncate text-sm text-fintech-muted">{shortDate(entry.date)}, {entry.category}</span></span>
-                  <span className={`shrink-0 font-semibold ${entry.flow === "made" ? "text-fintech-success" : entry.flow === "invested" ? "text-[var(--app-invested)]" : ""}`}>{entry.flow === "made" && entry.amount > 0 ? "+" : ""}{money(entry.amount)}</span>
+                  <span className="min-w-0 flex-1"><span className="line-clamp-2 break-words font-medium leading-snug">{entry.name}</span><span className="block truncate text-sm text-fintech-muted">{shortDate(entry.date)}, {entry.category}{entry.flow === "spent" && entry.amount < 0 && ", refund"}</span></span>
+                  <LatestAmount flow={entry.flow} amount={entry.amount} money={money} />
                 </Link>
               </li>
             ))}

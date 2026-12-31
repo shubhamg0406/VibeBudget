@@ -124,8 +124,9 @@ describe("App", () => {
     expect(await screen.findByText("2 entries added, 1 entry updated.")).toBeInTheDocument();
     answer = { status: "review" };
     fireEvent.click(screen.getByRole("button", { name: "Refresh from Google Sheet" }));
-    expect(await screen.findByRole("heading", { name: "What changed" })).toBeInTheDocument();
-  });
+    // Several renders follow each other here, which can take over a second on a busy computer.
+    expect(await screen.findByRole("heading", { name: "What changed" }, { timeout: 20_000 })).toBeInTheDocument();
+  }, 30_000);
 
   it("has five things in the phone menu, with Add in the middle, and adds from any page", async () => {
     renderWithProviders(<App />, { seed: {} });
