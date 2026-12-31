@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import { categoryKey } from "../utils/categoryKinds";
-import { type Flow, compareCategories, dueThisMonth, entriesLink, findPatterns, forecastMonth, investedTooMuch, monthRange, needsAttention, patternId, settledCategories, shortDate, spendingByDay, stillToSpend, suggestBudgets, totalsIn, usualSpending } from "../utils/money";
+import { type Flow, compareCategories, dueThisMonth, entriesLink, findPatterns, forecastMonth, investedTooMuch, monthRange, needsAttention, patternId, setAsideFor, settledCategories, shortDate, spendingByDay, stillToSpend, suggestBudgets, totalsIn, usualSpending } from "../utils/money";
+import { setAsideNow, type GivenBackReason } from "../utils/setAside";
 import { GettingStartedChecklist } from "./GettingStartedChecklist";
 import { Bar, panel, plural, Section, SplitBar } from "./money/parts";
 import { SpendingChart } from "./money/SpendingChart";
@@ -14,6 +15,7 @@ import { SuggestBudgets } from "./SuggestBudgets";
 
 const rowClass = "flex min-h-[52px] items-center gap-3 px-4 py-2.5";
 const textButton = "font-semibold text-fintech-accent";
+const GIVEN_BACK: Record<GivenBackReason, string> = { off: "turned off", less: "it cost less", skipped: "not this time", unused: "not all used" };
 
 const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
@@ -55,7 +57,8 @@ export const Home: React.FC = () => {
     </div>
   );
 
-  const over = spendable ? spendable.spent - spendable.budget : 0;
+  // What was set aside before pays for its cost, so that part is not over the budget.
+  const plan = setAsideNow(ledger, today); const over = spendable ? spendable.spent - spendable.used - spendable.budget : 0;
   // With budgets for only some categories, say which spending they are about.
   const scope = !spendable?.isPartial ? "" : spendable.categories === 1 ? "in the one category with a budget" : `in the ${spendable.categories} categories with a budget`;
   const inScope = scope && ` ${scope}`;
@@ -67,9 +70,10 @@ export const Home: React.FC = () => {
     detail: `${Math.abs(aboveUsual) < Math.max(ledger.minimum, usual.byNow * 0.05) ? "About as much as usual by this day" : `${whole(Math.abs(aboveUsual))} ${aboveUsual > 0 ? "more" : "less"} than usual by this day`}`,
     fewBudgets: true,
   } : !spendable ? null
-    : over > 0 ? { label: "Over your budget", value: whole(over), bad: true, detail: `You spent ${whole(spendable.spent)} of a ${whole(spendable.budget)} budget${inScope}.${spendable.billsDue > 0 ? ` Bills of ${whole(spendable.billsDue)} are still to come.` : ""}` }
-      : spendable.left < 0 ? { label: "Left to spend", value: "Nothing", bad: true, detail: `${whole(spendable.budget - spendable.spent)} of your ${whole(spendable.budget)} budget${inScope} is left, but bills of ${whole(spendable.billsDue)} are still to come. That is ${whole(-spendable.left)} too much.` }
-        : { label: "Left to spend", value: whole(spendable.left), bad: false, detail: `${scope ? `For the ${spendable.categories === 1 ? "one category" : `${spendable.categories} categories`} with a budget, about` : "About"} ${whole(spendable.perDay)} a day for ${spendable.daysLeft === 1 ? "today" : `the next ${spendable.daysLeft} days`}.${spendable.billsDue > 0 ? ` ${whole(spendable.billsDue)} is set aside for bills still to come.` : ""}` };
+    : over > 0 ? { label: "Over your budget", value: whole(over), bad: true, detail: `You spent ${whole(spendable.spent - spendable.used)} of a ${whole(spendable.budget)} budget${inScope}.${spendable.billsDue > 0 ? ` Bills of ${whole(spendable.billsDue)} are still to come.` : ""}` }
+      : spendable.left < 0 && spendable.setAside >= 0.5 ? { label: "Left to spend", value: whole(spendable.left), bad: true, detail: `You set aside ${whole(spendable.setAside)} this month. ${spendable.left + spendable.setAside >= 0 ? `Without that, ${whole(spendable.left + spendable.setAside)} would be left` : `Without that it would still be ${whole(spendable.left + spendable.setAside)}`}${inScope}.${spendable.billsDue > 0 ? ` Bills of ${whole(spendable.billsDue)} are still to come.` : ""}` }
+      : spendable.left < 0 ? { label: "Left to spend", value: "Nothing", bad: true, detail: `${whole(-over)} of your ${whole(spendable.budget)} budget${inScope} is left, but bills of ${whole(spendable.billsDue)} are still to come. That is ${whole(-spendable.left)} too much.` }
+        : { label: "Left to spend", value: whole(spendable.left), bad: false, detail: `${scope ? `For the ${spendable.categories === 1 ? "one category" : `${spendable.categories} categories`} with a budget, about` : "About"} ${whole(spendable.perDay)} a day for ${spendable.daysLeft === 1 ? "today" : `the next ${spendable.daysLeft} days`}.${spendable.billsDue > 0 ? ` ${whole(spendable.billsDue)} is kept for bills still to come.` : ""}` };
 
   // What the budgets say, when the panel leads with something else, and what they leave out.
   const budgetNote = !spendable ? undefined : answer && "fewBudgets" in answer
@@ -80,7 +84,8 @@ export const Home: React.FC = () => {
   const shown = categories.filter((category) => category.target > 0 || Math.abs(category.amount) >= 0.005);
   // Closest to its budget first. A category with nothing but bills that came as planned, such as rent, needs no watching.
   const nothingToWatch = (category: typeof shown[number]) => settled.has(category.key) && category.amount >= category.target * 0.85 && category.amount <= category.target * 1.05;
-  const share = (category: typeof shown[number]) => (category.target > 0 ? category.amount / category.target : 0);
+  const planned = new Map(shown.map((category) => [category.key, setAsideFor(ledger, category.key, range)])); const own = (category: typeof shown[number]) => category.amount - (planned.get(category.key) || 0);
+  const share = (category: typeof shown[number]) => (category.target > 0 ? own(category) / category.target : 0);
   const ranked = [...shown].sort((a, b) => Number(nothingToWatch(a)) - Number(nothingToWatch(b)) || share(b) - share(a) || b.amount - a.amount);
   const listed = showAll ? ranked : ranked.slice(0, 6);
 
@@ -110,14 +115,15 @@ export const Home: React.FC = () => {
   const latest = ledger.entries.slice(-6).reverse();
 
   const row = (category: typeof shown[number]) => {
-    const left = category.target - category.amount; const isOver = category.target > 0 && left < 0;
+    const left = category.target - own(category); const isOver = category.target > 0 && left < 0;
     return (
       <li key={category.key}>
         <Link to={entriesLink({ flow: "spent", category: category.name, ...range })} className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-[var(--app-hover)]">
           <CategoryIcon name={category.name} />
           <span className="min-w-0 flex-1">
             <span data-name className="block truncate font-medium">{category.name}</span>
-            {category.target > 0 && <span className="mt-1.5 block"><Bar percent={(category.amount / category.target) * 100} over={isOver} color={categoryLook(category.name).ink} /></span>}
+            {category.target > 0 && <span className="mt-1.5 block"><Bar percent={(own(category) / category.target) * 100} over={isOver} color={categoryLook(category.name).ink} /></span>}
+            {(planned.get(category.key) || 0) >= 0.5 && <span className="mt-1 block text-sm text-fintech-muted">{whole(planned.get(category.key)!)} was set aside before</span>}
           </span>
           <span className="shrink-0 text-right leading-snug">
             <span className={`block font-semibold ${isOver ? "text-fintech-danger" : ""}`}>{whole(category.amount)}</span>
@@ -146,6 +152,12 @@ export const Home: React.FC = () => {
           <p className="text-xl font-bold">Set a monthly budget to see this</p>
           <button onClick={() => navigate("/settings/categories")} className={textButton}>Set budgets for your categories</button>
         </>}
+        {plan.costs.length > 0 && (plan.setAside > 0 || plan.givenBack > 0 || plan.used > 0 || plan.reserved > 0) && <div className="mt-2 text-sm">
+          <Link to="/reports/yearly-costs" className={`${textButton} flex min-h-11 items-center gap-1`}><span>{plan.setAside > 0 ? `${whole(plan.setAside)} set aside this month` : plan.reserved > 0 ? `${whole(plan.reserved)} set aside for yearly costs` : "Yearly costs"}</span><ChevronRight aria-hidden size={16} className="shrink-0" /></Link>
+          {plan.setAside > 0 && (fewBudgets || !answer || over > 0) && <p className="text-fintech-muted">Not taken off the number above.</p>}
+          {spendable && spendable.used >= 0.5 && !fewBudgets && <p className="text-fintech-muted">{whole(spendable.used)} of your spending was set aside before.</p>}
+          {plan.costs.filter((cost) => cost.givenBack >= 0.5).map((cost) => <p key={cost.id} className="text-fintech-muted">{whole(cost.givenBack)} came back from {cost.name}: {GIVEN_BACK[cost.reason!]}.</p>)}
+        </div>}
         <div className="mt-5"><SplitBar totals={totals} range={range} money={whole} isRunning brief={isBrief} /></div>
         {fewBudgets && !isSuggesting && (suggestions.length > 0
           ? <button onClick={() => { setSavedBudgets(0); setIsSuggesting(true); }} className={`${textButton} text-left`}>Set budgets from what you usually spend</button>
@@ -165,7 +177,7 @@ export const Home: React.FC = () => {
           <div className="space-y-2 px-4 pb-4">
             {attention.length === 0 ? <p>Nothing right now.</p> : attention.map((item) => (
               <div key={item.id} className="flex items-center rounded-[14px] bg-[var(--app-accent-soft)]">
-                <Link to={entriesLink(item.filter)} className="block min-w-0 flex-1 px-3.5 py-2.5 hover:underline">
+                <Link to={item.to || entriesLink(item.filter)} className="block min-w-0 flex-1 px-3.5 py-2.5 hover:underline">
                   <span className={`block font-semibold ${item.tone === "problem" ? "text-fintech-danger" : ""}`}>{item.title}</span><span className="block text-sm text-fintech-muted">{item.cause}</span>
                 </Link>
                 {item.rise && <button onClick={() => void hideRise(item.rise!)} aria-label={`Got it: ${item.title}`} className={`${textButton} shrink-0 px-3.5 text-sm`}>Got it</button>}
@@ -186,7 +198,7 @@ export const Home: React.FC = () => {
                 {listedDue.map((item) => {
                   const key = `${item.id}-${item.date}-${item.amount}`; const isOpen = openDue === key;
                   const when = item.date < today ? `expected ${shortDate(item.date)}` : item.date === today ? "today" : shortDate(item.date);
-                  const text = <><CategoryIcon name={item.category} flow={item.flow} /><span className="min-w-0 flex-1"><span className="block truncate">{item.name}</span><span className="block text-sm text-fintech-muted">{when}{item.guess ? ", a guess" : ""}</span></span><span className={`shrink-0 font-bold ${item.flow === "made" ? "text-fintech-success" : ""}`}>{item.flow === "made" ? "+" : ""}{whole(item.amount)}</span></>;
+                  const text = <><CategoryIcon name={item.category} flow={item.flow} /><span className="min-w-0 flex-1"><span className="block truncate">{item.name}</span><span className="block text-sm text-fintech-muted">{when}{item.guess ? ", a guess" : ""}{item.covered ? item.covered >= item.amount ? ", already set aside" : `, ${whole(item.covered)} already set aside` : ""}</span></span><span className={`shrink-0 font-bold ${item.flow === "made" ? "text-fintech-success" : ""}`}>{item.flow === "made" ? "+" : ""}{whole(item.amount)}</span></>;
                   return (
                     <li key={key}>
                       {item.guess ? <button onClick={() => setOpenDue(isOpen ? null : key)} aria-expanded={isOpen} className={`${rowClass} w-full text-left hover:bg-[var(--app-panel-muted)]`}>{text}{isOpen ? <ChevronUp aria-hidden size={18} className="shrink-0 text-fintech-muted" /> : <ChevronDown aria-hidden size={18} className="shrink-0 text-fintech-muted" />}</button> : <div className={`${rowClass} pr-[46px]`}>{text}</div>}

@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { makeSession, startLocalSupabase, type LocalSupabase, type LocalUser } from "../support/localSupabase";
 import type { FirebaseContextType } from "../../src/contexts/SupabaseContext";
 import type { PlaidTransaction } from "../../src/types";
+import { insurance, trip } from "../utils/costs";
 
 const user: LocalUser = { id: "11111111-1111-4111-8111-111111111111", email: "alice@example.com", name: "Alice" };
 const realFetch = globalThis.fetch;
@@ -138,6 +139,24 @@ describe("accounts and entries", () => {
     await local.db.exec("update public.transactions set deleted = true, updated_at = now() where vendor = 'Remove'; update public.transactions set amount = 9, updated_at = now() where vendor = 'Keep'");
     await run(() => budget.refreshTransactionsNow());
     expect(budget.transactions.map((item) => [item.vendor, item.amount])).toEqual([["Keep", 9]]);
+  });
+
+  it("keeps settings and costs that another device saved in the meantime", async () => {
+    await open();
+    const saved = async () => (await local.db.query<any>("select preferences from public.users limit 1")).rows[0].preferences;
+    const other = async (change: object) => local.db.query("update public.users set preferences = $1", [JSON.stringify({ ...(await saved()), ...change })]);
+    await run(() => budget.updatePreferences({ setAside: [insurance()] }));
+    // The other device adds a trip and hides a bill. This one does not know yet.
+    await other({ setAside: [insurance(), trip()], notRegular: ["spent|gym"] });
+    await run(() => budget.updatePreferences({ setAside: [insurance({ amount: 1200, updated: "2026-12-05T00:00:00Z" })] }));
+    expect((await saved()).setAside.map((item: any) => [item.id, item.amount])).toEqual([["ins", 1200], ["trip", 2000]]); expect((await saved()).notRegular).toEqual(["spent|gym"]);
+    expect(budget.preferences.setAside).toHaveLength(2);
+    // An older change from here does not undo a newer one from there.
+    await other({ setAside: [insurance({ amount: 1300, updated: "2026-12-09T00:00:00Z" }), trip()] });
+    await run(() => budget.updatePreferences({ coreNoticeRead: true })); expect((await saved()).setAside[0].amount).toBe(1300);
+    // Two changes at once are both saved.
+    await run(() => Promise.all([budget.updatePreferences({ countAsBill: ["spent|farm"] }), budget.updateSingleExchangeRate("USD", { rateToBase: 1.4 }), budget.updateSingleExchangeRate("EUR", { rateToBase: 1.5 })]));
+    expect(await saved()).toMatchObject({ countAsBill: ["spent|farm"], coreNoticeRead: true, exchangeRates: [{ currency: "USD", rateToBase: 1.4 }, { currency: "EUR", rateToBase: 1.5 }] });
   });
 
   it("renames a category on its entries, and updates a target when the name exists", async () => {

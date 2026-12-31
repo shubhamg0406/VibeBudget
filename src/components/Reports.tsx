@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Repeat } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Repeat } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import {
-  addTotals, baselinesFor, billTotals, byMonth, compareCategories, cutBarsAt, entriesLink, findBills, investedTooMuch, monthName, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
+  addTotals, baselinesFor, billTotals, byMonth, compareCategories, cutBarsAt, entriesLink, findBills, investedTooMuch, monthName, setAsideFor, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
   type CategoryChange, type CompareWith, type Flow, type Ledger, type Period, type Range, type Totals,
 } from "../utils/money";
 import { addMonthsToKey, listMonthsInclusive } from "../utils/recurring";
+import { isActive, setAsideNow } from "../utils/setAside";
 import { CategoryIcon, categoryLook } from "./common/CategoryIcon";
 import { Bar, COLORS, Cut, LegendItem, panel, plural, Section, spentTooMuch, SplitBar } from "./money/parts";
 
@@ -111,7 +112,7 @@ const CompareList: React.FC<CompareProps> = ({ ledger, items, range, until, mont
       {active.length === 0 && <p className="px-4 py-3.5 text-fintech-muted">{empty}</p>}
       <ul className="divide-y divide-[var(--app-border)]">
         {[...active, ...(showAll ? quiet : [])].map((item) => {
-          const isOpen = open === item.key; const budget = item.target * months;
+          const isOpen = open === item.key; const budget = item.target * months; const planned = isOpen && item.flow === "spent" && budget > 0 ? setAsideFor(ledger, item.key, range) : 0;
           return (
             <li key={item.key}>
               <button onClick={() => setOpen(isOpen ? null : item.key)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--app-hover)]">
@@ -123,7 +124,7 @@ const CompareList: React.FC<CompareProps> = ({ ledger, items, range, until, mont
               </button>
               {isOpen && (
                 <div className="px-4 pb-4">
-                  {budget > 0 && <p className="text-sm text-fintech-muted">{money(item.amount)} of {item.flow === "made" ? "a target of" : "a budget of"} {money(budget, 0)}{item.flow === "spent" && item.amount > budget ? <span className="font-semibold text-fintech-danger">, {money(item.amount - budget)} over</span> : ""}</p>}
+                  {budget > 0 && <p className="text-sm text-fintech-muted">{money(item.amount)} of {item.flow === "made" ? "a target of" : "a budget of"} {money(budget, 0)}{planned > 0 ? `, ${money(planned)} of it set aside before` : ""}{item.flow === "spent" && item.amount - planned > budget ? <span className="font-semibold text-fintech-danger">, {money(item.amount - planned - budget)} over</span> : ""}</p>}
                   <ul>
                     {item.shops.filter((shop) => shop.count > 0 || Math.abs(shop.change) >= 0.5).slice(0, 6).map((shop) => {
                       const text = <><span className="min-w-0 truncate">{shop.name}{shop.count > 1 && <span className="text-fintech-muted"> ×{shop.count}</span>}</span><span className="flex shrink-0 gap-2 tabular-nums"><span className="text-[13px]">{change(shop, item.flow)}</span><span>{money(shop.amount)}</span></span></>;
@@ -180,7 +181,7 @@ export const Reports: React.FC = () => {
     const list = (flow: Flow) => compareCategories(ledger, range, flow, baselines);
     return { baselines, totals, spent: list("spent"), made: list("made"), invested: list("invested") };
   }, [ledger, id, today]);
-  const bills = useMemo(() => findBills(ledger, today).filter((bill) => bill.sure && !bill.stopped), [ledger, today]); const perMonth = billTotals(bills);
+  const bills = useMemo(() => findBills(ledger, today).filter((bill) => bill.sure && !bill.stopped), [ledger, today]); const perMonth = billTotals(bills); const plan = setAsideNow(ledger, today);
   const { totals, baselines } = data; const rate = savingsRate(totals);
   // A month below zero only because of an investment is no alarm, so it leads with the spending.
   const investedMore = investedTooMuch(totals); const lead = investedMore ? { name: "Spent", value: totals.spent, color: COLORS.spent } : { name: "Left over", value: totals.leftOver, color: COLORS.leftOver };
@@ -245,11 +246,18 @@ export const Reports: React.FC = () => {
         <div className="min-w-0"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={investedMore ? undefined : rate} /></div>
       </section>
 
-      {ledger.entries.length > 0 && <Link to="/reports/subscriptions" className={`${panel} flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-[var(--app-hover)]`}>
+      {ledger.entries.length > 0 && <div className="grid gap-4 md:grid-cols-2">
+        <Link to="/reports/subscriptions" className={`${panel} flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-[var(--app-hover)]`}>
         <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--app-accent-soft)] text-fintech-accent"><Repeat size={18} /></span>
         <span className="min-w-0 flex-1"><span className="block font-semibold">Subscriptions and bills</span><span className="block text-sm text-fintech-muted">{bills.length > 0 ? `${money(perMonth.monthly, 0)} a month, ${money(perMonth.yearly, 0)} a year` : "What comes back every month or year"}</span></span>
         <ChevronRight aria-hidden size={18} className="shrink-0 text-fintech-muted" />
-      </Link>}
+      </Link>
+        <Link to="/reports/yearly-costs" className={`${panel} flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-[var(--app-hover)]`}>
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--app-accent-soft)] text-fintech-accent"><CalendarClock size={18} /></span>
+          <span className="min-w-0 flex-1"><span className="block font-semibold">Yearly costs</span><span className="block text-sm text-fintech-muted">{plan.costs.some(isActive) ? `${money(plan.setAside, 0)} set aside this month` : "Set money aside for insurance, gifts or a trip"}</span></span>
+          <ChevronRight aria-hidden size={18} className="shrink-0 text-fintech-muted" />
+        </Link>
+      </div>}
 
       {tableRows.length > 1 && <Section title="Month by month"><MonthTable rows={tableRows} total={addTotals(tableRows)} range={range} today={today} money={money} onPick={openMonth} /></Section>}
 

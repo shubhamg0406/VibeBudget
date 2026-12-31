@@ -172,7 +172,7 @@ describe("guessing what is regular", () => {
 describe("what can still be spent", () => {
   it("sets bills that are still due aside, and leaves investments out of the budget", () => {
     const ledger = book([...PAST.flatMap(month), ["2026-12-04", "Market", 100]]);
-    expect(stillToSpend(ledger, "2026-12-05")).toEqual({ budget: 2300, spent: 100, billsDue: 1500, left: 700, perDay: 25.93, daysLeft: 27, categories: 3, isPartial: false, elsewhere: 0 });
+    expect(stillToSpend(ledger, "2026-12-05")).toEqual({ budget: 2300, spent: 100, billsDue: 1500, setAside: 0, used: 0, givenBack: 0, left: 700, perDay: 25.93, daysLeft: 27, categories: 3, isPartial: false, elsewhere: 0 });
   });
   it("counts today as a day left, and goes below zero when over", () => {
     const ledger = book([["2026-12-01", "Landlord", 1500, "Rent"], ["2026-12-10", "Market", 950]]);

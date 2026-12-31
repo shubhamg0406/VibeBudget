@@ -64,7 +64,7 @@ export const buildSystemPrompt = (summary: BudgetSummary, now: Date) => {
   const line = ({ made, spent, invested, leftOver }: Totals) => `Made ${money(made)} | Spent ${money(spent)} | Invested ${money(invested)} | Left over ${money(leftOver)}`;
   const list = (rows: string[], empty: string) => (rows.length > 0 ? rows.join("\n") : empty);
   const out = summary.entries.filter((entry) => entry.flow !== "made"); const income = summary.entries.filter((entry) => entry.flow === "made");
-  const { budget, usual } = summary; const gap = budget ? budget.budget - budget.spent : 0;
+  const { budget, usual } = summary; const gap = budget ? budget.budget - budget.spent + budget.used : 0;
   return [
     "You are a friendly, sharp personal finance assistant for VibeBudget.",
     "Answer accurately and concisely, using only the budget data below. Never invent transactions or amounts. If the data does not cover a question, say so.",
@@ -72,7 +72,7 @@ export const buildSystemPrompt = (summary: BudgetSummary, now: Date) => {
     `Today's date is ${now.toISOString().slice(0, 10)}. All amounts are in ${summary.currency}.`,
     "", `This month so far: ${line(summary.thisMonth)}`,
     `Everything from ${summary.range.start} to ${summary.range.end}: ${line(summary.totals)}`,
-    ...(budget ? [`Budget this month: ${money(budget.spent)} spent of ${money(budget.budget)}, ${money(Math.abs(gap))} ${gap < 0 ? "over" : "left before bills that are still to come"}. This counts only the ${budget.categories === 1 ? "one category" : `${budget.categories} categories`} with a budget. Another ${money(budget.elsewhere)} was spent in categories without a budget. Never compare all spending with this budget.`] : ["No budgets are set."]),
+    ...(budget ? [`Budget this month: ${money(budget.spent)} spent of ${money(budget.budget)}, ${money(Math.abs(gap))} ${gap < 0 ? "over" : "left before bills that are still to come"}. This counts only the ${budget.categories === 1 ? "one category" : `${budget.categories} categories`} with a budget. Another ${money(budget.elsewhere)} was spent in categories without a budget. Never compare all spending with this budget.${budget.used > 0 ? ` ${money(budget.used)} of the spending was paid from money set aside in earlier months, so it does not count against the budget.` : ""}${budget.setAside > 0 ? ` Another ${money(budget.setAside)} is set aside this month for costs that do not come every month. That is a plan, not spending.` : ""}`] : ["No budgets are set."]),
     ...(usual ? [`Usual spending: ${money(usual.byNow)} by this day of the month, ${money(usual.month)} in a whole month.${budget && usual.isMostlyWithoutBudget ? " The budgets cover less than half of that, so judge the month by usual spending first, not by the budget." : ""}`] : []),
     "", "Categories this month, with their monthly budget",
     list(summary.categories.map((item) => `- ${item.name}${item.flow === "invested" ? " (invested)" : ""}: ${money(item.amount)}${item.budget > 0 ? ` of ${money(item.budget)}` : ", no budget"}`), "- No categories"),

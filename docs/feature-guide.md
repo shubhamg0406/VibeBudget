@@ -35,6 +35,8 @@ The budgets of your spending categories, minus what you spent, minus regular bil
 - When your budgets are for less than half of your usual spending, or you have none, the page starts with what you spent, compared with your usual by this day. What is left of the budgets you have, or how far you are over them, is at the top of the Categories card. **Set budgets from what you usually spend** suggests an amount for each category without a budget. Change or untick them; nothing is saved until you press Save.
 - Red means a budget was passed, or a finished month in which you spent more than you made. Investing more than was left is not red.
 
+Money you set aside this month for yearly costs is taken off too, and has its own line that opens [Yearly costs](#yearly-costs). A bill paid from money you set aside before is not taken off again. When the set-aside takes the number below zero, Home shows the real number and says which part is set aside. While Home leads with **Spent so far**, the line is there but changes no number.
+
 ### Needs a look
 
 At most three things: first the categories over their budget, then others by amount, such as spending well above your usual by this day of the month. Each line says what caused it and opens the entries. The amounts are those of the whole category, the same as in Reports. A bill paid as planned appears only when it puts its category over the budget. Anything under 5% or about $20 is left out.
@@ -146,6 +148,18 @@ Opens from Reports, and with **All bills** under Coming up on Home. Everything t
 - **Not a subscription** takes out a wrong guess here and in Coming up. The list of what you marked is on the same page, with **Show again**.
 
 The addresses of the earlier Stats and Monthly pages open Reports.
+
+### Yearly costs
+
+Opens from Reports, and from the line about money set aside on Home. For costs that do not come every month, such as insurance, gifts or a trip. It suggests the quarterly and yearly bills found in your entries, and you can add your own. Nothing counts before you choose it. It is a plan: the money is still in your account and never shows as spent.
+
+- **How much**: what is still needed, in equal parts over the months before the due month. The due month already saves for the next time. Whoever starts late sets aside more each month. A cost that is due in the month you add it is not saved for until the next time.
+- **When it is paid**: everything set aside for it is used. If it cost more, the difference comes out of this month. If it cost less, the rest comes back. A bill counts as paid when an entry at the same shop is at least half the planned amount, up to three months early for a yearly bill. A new shop name is recognised by the category, about the same amount and about the right day.
+- **Several purchases**, such as gifts: everything in that category in the due month and the month before is paid from it. **Paid with another purchase** adds one you made earlier. What is not used comes back after the due month.
+- **Not this time** gives the money back when a bill does not come. The app never decides that by itself: until you say so the money stays reserved, and Home asks after 30 days.
+- **Change** keeps what you set aside so far and changes this month and the months ahead.
+- **Turn off** gives back everything set aside so far, with **Undo** for the rest of that month. Money that comes back has its own line on Home that month. **Not a subscription** on a bill also turns off its set-aside.
+- Costs outside your budgets were never part of Left to spend, so for those only money that was not needed comes back.
 
 ---
 
