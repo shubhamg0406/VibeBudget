@@ -167,7 +167,7 @@ export const YearlyCosts: React.FC = () => {
           })}</ul></Section>}
           {ended.length > 0 && <Section title="Turned off or finished"><ul className="divide-y divide-[var(--app-border)]">{ended.map((cost) => (
             <li key={cost.id} className="px-4 py-2 text-sm"><p className="pt-1 text-base font-medium">{cost.name}</p>
-              <p className="text-fintech-muted">{cost.state === "done" ? "Finished." : `Turned off in ${monthName(cost.item.off!)}.`}{cost.givenBack > 0 ? ` ${exact(cost.givenBack)} went back to what you can spend.` : ""}</p>
+              <p className="text-fintech-muted">{cost.state === "done" ? "Finished." : `Turned off in ${monthName(cost.item.off!)}.`}{cost.givenBack > 0 ? ` ${exact(cost.givenBack)} went back to what you can spend.` : ""}{cost.kept > 0 ? ` The ${exact(cost.kept)} you already had is not added there.` : ""}</p>
               <div className="flex flex-wrap gap-x-5">
                 {cost.state === "off" && (cost.item.off === month ? <button onClick={() => void change(cost, { off: undefined })} aria-label={`Undo: ${cost.name}`} className={textButton}>Undo</button> : <button onClick={() => void restart(cost)} aria-label={`Turn on again: ${cost.name}`} className={textButton}>Turn on again</button>)}
                 {cost.state === "done" && skippedNow(cost).length > 0 && <button onClick={() => void undoSkip(cost)} className={textButton}>Undo “not this time”</button>}

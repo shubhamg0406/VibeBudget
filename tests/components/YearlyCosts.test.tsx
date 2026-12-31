@@ -62,6 +62,11 @@ describe("Yearly costs", () => {
     await waitFor(() => expect(text()).toContain("due Dec 2, 2027")); fireEvent.click(screen.getByRole("button", { name: /Undo/ })); await waitFor(() => expect(text()).toContain("$1,140 of $1,140 set aside, due Dec 2."));
   });
 
+  it("says the same amount came back here and on Home, without the money from before", async () => {
+    const plan = { setAside: [insurance({ saved: 900, start: "2026-09", due: "2026-12-10", off: "2026-12" })] };
+    show(<><YearlyCosts /><Home /></>, plan); expect(text()).toContain("$240 went back to what you can spend. The $900 you already had is not added there."); expect(text()).toContain("$240 came back from Northline Insurance: turned off.");
+  });
+
   it("says when it was not saved", async () => {
     show(<YearlyCosts />, {}, vi.fn(async () => { throw new Error("offline"); })); fireEvent.click(screen.getByRole("button", { name: "Set aside for Northline Insurance" }));
     expect((await screen.findByRole("alert")).textContent).toBe("That was not saved. Please try again.");

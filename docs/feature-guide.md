@@ -158,7 +158,7 @@ Opens from Reports, and from the line about money set aside on Home. For costs t
 - **Several purchases**, such as gifts: everything in that category in the due month and the month before is paid from it. **Paid with another purchase** adds one you made earlier. What is not used comes back after the due month.
 - **Not this time** gives the money back when a bill does not come. The app never decides that by itself: until you say so the money stays reserved, and Home asks after 30 days.
 - **Change** keeps what you set aside so far and changes this month and the months ahead.
-- **Turn off** gives back everything set aside so far, with **Undo** for the rest of that month. Money that comes back has its own line on Home that month. **Not a subscription** on a bill also turns off its set-aside.
+- **Turn off** gives back everything set aside so far, with **Undo** for the rest of that month. Money that comes back has its own line on Home that month. What you already had before you added the cost was never taken off, so it is not added there either. **Not a subscription** on a bill also turns off its set-aside.
 - Costs outside your budgets were never part of Left to spend, so for those only money that was not needed comes back.
 
 ---
