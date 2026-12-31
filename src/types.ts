@@ -34,6 +34,8 @@ export interface Transaction {
   deleted?: boolean;
 }
 
+export interface EntryRef { type: "expense" | "income"; id: string }
+
 export interface Income {
   id: string;
   date: string;
@@ -224,10 +226,16 @@ export interface ExchangeRate {
 export interface Preferences {
   baseCurrency: string;       // e.g., "CAD"
   exchangeRates: ExchangeRate[];
-  coreExcludedCategories?: string[]; // Categories excluded from "Core" logic
+  coreExcludedCategories?: string[]; // Used by versions before Reports. Kept so that nothing is lost.
+  /** Which expense categories are investments or savings, by category name. */
+  categoryKinds?: import("./utils/categoryKinds").CategoryKinds;
+  /** Bills and pay that the app took for regular and the person said are not. See `patternId`. */
+  notRegular?: string[];
+  /** The person has read that categories they once left out now count as spending. */
+  coreNoticeRead?: boolean;
 }
 
-export type View = "dashboard" | "transactions" | "analysis" | "monthly-analysis" | "settings" | "docs";
+export type View = "dashboard" | "transactions" | "reports" | "settings" | "docs";
 
 export type DateRangeOption = "this-month" | "last-month" | "last-3-months" | "last-6-months" | "ytd" | "last-12-months" | "custom";
 

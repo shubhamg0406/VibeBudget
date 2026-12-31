@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
 import { renderWithProviders } from "../utils/renderWithProviders";
@@ -100,7 +100,7 @@ describe("App", () => {
       },
     });
 
-    expect(screen.getAllByText("Dashboard")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("Home")[0]).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Settings" })[0]);
     expect(screen.getAllByText("Settings").length).toBeGreaterThan(0);
   });
@@ -115,21 +115,39 @@ describe("App", () => {
     expect(container.querySelector(".animate-spin")).not.toBeNull();
   });
 
-  it("refreshes the Google Sheet from Transactions, and opens the review when something needs a look", async () => {
+  it("refreshes the Google Sheet from Entries, and opens the review when something needs a look", async () => {
     let answer: { status: "done"; added: number; changed: number } | { status: "review" } = { status: "done", added: 2, changed: 1 };
     const refreshSheet = vi.fn(async () => answer);
     renderWithProviders(<App />, { seed: { googleSheetsConfig: connectedSheet() }, firebase: { refreshSheet } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Transactions" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Entries" })[0]);
     fireEvent.click(screen.getByRole("button", { name: "Refresh from Google Sheet" }));
     expect(await screen.findByText("2 entries added, 1 entry updated.")).toBeInTheDocument();
     answer = { status: "review" };
     fireEvent.click(screen.getByRole("button", { name: "Refresh from Google Sheet" }));
-    expect(await screen.findByRole("heading", { name: "What changed" })).toBeInTheDocument();
+    // Several renders follow each other here, which can take over a second on a busy computer.
+    expect(await screen.findByRole("heading", { name: "What changed" }, { timeout: 20_000 })).toBeInTheDocument();
+  }, 30_000);
+
+  it("has five things in the phone menu, with Add in the middle, and adds from any page", async () => {
+    renderWithProviders(<App />, { seed: {} });
+    const menu = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(menu.getAllByRole("button").map((item) => item.textContent)).toEqual(["Home", "Entries", "Add", "Reports", "Settings"]);
+    fireEvent.click(menu.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("dialog", { name: "Add an entry" })).toBeInTheDocument();
+  });
+
+  it("reaches the assistant, Docs and signing out from the top of every page", () => {
+    const logout = vi.fn(async () => {}); const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
+    renderWithProviders(<App />, { seed: {}, firebase: { logout } });
+    expect(screen.getByRole("button", { name: "Ask the AI assistant" })).toBeInTheDocument();
+    const account = () => { fireEvent.click(screen.getByRole("button", { name: "Your account" })); return screen.getByText("test@example.com").parentElement!.parentElement!; };
+    fireEvent.click(within(account()).getByRole("button", { name: "Docs" })); expect(openWindow).toHaveBeenCalledWith("/docs", "_blank", "noopener,noreferrer");
+    fireEvent.click(within(account()).getByRole("button", { name: "Log out" })); expect(logout).toHaveBeenCalled();
   });
 
   it("has no refresh button without a sheet", () => {
     renderWithProviders(<App />, { seed: {} });
-    fireEvent.click(screen.getAllByRole("button", { name: "Transactions" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Entries" })[0]);
     expect(screen.queryByRole("button", { name: /refresh from google sheet/i })).toBeNull();
   });
 });

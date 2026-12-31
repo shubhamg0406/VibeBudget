@@ -4,61 +4,55 @@ import { resolveAiConfig, type ServerAiKey } from "./aiConfig.js";
 import { getSupabaseAdmin, HttpError, requireUser, sendError, type ApiRequest, type AuthenticatedUser } from "./http.js";
 import { enforceAiQuota } from "./rateLimit.js";
 import { fetchAllRows } from "../utils/fetchAllRows.js";
+import { byMonth, compareCategories, createLedger, formatMoney, monthRange, stillToSpend, totalsIn, totalsOf, usualSpending, type Entry, type Range, type Spendable, type Totals, type UsualSpending } from "../utils/money.js";
+import { listMonthsInclusive } from "../utils/recurring.js";
+import type { Income, Preferences, Transaction } from "../types.js";
 
-interface AiTransaction { date: string; vendor: string; amount: number; category_id: string; category_name: string; notes?: string; uid?: string; }
-interface AiIncome { date: string; source: string; amount: number; category: string; notes?: string; uid?: string; }
-interface AiCategory { name: string; target_amount: number; uid?: string; }
-interface BudgetData { transactions: AiTransaction[]; income: AiIncome[]; categories: AiCategory[]; }
+interface AiTransaction { date: string; vendor: string; amount: number; currency?: string | null; category_id: string; category_name: string; notes?: string }
+interface AiIncome { date: string; source: string; amount: number; currency?: string | null; category_id?: string; category: string; notes?: string }
+interface AiCategory { id?: string; name: string; target_amount: number }
+interface BudgetData { transactions: AiTransaction[]; income: AiIncome[]; categories: AiCategory[]; incomeCategories?: AiCategory[]; preferences?: Preferences }
 
-interface BudgetSummary {
-  totalIncome: number; totalExpenses: number; netBalance: number;
-  categoryPerformance: Array<{ name: string; spent: number; target: number; pct: number }>;
-  topVendors: Array<{ vendor: string; total: number }>;
-  monthlyTrend: Array<{ month: string; income: number; expenses: number }>;
-  transactions: Array<{ date: string; vendor: string; amount: number; category_id: string; category_name: string; notes?: string; }>;
-  income: Array<{ date: string; source: string; amount: number; category: string; notes?: string; }>;
-  dateRange: { start: string; end: string };
+export interface BudgetSummary {
+  totals: Totals; thisMonth: Totals;
+  /** This month against its monthly budget. */
+  categories: Array<{ name: string; flow: "spent" | "invested"; amount: number; budget: number }>;
+  /** Only the categories that have a budget. */
+  budget: Spendable | null; usual: UsualSpending | null;
+  topShops: Array<{ name: string; total: number }>;
+  months: Array<Totals & { month: string }>;
+  /** Newest first. */
+  entries: Array<Entry & { notes: string }>;
+  range: Range; currency: string;
 }
 
-const toNumber = (value: unknown) => { if (typeof value === "number" && Number.isFinite(value)) return value; if (typeof value === "string") { const p = Number(value); return Number.isFinite(p) ? p : 0; } return 0; };
 const asString = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-const formatCurrency = (value: number) => { const s = Number.isFinite(value) ? value : 0; return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(s); };
-const monthKey = (date: Date) => date.toISOString().slice(0, 7);
-const getMonthlyKeysInRange = (startMonth: string, endMonth: string) => {
-  const [sy, sm] = startMonth.split("-").map(Number); const [ey, em] = endMonth.split("-").map(Number);
-  const cursor = new Date(sy, sm - 1, 1); const end = new Date(ey, em - 1, 1); const months: string[] = [];
-  while (cursor <= end) { months.push(monthKey(cursor)); cursor.setMonth(cursor.getMonth() + 1); }
-  return months;
-};
 
-const sanitizeTransactions = (txs: AiTransaction[]) => txs.map((i) => ({ date: asString(i.date), vendor: asString(i.vendor), amount: toNumber(i.amount), category_id: asString(i.category_id), category_name: asString(i.category_name), notes: asString(i.notes) })).filter((i) => i.date && i.vendor && i.category_name).sort((a, b) => b.date.localeCompare(a.date));
-const sanitizeIncome = (inc: AiIncome[]) => inc.map((i) => ({ date: asString(i.date), source: asString(i.source), amount: toNumber(i.amount), category: asString(i.category), notes: asString(i.notes) })).filter((i) => i.date && i.source).sort((a, b) => b.date.localeCompare(a.date));
-const sanitizeCategories = (cats: AiCategory[]) => cats.map((i) => ({ name: asString(i.name), target_amount: toNumber(i.target_amount) })).filter((i) => i.name);
-
-export const buildBudgetSummary = (rawData: BudgetData, now: Date): BudgetSummary => {
-  const transactions = sanitizeTransactions(rawData.transactions);
-  const income = sanitizeIncome(rawData.income);
-  const categories = sanitizeCategories(rawData.categories);
-  const totalIncome = income.reduce((s, i) => s + i.amount, 0);
-  const totalExpenses = transactions.reduce((s, i) => s + i.amount, 0);
-  const netBalance = totalIncome - totalExpenses;
-  const spendingByCategory = new Map<string, number>();
-  transactions.forEach((i) => spendingByCategory.set(i.category_name, (spendingByCategory.get(i.category_name) || 0) + i.amount));
-  const categoryNames = new Set([...categories.map((i) => i.name), ...spendingByCategory.keys()]);
-  const targetByCategory = new Map(categories.map((i) => [i.name, i.target_amount]));
-  const categoryPerformance = Array.from(categoryNames).map((name) => { const spent = spendingByCategory.get(name) || 0; const target = targetByCategory.get(name) || 0; const pct = target > 0 ? Number(((spent / target) * 100).toFixed(1)) : 0; return { name, spent, target, pct }; }).sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
-  const vendorTotals = new Map<string, number>();
-  transactions.forEach((i) => vendorTotals.set(i.vendor, (vendorTotals.get(i.vendor) || 0) + i.amount));
-  const topVendors = Array.from(vendorTotals.entries()).map(([vendor, total]) => ({ vendor, total })).sort((a, b) => b.total - a.total || a.vendor.localeCompare(b.vendor)).slice(0, 5);
-  const allMonths = [...transactions.map((i) => i.date.slice(0, 7)), ...income.map((i) => i.date.slice(0, 7))].filter((m) => /^\d{4}-\d{2}$/.test(m)).sort();
-  const startMonth = allMonths[0] || monthKey(now); const endMonth = allMonths[allMonths.length - 1] || monthKey(now);
-  const months = getMonthlyKeysInRange(startMonth, endMonth);
-  const monthIncomeMap = new Map(months.map((m) => [m, 0])); const monthExpenseMap = new Map(months.map((m) => [m, 0]));
-  income.forEach((i) => { const m = i.date.slice(0, 7); if (monthIncomeMap.has(m)) monthIncomeMap.set(m, (monthIncomeMap.get(m) || 0) + i.amount); });
-  transactions.forEach((i) => { const m = i.date.slice(0, 7); if (monthExpenseMap.has(m)) monthExpenseMap.set(m, (monthExpenseMap.get(m) || 0) + i.amount); });
-  const monthlyTrend = months.map((m) => ({ month: m, income: monthIncomeMap.get(m) || 0, expenses: monthExpenseMap.get(m) || 0 }));
-  const allDates = [...transactions.map((i) => i.date), ...income.map((i) => i.date)].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
-  return { totalIncome, totalExpenses, netBalance, categoryPerformance, topVendors, monthlyTrend, transactions, income, dateRange: { start: allDates[0] || now.toISOString().slice(0, 10), end: allDates[allDates.length - 1] || now.toISOString().slice(0, 10) } };
+/** The same calculations as the pages use, so the assistant cannot give another answer than the screen. */
+export const buildBudgetSummary = (data: BudgetData, now: Date): BudgetSummary => {
+  const notes = new Map<string, string>();
+  const rows = <T extends AiTransaction | AiIncome>(list: T[], kind: string) => list.map((item, index) => {
+    const id = `${kind}${index}`; notes.set(id, asString(item.notes));
+    return { ...item, id, currency: item.currency || undefined };
+  });
+  const categories = (list: AiCategory[] = []) => list.map((item) => ({ id: item.id || item.name, name: item.name, target_amount: Number(item.target_amount) || 0 }));
+  const ledger = createLedger({
+    transactions: rows(data.transactions, "t") as unknown as Transaction[], income: rows(data.income, "i") as unknown as Income[],
+    expenseCategories: categories(data.categories), incomeCategories: categories(data.incomeCategories), preferences: data.preferences,
+  });
+  const today = now.toISOString().slice(0, 10); const month = monthRange(today.slice(0, 7)); const { entries } = ledger;
+  const first = entries[0]?.date || today; const last = entries[entries.length - 1]?.date || today;
+  const shops = new Map<string, { name: string; total: number }>();
+  for (const entry of entries) if (entry.flow === "spent") { const shop = shops.get(entry.shop) || { name: entry.name, total: 0 }; shop.total += entry.amount; shops.set(entry.shop, shop); }
+  return {
+    totals: totalsOf(entries), thisMonth: totalsIn(ledger, month),
+    categories: (["spent", "invested"] as const).flatMap((flow) => compareCategories(ledger, month, flow, []).map((item) => ({ name: item.name, flow, amount: item.amount, budget: item.target }))),
+    budget: stillToSpend(ledger, today), usual: usualSpending(ledger, today),
+    topShops: [...shops.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)).slice(0, 5),
+    months: byMonth(ledger, listMonthsInclusive(first.slice(0, 7), last.slice(0, 7))),
+    entries: [...entries].reverse().map((entry) => ({ ...entry, notes: notes.get(entry.id) || "" })),
+    range: { start: first, end: last }, currency: data.preferences?.baseCurrency || "CAD",
+  };
 };
 
 // Keeps one question well inside the free Gemini tokens-per-minute allowance. Totals,
@@ -66,24 +60,44 @@ export const buildBudgetSummary = (rawData: BudgetData, now: Date): BudgetSummar
 const MAX_PROMPT_TRANSACTIONS = 1500;
 
 export const buildSystemPrompt = (summary: BudgetSummary, now: Date) => {
-  const categories = summary.categoryPerformance.length > 0 ? summary.categoryPerformance.map((c) => `- ${c.name}: spent ${formatCurrency(c.spent)} of ${formatCurrency(c.target)} target (${c.pct}%)`).join("\n") : "- No category data available";
-  const vendors = summary.topVendors.length > 0 ? summary.topVendors.map((v) => `- ${v.vendor}: ${formatCurrency(v.total)}`).join("\n") : "- No vendor data available";
-  const monthlyTrend = summary.monthlyTrend.length > 0 ? summary.monthlyTrend.map((m) => `- ${m.month}: Income ${formatCurrency(m.income)} | Expenses ${formatCurrency(m.expenses)}`).join("\n") : "- No monthly data available";
-  const transactions = summary.transactions.length > 0 ? summary.transactions.slice(0, MAX_PROMPT_TRANSACTIONS).map((i) => `${i.date} | ${i.vendor} | ${formatCurrency(i.amount)} | ${i.category_name}${i.notes ? ` | ${i.notes}` : ""}`).join("\n") : "No transactions found.";
-  const income = summary.income.length > 0 ? summary.income.map((i) => `${i.date} | ${i.source} | ${formatCurrency(i.amount)} | ${i.category}`).join("\n") : "No income records found.";
-  return ["You are a friendly, sharp personal finance assistant for VibeBudget.", "Answer accurately and concisely, using only the budget data below. Never invent transactions or amounts. If the data does not cover a question, say so.", `Today's date is ${now.toISOString().slice(0, 10)}.`, `User's Budget Summary (${summary.dateRange.start} to ${summary.dateRange.end})`, `Total Income: ${formatCurrency(summary.totalIncome)}`, `Total Expenses: ${formatCurrency(summary.totalExpenses)}`, `Net Balance: ${formatCurrency(summary.netBalance)}`, "", "Category Performance", categories, "", "Top Vendors by Spend", vendors, "", "Monthly Trend", monthlyTrend, "", summary.transactions.length > MAX_PROMPT_TRANSACTIONS ? `Latest ${MAX_PROMPT_TRANSACTIONS} of ${summary.transactions.length} transactions (older ones are only in the totals above; say so if asked for older details)` : "All Transactions", transactions, "", "All Income Records", income].join("\n");
+  const money = (value: number) => formatMoney(value, summary.currency);
+  const line = ({ made, spent, invested, leftOver }: Totals) => `Made ${money(made)} | Spent ${money(spent)} | Invested ${money(invested)} | Left over ${money(leftOver)}`;
+  const list = (rows: string[], empty: string) => (rows.length > 0 ? rows.join("\n") : empty);
+  const out = summary.entries.filter((entry) => entry.flow !== "made"); const income = summary.entries.filter((entry) => entry.flow === "made");
+  const { budget, usual } = summary; const gap = budget ? budget.budget - budget.spent : 0;
+  return [
+    "You are a friendly, sharp personal finance assistant for VibeBudget.",
+    "Answer accurately and concisely, using only the budget data below. Never invent transactions or amounts. If the data does not cover a question, say so.",
+    "Made - Spent - Invested = Left over. Invested covers investments and savings, and is never spending. Left over is not a bank balance: the app does not know bank balances.",
+    `Today's date is ${now.toISOString().slice(0, 10)}. All amounts are in ${summary.currency}.`,
+    "", `This month so far: ${line(summary.thisMonth)}`,
+    `Everything from ${summary.range.start} to ${summary.range.end}: ${line(summary.totals)}`,
+    ...(budget ? [`Budget this month: ${money(budget.spent)} spent of ${money(budget.budget)}, ${money(Math.abs(gap))} ${gap < 0 ? "over" : "left before bills that are still to come"}. This counts only the ${budget.categories === 1 ? "one category" : `${budget.categories} categories`} with a budget. Another ${money(budget.elsewhere)} was spent in categories without a budget. Never compare all spending with this budget.`] : ["No budgets are set."]),
+    ...(usual ? [`Usual spending: ${money(usual.byNow)} by this day of the month, ${money(usual.month)} in a whole month.${budget && usual.isMostlyWithoutBudget ? " The budgets cover less than half of that, so judge the month by usual spending first, not by the budget." : ""}`] : []),
+    "", "Categories this month, with their monthly budget",
+    list(summary.categories.map((item) => `- ${item.name}${item.flow === "invested" ? " (invested)" : ""}: ${money(item.amount)}${item.budget > 0 ? ` of ${money(item.budget)}` : ", no budget"}`), "- No categories"),
+    "", "Shops with the most spending, all time", list(summary.topShops.map((shop) => `- ${shop.name}: ${money(shop.total)}`), "- None"),
+    "", "Month by month", list(summary.months.map((row) => `- ${row.month}: ${line(row)}`), "- No entries"),
+    "", out.length > MAX_PROMPT_TRANSACTIONS ? `Latest ${MAX_PROMPT_TRANSACTIONS} of ${out.length} transactions (older ones are only in the totals above; say so if asked for older details)` : "All transactions",
+    list(out.slice(0, MAX_PROMPT_TRANSACTIONS).map((entry) => `${entry.date} | ${entry.name} | ${money(entry.amount)} | ${entry.category}${entry.notes ? ` | ${entry.notes}` : ""}`), "No transactions found."),
+    "", "All income", list(income.map((entry) => `${entry.date} | ${entry.name} | ${money(entry.amount)} | ${entry.category}`), "No income found."),
+  ].join("\n");
 };
 
 const loadUserBudgetData = async (uid: string): Promise<BudgetData> => {
   const admin = getSupabaseAdmin();
   const load = <T,>(table: string, columns: string) =>
     fetchAllRows<T>(() => admin.from(table).select(columns).eq("user_id", uid).eq("deleted", false));
-  const [transactions, income, categories] = await Promise.all([
-    load<AiTransaction>("transactions", "date, vendor, amount, category_id, category_name, notes"),
-    load<AiIncome>("income", "date, source, amount, category, notes"),
-    load<AiCategory>("categories", "name, target_amount"),
+  const [transactions, income, categories, incomeCategories, profile] = await Promise.all([
+    load<AiTransaction>("transactions", "date, vendor, amount, currency, category_id, category_name, notes"),
+    load<AiIncome>("income", "date, source, amount, currency, category_id, category, notes"),
+    load<AiCategory>("categories", "id, name, target_amount"),
+    load<AiCategory>("income_categories", "id, name, target_amount"),
+    admin.from("users").select("preferences").eq("id", uid).maybeSingle(),
   ]);
-  return { transactions, income, categories };
+  // Without the currency and the invested categories the answers would be wrong, so do not guess.
+  if (profile.error) throw profile.error;
+  return { transactions, income, categories, incomeCategories, preferences: profile.data?.preferences || undefined };
 };
 
 const MAX_MESSAGES = 20;

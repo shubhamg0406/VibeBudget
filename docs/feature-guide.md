@@ -6,252 +6,133 @@ Complete reference for every view, panel, and setting in VibeBudget.
 
 ## Navigation
 
-The app has a sidebar on desktop (≥ 1024px) and a bottom navigation bar on mobile. Five main destinations:
+The app has a sidebar on desktop (1024 px and wider) and a menu at the bottom on phones: **Home**, **Entries**, **Add**, **Reports** and **Settings**. Add works from every page. Entries was called Transactions before, and its address is still `/transactions`.
 
-| Nav Item | Icon | View |
-|----------|------|------|
-| Home | House | Dashboard |
-| Transactions | List | Transactions |
-| Stats | Bar chart | Stats (Analysis) |
-| Monthly | Calendar check | Monthly Analysis |
-| Settings | Gear | Settings |
-
-Additional access points in the header toolbar:
-- **Search bar** (desktop): context-sensitive search for the current view.
-- **Profile avatar**: opens the profile menu — shows your name and email, Sign Out button.
-- **Docs link** (sidebar bottom): opens the built-in documentation viewer.
-- **AI assistant button** (sparkle, top right): opens the AI chat panel.
+At the top right of every page:
+- **Ask** (the sparkle on phones) opens the AI assistant.
+- **Your account** shows your name and email, Docs, and Log out. On desktop, Docs and Log out are also at the bottom of the sidebar.
 
 ---
 
-## Dashboard
+## Home
 
-The Dashboard is the default view after sign-in. It gives a real-time snapshot of your financial health for the selected date range.
+Home is always about the current month. Every number on Home, Reports and Entries, and in the assistant's answers, comes from the same calculations.
 
-### Date Range Selector
+**Made - Spent - Invested = Left over.** Left over is not a bank balance: the app does not know your bank balances. Amounts in other currencies are converted with your exchange rates.
 
-Controls which period all Dashboard data reflects.
+### Spending or Invested
 
-| Option | What it covers |
-|--------|---------------|
-| This Month | First to last day of current calendar month |
-| Last Month | Previous calendar month |
-| Last 3 Months | Rolling 90-day window |
-| Last 6 Months | Rolling 180-day window |
-| Last 12 Months | Rolling 365-day window |
-| YTD | January 1 of the current year to today |
-| Custom | Any start and end date you specify |
+Every expense category counts as **Spending** or **Invested** (investments and savings). Invested entries stay in the list and in the import, but never count as spending, in the budget, or in what needs attention.
 
-### KPI Strip
+- The first time, the kind comes from a Type column in your sheet's budget (Investment or Savings), or else from the category's name. The import review shows this once.
+- Change it any time in Settings, Categories. A refresh of the sheet never overwrites your choice.
 
-Four cards at the top of the Dashboard:
+### Left to spend
 
-- **Total Income**: sum of all income records in the selected period. Green badge shows percentage change vs. the prior equivalent period.
-- **Total Spent**: sum of all expense records. Red badge shows percentage change vs. prior period.
-- **Current Balance**: Total Income minus Total Spent. Blue if positive, red if negative. No delta badge.
-- **Tracked Targets**: count of active expense and income category targets combined.
+The budgets of your spending categories, minus what you spent, minus regular bills still to come this month. The amount per day divides it by the days left, today included. Tap Made, Spent or Invested to see the entries.
 
-All monetary values convert to your base currency using the configured exchange rates.
+- A budget is only compared with spending in the categories that have one. What you spent in other categories is at the top of the Categories card.
+- When your budgets are for less than half of your usual spending, or you have none, the page starts with what you spent, compared with your usual by this day. What is left of the budgets you have, or how far you are over them, is at the top of the Categories card. **Set budgets from what you usually spend** suggests an amount for each category without a budget. Change or untick them; nothing is saved until you press Save.
+- Red means a budget was passed, or a finished month in which you spent more than you made. Investing more than was left is not red.
 
-### Insights Panel
+### Needs a look
 
-Data-driven signals organized into tiles. Toggle between **This Month** and **YTD** with the period selector.
+At most three things: first the categories over their budget, then others by amount, such as spending well above your usual by this day of the month. Each line says what caused it and opens the entries. The amounts are those of the whole category, the same as in Reports. A bill paid as planned appears only when it puts its category over the budget. Anything under 5% or about $20 is left out.
 
-**Hero tiles (large)**:
-- **Budget used**: percentage of total expense target consumed in the period.
-- **Net take-home**: income minus expenses for the period.
-- **Projected balance**: estimated end-of-period balance based on current spend rate.
+### Coming up
 
-**Support tiles (smaller)**:
-- **Top category**: the expense category with the highest spend.
-- **Savings rate**: percentage of income not spent.
-- **Spend trend**: direction of spending vs. prior period (Up, Down, Flat).
+- Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
+- The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate. The top of the page shows this result only when it clearly differs from today's.
 
-**Secondary tiles** (click "See more"):
-- **Fixed spend**: total of fixed/recurring expenses.
-- **Spend buffer**: headroom remaining vs. targets.
+### Spent so far
 
-**Smart alerts** (shown below tiles when active): actionable warnings such as over-budget categories, stale exchange rates, or upcoming recurring transactions due in the next 30 days. Each alert is a color-coded pill.
+Your spending added up day by day, next to a usual month (dashed) and your budget (dotted). Point at a day, touch it or use the arrow keys to read it. The budget line shows only when your budgets cover at least half of what you usually spend. If only some categories have a budget, the lines are about those. The last day is the same number as in Reports.
 
-### Available Balance Card
+### Latest entries
 
-Shows your net position in the selected period.
+The six newest entries. Tap one to see it in Entries.
 
-- **Available Balance**: Total Income minus Total Spent (same as Balance KPI).
-- **Net Flow**: same value expressed in thousands (e.g., 1.2k).
-- **Spend Pace**: percentage of income that has been spent.
-- **Spending Ratio progress bar**: visual representation of spend pace, green gradient from left. Animated on load.
-- **Smart Forecast** and **Saving Velocity** sub-cards: qualitative signals about end-of-month trajectory and whether you are in an accumulation or drawdown phase.
+### Categories
 
-On empty state (no transactions yet), this card shows a Getting Started checklist with links to add a transaction, set a budget target, and configure currency.
-
-### Expense Targets
-
-Panel showing all expense categories with their budget tracking:
-
-- **Active**: count of categories with data in the period.
-- **Over Limit**: count of categories where spend exceeds the prorated target.
-- Per-category row: category name, spend vs. prorated target (in base currency), progress bar, percentage used.
-  - Bar is green when under target, red when over target.
-  - **Edit**: inline edit button lets you change the monthly target amount without leaving the Dashboard. Enter a new value and press the check to save.
-
-Prorating: if the date range covers multiple months, the monthly target is multiplied by the month count. For custom ranges, it is prorated by days.
-
-### Income Targets
-
-Panel showing income categories with targets:
-
-- Header shows how many categories are on track (received ≥ target).
-- Per-category row: category name, received vs. prorated target, progress bar.
-- Bar uses a teal gradient; does not turn red when over target (exceeding income targets is generally good).
-- Shows up to 6 categories.
+The six categories closest to their budget, with the rest folded. The icon comes from the category's name; an unknown name gets a neutral one. Bills that came as planned, such as rent, go last. Change budgets in Settings, Categories.
 
 ---
 
-## Transactions
+## Entries
 
-All expense and income records in a unified, searchable, filterable ledger.
+Everything you spent, made or invested, by day. Each day shows what you spent. Income and refunds are green with a plus, and invested money is blue.
 
-### Adding a Transaction
+### Adding an Entry
 
-**Single add**:
-1. Click the `+` FAB button (mobile: bottom-right float; desktop: top of Transactions view).
-2. Choose **Expense** or **Income**.
-3. Fill in the form:
-   - **Date**: defaults to today. Pick any date.
-   - **Vendor** (expense) or **Source** (income): free text.
-   - **Amount**: numeric. For formula support, prefix with `=` (e.g., `=15.99+3.00`).
-   - **Currency**: defaults to your base currency. Change if the transaction was in another currency.
-   - **Category**: choose from your configured categories.
-   - **Notes**: optional free text.
-4. Save.
+1. Tap **Add**. The amount comes first, and on a phone the number pad opens.
+2. Type the amount. A small sum works too, such as `12.40+3.15` or `84/2`: you see the result, and only the result is saved. Phones have buttons for +, − and ÷.
+3. Pick a shop you use often, or type a name.
+4. Check the category. It is already chosen when you used this shop before: the latest category you chose for it. One you pick yourself is never replaced.
+5. Tap **Save**. The date is today unless you change it.
 
-**Bulk add**: click the bulk add option to enter multiple rows in a table-style form.
+Switch to **Income** at the top. Under **More**:
+- **Notes** and **Currency**.
+- **This is a refund**: money that came back. It lowers what you spent.
+- **Repeat monthly**: adds the entry every month, on the day you choose, until a date if you set one.
+
+If you close the form before saving, what you typed is there again next time, on the same device.
 
 ### Editing and Deleting
 
-- Tap or click any transaction row to open the edit form.
-- Change any field and save.
-- Delete button removes the record (with confirmation on mobile).
-- Recurring instances show a recurring badge; editing them updates that specific instance only.
+- Tap an entry to change or delete it.
+- A delete happens at once, and **Undo** brings the same entry back. Undo stays for 30 seconds, and Ctrl+Z or Cmd+Z does the same.
+- An entry that repeats every month asks whether to delete only this one, or to stop repeating too.
+- On a wide screen, **Select** lets you pick several entries, then change their category or delete them. Hold Shift to pick a range. Undo works here too.
 
 ### Search and Filters
 
-- **Search bar**: full-text search across vendor/source, category name, and notes. Results update in real time.
-- **Filter button** (funnel icon): opens filter controls:
-  - **Type**: All, Expense, Income.
-  - **Category**: filter to a single category.
-  - **Amount range**: min and max amount.
-  - **Date range**: start and end date.
-- Multiple filters combine with AND logic.
-- Active filters shown as dismissible pills.
+- **Search** looks in shop, note, category and amount. Several words must all match.
+- **All, Spending, Income, Invested**, the period and the category are one tap away.
+- **More** has dates, amounts and the order: newest, oldest, largest or smallest first. Each of these shows as a button below the filters. Tap it to remove it.
+- One line says how many entries are shown and what they add up to. **Show all** removes every filter.
+- On a wide screen, a summary beside the list shows what was spent, made and invested in it, and its largest categories. Tap one to filter by it.
+- Filters are part of the address, so you can bookmark a filtered list.
 
-### Sort
+With a keyboard, the arrow keys, Page Up, Page Down, Home and End move through the list, and Enter opens an entry.
 
-Toggle sort order by clicking column headers or the sort button:
-- Sort by **date** (newest first by default, toggle to oldest first).
-- Sort by **amount** (highest to lowest, toggle to lowest to highest).
+### Repeating Entries
 
-### Recurring Transactions
+**Repeating** appears once an entry repeats. It shows what comes in the next 30 days, and lets you pause or stop each one. Entries already added stay. Those still due this month are also on Home, under "Coming up".
 
-- Transactions with recurring rules show a **Repeat** badge on the row.
-- Upcoming recurring transactions appear in the Dashboard smart alerts (within 30 days).
-- Manage recurring rules via the recurring rules panel.
+### Duplicates
 
-### Duplicate Detection
+When two expenses are the same in every detail, a line above the list says so. **Review** lists them. One of each stays, and you untick those you made on purpose.
 
-Click the **duplicate detection** icon to open the Duplicate Detection panel:
-- Scans all transactions for likely duplicates based on date, amount, and vendor similarity.
-- Shows candidate pairs with a confidence indicator.
-- Options: mark as duplicate (keep one, delete the other), dismiss (keep both).
+### Scanning a Receipt
 
-### OCR / Document Import
-
-Click the **scan** icon (receipt with camera) to open document OCR:
-- Upload a receipt, invoice, or statement image.
-- AI extracts transaction details (vendor, amount, date, category suggestion).
-- Review and confirm before committing.
-- Requires an AI provider configured in Settings → Advanced → AI assistant.
+**Scan receipt** reads photos and PDF files. Check each line, correct what is wrong, untick what you don't want, and add the rest. It works for income too. It needs an AI provider: see Settings → Advanced → AI assistant.
 
 ### Sheet Refresh
 
-When a Google Sheet is connected, **Refresh** brings in new and edited rows. If something needs a look first, the review screen opens.
+When a Google Sheet is connected, **Refresh** brings in new and edited rows. If something needs a look first, the review screen opens. An entry you deleted stays away, and one you brought back is not added twice.
 
-### Multi-Currency Display
+### Other Currencies
 
-Each transaction row shows:
-- Original amount in the transaction's currency.
-- Converted amount in your base currency (using the exchange rate for that currency).
+An entry in another currency shows its own amount, and below it about what that is in your main currency.
 
 ---
 
-## Stats
+## Reports
 
-Category-level analysis for the current date range (controlled independently in Stats view).
+Pick a **month**, a **year** or any **dates**, with quick choices for the last 3, 6 or 12 full months. The address holds the period, so a report can be bookmarked.
 
-### Overview Tab
+- **Left over**, with a bar of what you spent, invested and kept. When more went out than you made, a line in the bar marks what you made. When that is only because you invested more than was left, the page starts with what you spent instead.
+- An investment far larger than the rest is drawn shorter, with a cut through its bar and its amount written out, so that the other amounts and months stay readable.
+- What you made, the savings rate (Made - Spent) / Made, and the average spending per day.
+- **Month by month**, for a year or several whole months: every month with its four amounts, and totals that add up. Tap a month to open it.
+- **What you spent it on**: categories, largest first. The dark line marks what you compare with: your usual month, the month before, or the same month last year. A month that is still running is compared with the same days of earlier months. Open a category for its shops, its last twelve months and its budget.
+- **Where each month went**: a bar for each month. Tap one to open that month.
+- **Where it came from**: income by category, with targets.
+- **What you invested**: the categories that count as Invested.
 
-- **Expense pie chart**: each expense category as a proportion of total spend. Hover for exact values.
-- **Income vs. Expenses bar chart**: side-by-side comparison per category or period.
-- **Category table**: each expense category with total spend and percentage of total.
-  - Toggle **All** vs. **Core** expense mode. Core excludes fixed/recurring expenses to show discretionary spend.
+Every amount opens its list in Entries, already filtered. "Show all" there removes the filter.
 
-### Comparison Tab
-
-Compare two time periods side by side.
-
-**Preset comparisons**:
-- This month vs. last month
-- This month vs. same month last year
-- Past 3 months (incl. this month) vs. last year
-- Past 6 months (incl. this month) vs. last year
-- Past 12 months vs. last year
-- Year to date vs. last year
-- Custom (choose both periods manually)
-
-Each comparison shows:
-- Income, spend, and balance for both periods.
-- Category-level breakdown for both periods.
-- Delta indicators (amount and percentage change).
-
-### Deep Dive Tab
-
-- Select a single category.
-- View that category's spending across the time range (bar chart by month or week).
-- Identify trends, spikes, and quiet periods.
-
----
-
-## Monthly Analysis
-
-Month-by-month view of a single calendar month.
-
-### Month Navigation
-
-- Use the **month picker** (input or arrows) to navigate to any month.
-- Defaults to the current month.
-
-### Monthly KPIs
-
-- **Income**: total for the selected month.
-- **Expenses**: total for the selected month.
-- **Balance**: income minus expenses.
-- **Savings Rate**: (1 - spend/income) × 100%, shown as a percentage.
-
-### Expense Pie Chart
-
-Proportional breakdown of expenses by category for the month. Hover for values.
-
-### Category Table
-
-All expense categories with:
-- Spend in the month.
-- Monthly target amount.
-- Over/under indicator.
-
-### Prior Month Comparison
-
-Quick summary comparing the selected month to the immediately prior month: income delta, expense delta, balance delta.
+The addresses of the earlier Stats and Monthly pages open Reports.
 
 ---
 
@@ -317,7 +198,7 @@ Reads your sheet and never changes it. Any layout works: separate tabs, one list
 3. Check the review screen: how many expenses, income entries, categories and targets were found, a few sample rows, and what was skipped and why. Switch off what you don't want.
 4. Tap **Import**. Nothing is saved before that.
 
-After that, **Refresh** (here or under Transactions) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
+After that, **Refresh** (here or under Entries) brings in new and edited rows. It stops and asks first when rows would be removed, a tab is missing, or something else needs a look.
 
 - A refresh that needs a look shows the new, edited and removed rows, with old and new values.
 - Entries from the older sheet import are linked to their rows, not copied. If some match no row, you choose to keep or remove them.

@@ -7,7 +7,9 @@ import type { SettingsScreen } from "./screens";
 export interface SettingsStates { categories: string; currency: string; sheet: string; bank: string; backup: string; account: string; ai: string }
 
 export const SettingsHome: React.FC<{ states: SettingsStates; showSetup: boolean; onOpen: (screen: SettingsScreen) => void}> = ({ states, showSetup, onOpen }) => (
-  <div className="mx-auto w-full max-w-2xl space-y-6 pb-10">
+  <div className="space-y-6 pb-10">
+    <div className="grid items-start gap-x-4 gap-y-6 lg:grid-cols-2">
+    <div className="min-w-0 space-y-6">
     <Group title="Budget">
       <Row icon={<Banknote size={20} />} label="Categories and targets" state={states.categories} onClick={() => onOpen("categories")} />
       <Row icon={<Coins size={20} />} label="Currency" state={states.currency} onClick={() => onOpen("currency")} />
@@ -16,13 +18,15 @@ export const SettingsHome: React.FC<{ states: SettingsStates; showSetup: boolean
       <Row icon={<FileSpreadsheet size={20} />} label="Google Sheet" state={states.sheet} onClick={() => onOpen("google-sheet")} />
       <Row icon={<Landmark size={20} />} label="Bank" state={states.bank} onClick={() => onOpen("bank")} />
     </Group>
+    <Group title="Account">
+      <Row icon={<UserRound size={20} />} label="Account" state={states.account} onClick={() => onOpen("account")} />
+    </Group>
+    </div>
+    <div className="min-w-0 space-y-6">
     <Group title="Your data">
       <Row icon={<FileUp size={20} />} label="Import a file" state="Excel or CSV" onClick={() => onOpen("import")} />
       <Row icon={<Download size={20} />} label="Export" state="Download everything as a file" onClick={() => onOpen("export")} />
       <Row icon={<HardDrive size={20} />} label="Backup and restore" state={states.backup} onClick={() => onOpen("backup")} />
-    </Group>
-    <Group title="Account">
-      <Row icon={<UserRound size={20} />} label="Account" state={states.account} onClick={() => onOpen("account")} />
     </Group>
     <details className={`${card} overflow-hidden`}>
       <summary className="flex min-h-[60px] cursor-pointer items-center px-4 py-3">
@@ -34,6 +38,8 @@ export const SettingsHome: React.FC<{ states: SettingsStates; showSetup: boolean
         {showSetup && <Row icon={<Database size={20} />} label="Server setup" state="Check this self-hosted server" onClick={() => onOpen("setup")} />}
       </div>
     </details>
+    </div>
+    </div>
     <p className="text-center text-xs text-fintech-muted"><a href="/privacy" className="underline">Privacy</a> · <a href="/docs" className="underline">Help</a> · VibeBudget v1.0.0</p>
   </div>
 );

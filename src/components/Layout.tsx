@@ -1,22 +1,13 @@
-import React, { useMemo, useState } from "react";
-import {
-  BarChart3,
-  CalendarCheck,
-  CircleHelp,
-  Home,
-  List,
-  LogIn,
-  LogOut,
-  Settings as SettingsIcon,
-  Sparkles,
-  User,
-  Wallet2
-} from "lucide-react";
+import React, { useState } from "react";
+import { CircleHelp, LogIn, LogOut, Plus, Sparkles, User } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { View } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
+import { AddEntry } from "./entries/AddEntry";
+import { StatusBar } from "./entries/StatusBar";
 import { BottomNav } from "./nav/BottomNav";
+import { NAV_ITEMS } from "./nav/items";
 import type { SettingsScreen } from "./settings/screens";
 
 interface LayoutProps {
@@ -27,200 +18,82 @@ interface LayoutProps {
   onOpenAssistant?: () => void;
 }
 
-const PAGE_META: Record<View, { title: string }> = {
-  dashboard: { title: "Dashboard" },
-  transactions: { title: "Transactions" },
-  analysis: { title: "Stats" },
-  "monthly-analysis": { title: "Monthly Analysis" },
-  settings: { title: "Settings" },
-  docs: { title: "Docs" },
-};
+const sideItem = "flex w-full items-center gap-3 rounded-xl px-3.5 text-left text-base";
+const menuItem = "flex w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-[var(--app-hover)]";
 
-const VIEW_PATHS: Record<View, string> = {
-  dashboard: "/",
-  transactions: "/transactions",
-  analysis: "/stats",
-  "monthly-analysis": "/stats/monthly",
-  settings: "/settings",
-  docs: "/docs",
-};
-
-export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onOpenDocs, onOpenAssistant }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDocs, onOpenAssistant }) => {
   const { user, signIn, logout } = useFirebase();
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-
-  const navItems = useMemo(() => ([
-    { id: "dashboard" as View, icon: Home, label: "Home" },
-    { id: "transactions" as View, icon: List, label: "Transactions" },
-    { id: "analysis" as View, icon: BarChart3, label: "Stats" },
-    { id: "monthly-analysis" as View, icon: CalendarCheck, label: "Monthly" },
-    { id: "settings" as View, icon: SettingsIcon, label: "Settings" },
-  ]), []);
-
-  const pageMeta = PAGE_META[currentView];
+  const [isAdding, setIsAdding] = useState(false);
+  // Home is about this month, so that is its title.
+  const title = currentView === "dashboard" ? new Date().toLocaleDateString("en", { month: "long" }) : NAV_ITEMS.find((item) => item.id === currentView)?.label || "Docs";
+  const closeMenu = (action?: () => void) => () => { setShowProfileMenu(false); action?.(); };
 
   return (
-    <div className="h-screen overflow-hidden bg-[var(--app-shell)] text-[var(--app-text)]">
+    <div className="h-dvh overflow-hidden bg-[var(--app-shell)] text-[var(--app-text)]">
       <div className="flex h-full min-h-0 w-full">
-        <aside
-          className="hidden h-screen w-60 shrink-0 flex-col border-r bg-[var(--app-sidebar)] shadow-[var(--app-shadow)] backdrop-blur-xl lg:flex"
-          style={{ borderColor: "var(--app-border)" }}
-        >
-          <div className="flex h-full flex-col py-8">
-            <div className="mb-10 px-7">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--app-panel-strong)] text-fintech-accent">
-                  <Wallet2 size={20} />
-                </div>
-                <div>
-                  <h1 className="text-base font-bold tracking-tight leading-none text-fintech-accent">
-                    Vibe<span className="text-fintech-accent">Budget</span>
-                  </h1>
-                  <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-fintech-muted">
-                    Budget Tracker
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <nav className="flex flex-1 flex-col space-y-1.5">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = currentView === item.id;
-
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => navigate(VIEW_PATHS[item.id])}
-                    className={`relative flex items-center gap-3 px-5 py-2.5 text-left transition-colors duration-200 ${
-                      isActive
-                        ? "border-l-4 border-fintech-accent bg-[var(--app-panel-strong)] font-bold text-fintech-accent"
-                        : "text-[var(--app-text-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)]"
-                    }`}
-                  >
-                    <Icon size={19} strokeWidth={isActive ? 2.4 : 2} />
-                    <span className="text-[13px] font-medium tracking-tight">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="mt-auto space-y-2">
-              <button
-                onClick={onOpenDocs}
-                className="flex w-full items-center gap-3 px-5 py-2.5 text-[var(--app-text-muted)] transition-colors duration-200 hover:bg-[var(--app-hover)] hover:text-[var(--app-text)]"
-              >
-                <CircleHelp size={18} />
-                <span className="text-[13px] font-medium tracking-tight">Docs</span>
-              </button>
-              <button
-                onClick={() => logout()}
-                className="flex w-full items-center gap-3 px-5 py-2.5 text-[var(--app-text-muted)] transition-colors duration-200 hover:bg-[var(--app-hover)] hover:text-fintech-danger"
-              >
-                <LogOut size={18} />
-                <span className="text-[13px] font-medium tracking-tight">Logout</span>
-              </button>
-            </div>
-          </div>
+        <aside className="hidden h-full w-[212px] shrink-0 flex-col gap-1 bg-[var(--app-panel)] px-3.5 py-6 lg:flex">
+          <div className="mb-4 flex items-center gap-2.5 px-3.5 font-display text-xl font-semibold"><img src="/icons/icon-192.png" alt="" width={28} height={28} />VibeBudget</div>
+          <button onClick={() => setIsAdding(true)} className="mb-3 flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-fintech-accent text-base font-semibold text-white hover:bg-fintech-accent/90"><Plus aria-hidden size={19} />Add</button>
+          <nav aria-label="Pages" className="flex flex-1 flex-col gap-1">
+            {NAV_ITEMS.map(({ id, path, label, icon: Icon }) => {
+              const isActive = currentView === id;
+              return (
+                <button key={id} onClick={() => navigate(path)} aria-current={isActive ? "page" : undefined}
+                  className={`${sideItem} ${isActive ? "bg-[var(--app-accent-soft)] font-semibold text-[var(--app-text)]" : "font-medium text-fintech-muted hover:bg-[var(--app-hover)] hover:text-[var(--app-text)]"}`}>
+                  <Icon aria-hidden size={20} />{label}
+                </button>
+              );
+            })}
+          </nav>
+          <button onClick={onOpenDocs} className={`${sideItem} font-medium text-fintech-muted hover:bg-[var(--app-hover)]`}><CircleHelp aria-hidden size={20} />Docs</button>
+          <button onClick={() => void logout()} className={`${sideItem} font-medium text-fintech-muted hover:bg-[var(--app-hover)]`}><LogOut aria-hidden size={20} />Log out</button>
         </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header
-            className="z-40 flex h-[72px] shrink-0 items-center justify-between border-b bg-[color:var(--app-shell)]/70 px-4 backdrop-blur-md sm:px-6"
-            style={{ borderColor: "var(--app-border)" }}
-          >
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--app-text)]">{pageMeta.title}</h2>
-
-            <div className="flex items-center gap-3">
-              {user && onOpenAssistant && (
-                <button onClick={onOpenAssistant} aria-label="Open AI assistant" title="Ask the AI assistant" className="flex h-11 w-11 items-center justify-center rounded-full text-fintech-accent hover:bg-[var(--app-hover)]">
-                  <Sparkles size={20} />
-                </button>
-              )}
-                <button
-                  onClick={() => setShowProfileMenu((value) => !value)}
-                  className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border bg-[var(--app-panel-strong)]"
-                  style={{ borderColor: "var(--app-border)" }}
-                >
-                  {user?.photoURL ? (
-                    <img src={user.photoURL} alt="Profile" className="h-full w-full object-cover" />
-                  ) : (
-                    <User size={16} className="text-[var(--app-text)]" />
-                  )}
-                </button>
-            </div>
-          </header>
-
           <main className="min-h-0 flex-1 overflow-y-auto mobile-main-offset">
-            <motion.div
-              key={currentView}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.24 }}
-              className="mx-auto w-full max-w-7xl p-4 sm:p-6"
-            >
-              {children}
-            </motion.div>
+            <div className="mx-auto w-full max-w-[1320px] px-4 pb-6 pt-2 sm:px-6 lg:pt-6">
+              <header className="mb-2 flex min-h-12 items-center justify-between">
+                <h1 className="text-2xl font-semibold leading-tight sm:text-[1.75rem]">{title}</h1>
+                <div className="flex items-center gap-1">
+                  {currentView === "dashboard" && <Link to="/reports" className="flex min-h-11 items-center whitespace-nowrap px-1 text-sm font-semibold text-fintech-accent sm:px-3">Other months</Link>}
+                  {user && onOpenAssistant && (
+                    <button onClick={onOpenAssistant} aria-label="Ask the AI assistant" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full font-semibold text-fintech-accent hover:bg-[var(--app-hover)] lg:px-3.5"><Sparkles aria-hidden size={21} /><span className="hidden lg:inline">Ask</span></button>
+                  )}
+                  <button onClick={() => setShowProfileMenu((value) => !value)} aria-label="Your account" aria-expanded={showProfileMenu} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--app-hover)]">
+                    {user?.photoURL ? <img src={user.photoURL} alt="" className="h-8 w-8 rounded-full object-cover" /> : <User aria-hidden size={21} className="text-fintech-muted" />}
+                  </button>
+                </div>
+              </header>
+              <motion.div key={currentView} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>{children}</motion.div>
+            </div>
           </main>
         </div>
       </div>
-      <BottomNav />
+      <BottomNav currentView={currentView} onAdd={() => setIsAdding(true)} />
+
+      <AddEntry isOpen={isAdding} onClose={() => setIsAdding(false)} />
+      <StatusBar />
 
       <AnimatePresence>
         {showProfileMenu && (
           <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowProfileMenu(false)}
-              className="fixed inset-0 z-[61]"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.96 }}
-              className="fixed right-8 top-24 z-[62] w-64 rounded-xl border bg-[var(--app-panel)] p-3 shadow-2xl backdrop-blur-xl"
-              style={{ borderColor: "var(--app-border-strong)" }}
-            >
+            <div onClick={closeMenu()} className="fixed inset-0 z-[81]" />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="fixed right-4 top-16 z-[82] w-64 rounded-2xl border border-[var(--app-border)] bg-[var(--app-panel)] p-2 shadow-xl lg:right-8 lg:top-20">
               {user ? (
-                <div className="space-y-2">
-                  <div
-                    className="rounded-2xl border bg-[var(--app-ghost)] px-4 py-3"
-                    style={{ borderColor: "var(--app-border)" }}
-                  >
-                    <p className="truncate text-sm font-semibold">{user.displayName || "User"}</p>
-                    <p className="truncate text-xs text-fintech-muted">{user.email}</p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      logout();
-                      setShowProfileMenu(false);
-                    }}
-                    className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-fintech-danger transition-colors hover:bg-[var(--app-ghost)]"
-                  >
-                    <LogOut size={18} />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
+                <>
+                  <div className="px-3 py-2"><p className="truncate font-semibold">{user.displayName || "Your account"}</p><p className="truncate text-sm text-fintech-muted">{user.email}</p></div>
+                  <button onClick={closeMenu(onOpenDocs)} className={menuItem}><CircleHelp aria-hidden size={19} />Docs</button>
+                  <button onClick={closeMenu(() => void logout())} className={menuItem}><LogOut aria-hidden size={19} />Log out</button>
+                </>
               ) : (
-                <button
-                  onClick={() => {
-                    signIn();
-                    setShowProfileMenu(false);
-                  }}
-                  className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-fintech-accent transition-colors hover:bg-[var(--app-ghost)]"
-                >
-                  <LogIn size={18} />
-                  <span>Sign In with Google</span>
-                </button>
+                <button onClick={closeMenu(() => void signIn())} className={`${menuItem} text-fintech-accent`}><LogIn aria-hidden size={19} />Sign in with Google</button>
               )}
             </motion.div>
           </>
         )}
       </AnimatePresence>
-
     </div>
   );
 };

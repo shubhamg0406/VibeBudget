@@ -14,9 +14,9 @@ Built for people who want one clear financial command center: fast daily logging
 
 1. Open https://vibebudget-chi.vercel.app and sign in with Google.
 2. Complete the onboarding wizard: set your currency, configure budget categories, add your first transaction.
-3. Use the **Dashboard** to see your balance, spending pace, and insights.
-4. Use the **Transactions** view to add, edit, search, and filter all records.
-5. Use **Stats** and **Monthly** for category-level analysis and month-by-month trends.
+3. Open **Home** to see how much you can still spend, what needs a look, and what is coming up.
+4. Use **Entries** to add, edit, search and filter everything.
+5. Use **Reports** to see what you made, spent, invested and had left over in any month, year or dates.
 6. Ask the **AI Chat** (sparkle button, top right) anything about your finances.
 
 Optional:
@@ -34,10 +34,11 @@ Optional:
 - Sign in with Google — data is private and tied to their account.
 - Track expenses and income in one unified timeline.
 - Set monthly budget targets per category (expense and income).
-- Monitor budget pace in real time on the Dashboard.
+- See what is still left to spend this month, per day, with regular bills set aside.
+- Keep investments and savings apart from spending.
 - Analyze spending patterns across flexible date ranges.
 - Compare current vs. prior periods or vs. last year.
-- View month-by-month breakdown with pie charts.
+- See a year month by month, with totals that add up, and open the entries behind every number.
 - Ask an AI assistant questions about their financial data.
 - Import from CSV/Excel, Google Sheets, Plaid, or Teller bank feeds.
 - Export data as JSON or CSV.
@@ -62,54 +63,41 @@ Optional:
 
 ## Views
 
-### Dashboard
+### Home
 
-Financial command center for the selected date range.
+Always about the current month, and one equation: **Made - Spent - Invested = Left over**.
 
-- **KPI strip**: Total Income, Total Spent, Current Balance, Tracked Targets.
-- **Insights panel**: Budget used, Net take-home, Projected balance, Top category, Savings rate, Spend trend. Toggle between This Month and YTD. Expand with "See more".
-- **Smart alerts**: actionable warnings (over-budget categories, upcoming recurring items, etc.).
-- **Available Balance card**: spending ratio progress bar, net flow, spend pace, Smart Forecast, Saving Velocity.
-- **Expense Targets**: all categories with spend vs. prorated target, progress bars, inline edit.
-- **Income Targets**: income categories with received vs. target progress.
-- **Date range selector**: This Month, Last Month, 3/6/12 Months, YTD, Custom.
-- **Prior-period comparison**: percentage change badges on KPIs.
-- **Getting Started checklist**: shown on empty state to guide new users.
+- **Left to spend**: Your budgets, minus what you spent in the categories that have one, minus their regular bills still to come. With an amount per day. With few or no budgets, Home starts with what you spent, and can suggest budgets.
+- **Needs a look**: At most three things, largest first, each with its cause. Bills paid as planned never appear, nor anything under 5% or about $20.
+- **Coming up**: Regular bills and income for the rest of the month, and the expected result at month end. The estimate needs two full months of entries.
+- **Spent so far**: your spending day by day, next to a usual month and your budget.
+- **Latest entries**: the six newest.
+- **Categories**: the six closest to their budget, with the rest folded.
+- **Getting started**: steps for a new, empty app.
 
-### Transactions
+### Entries
 
-Unified ledger for all expense and income records.
+Everything you spent, made or invested, by day, with what each day cost.
 
-- **Quick add**: `+` button (FAB on mobile) opens the add transaction form. Choose expense or income. Enter date, vendor/source, amount, category, optional notes and currency.
-- **Bulk add**: add multiple rows at once.
-- **Edit / Delete**: tap any row to open inline edit or delete.
-- **Search**: full-text search across vendor, category, and notes.
-- **Filters**: filter by type (all/expense/income), category, amount range, date range.
-- **Sort**: by date or amount, ascending or descending.
-- **Recurring transactions**: rules generate recurring instances. Badge shown on recurring rows.
-- **Duplicate detection**: panel identifies likely duplicates across import sources.
-- **OCR import**: scan a receipt or document to import transactions.
+- **Add**: amount, shop, category and date (today). The category is suggested from that shop's earlier entries. The amount can be a small sum, such as `12.40+3.15`. Notes, currency, refunds and monthly repeats are under **More**.
+- **Search**: one field for shop, note, category and amount.
+- **Filters**: type, period and category, and under **More** dates, amounts and order. They are part of the address, so a filtered list can be bookmarked.
+- **Edit and delete**: tap an entry. After a delete, **Undo** brings the same entry back.
+- **Select** (wide screens): change the category of several entries, or delete them.
+- **Repeating**: entries that come back every month, to pause or stop.
+- **Scan receipt**: read a photo or PDF, check the lines, then add them.
+- **Duplicates**: a line appears when expenses are the same in every detail, and only then.
 - **Sheet refresh**: when a Google Sheet is connected, bring in its new and edited rows.
-- **Multi-currency**: original currency and base-currency converted amount shown.
+- **Other currencies**: an entry shows its own amount and about what it is in your main currency.
 
-### Stats
+### Reports
 
-Category-level spending and income analysis.
-
-- **Overview tab**: pie chart of expense breakdown by category, bar chart of income vs. expenses, top-category table with spend and percentage.
-- **Comparison tab**: compare any two periods side by side. Options: this month vs. last month, this month vs. same month last year, past 3/6/12 months vs. last year, YTD vs. last year, or custom. Expense mode toggles between All and Core (non-fixed) spend.
-- **Deep Dive tab**: drill into a single category across time.
-- **Date range selector**: independent range control on the Stats view.
-
-### Monthly
-
-Month-by-month breakdown for a selected calendar month.
-
-- Navigate to any month using the month picker.
-- Summary KPIs: income, expenses, balance, savings rate.
-- Pie chart of expense categories for the selected month.
-- Category table with spend, target, and over/under indicator.
-- Quick comparison to the previous month.
+- Pick a month, a year or any dates.
+- Made, Spent, Invested and Left over, with the savings rate: (Made - Spent) / Made.
+- A year shows every month with totals.
+- Categories compared with your usual month, the month before or the same month last year, and the shops behind each change.
+- Income by category, and what you invested.
+- Every number opens its entries.
 
 ### Settings
 

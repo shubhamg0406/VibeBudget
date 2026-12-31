@@ -1,53 +1,140 @@
 @import "tailwindcss";
 
-/* One light theme. Text colours here pass WCAG AA (4.5:1) on every panel colour below. */
+/* Both fonts are served by the app itself. The first file of each has English, French and Spanish letters, $, € and £.
+   The second has other Latin letters and ₹, and loads only when a page needs them. Licences: public/fonts. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
+  src: url("@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
+  src: url("@fontsource-variable/source-serif-4/files/source-serif-4-latin-ext-opsz-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/*
+ * One light look: plum and gold on warm paper. Text colours pass WCAG AA (4.5:1) on every surface below.
+ * Plum is for actions and what is chosen, gold only for Invested, green only for money coming in, and the
+ * orange-red only for over budget and real problems, always with words.
+ */
 @theme {
-  --color-fintech-bg: #eef4ff;
-  --color-fintech-card: #ffffff;
-  --color-fintech-accent: #046c4e;
-  --color-fintech-success: #046c4e;
-  --color-fintech-import: #1d4ed8;
-  --color-fintech-danger: #b91c1c;
-  --color-fintech-warning: #92400e;
-  --color-fintech-text: #172033;
-  --color-fintech-muted: #526077;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  /* Headings and the large numbers. */
+  --font-display: "Source Serif 4", Georgia, serif;
+  /* Body text is text-base (16 px). Nothing is smaller than 13 px. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+  --radius-2xl: 20px;
+
+  --color-fintech-bg: #f6f0e7;
+  --color-fintech-card: #fffdf9;
+  --color-fintech-accent: #5e1f4c;
+  --color-fintech-success: #2f6b3c;
+  --color-fintech-import: #5e1f4c;
+  --color-fintech-danger: #c2330f;
+  --color-fintech-warning: #8a5a00;
+  --color-fintech-text: #2a1a26;
+  --color-fintech-muted: #6f5c69;
 }
 
 :root {
   /* Keeps a phone or browser in dark mode from restyling the page or its form controls. */
   color-scheme: only light;
+  accent-color: var(--color-fintech-accent);
   --mobile-nav-offset: calc(88px + env(safe-area-inset-bottom));
-  --app-shell: #f1f6ff;
-  --app-sidebar: #ffffff;
-  --app-panel: #ffffff;
-  --app-panel-muted: #f8fbff;
-  --app-panel-strong: #edf4ff;
-  --app-overlay: rgba(148, 163, 184, 0.28);
-  --app-hover: #e4eefc;
-  --app-border: rgba(100, 116, 139, 0.24);
-  --app-border-strong: rgba(100, 116, 139, 0.34);
-  --app-divider: rgba(148, 163, 184, 0.22);
-  --app-text: #172033;
-  --app-text-muted: #526077;
-  --app-text-soft: #1e293b;
-  --app-input: #ffffff;
-  --app-input-muted: #f8fbff;
-  --app-ghost: #edf2f9;
-  --app-ghost-strong: #dfe7f1;
-  --app-shadow: 0 24px 48px rgba(148, 163, 184, 0.18);
-  --app-success-soft: #dcfce7;
-  --app-danger-soft: #fee2e2;
-  --app-info-soft: #dbeafe;
-  --app-violet-soft: #ede9fe;
-  --app-pill-success: #d1fae5;
-  --app-pill-danger: #fee2e2;
-  --app-progress-bg: #dbe7fb;
-  --app-chart-bg: #dfe9f9;
-  --app-tooltip-bg: #ffffff;
-  --app-tooltip-border: #dbe7f4;
-  --app-table-head: #f5f9ff;
-  --app-pill-muted: #eef4ff;
-  --app-neutral-soft: #cbd5e1;
+
+  --app-shell: #f6f0e7;
+  --app-panel: #fffdf9;
+  --app-text: #2a1a26;
+  --app-text-muted: #6f5c69;
+  --app-border: #eadfd2;
+  --app-field-border: #9a8792;
+  --app-track: #efe5d8;
+  --app-accent-soft: #f3e3ec;
+  --app-made: #2f6b3c;
+  --app-spent: #2a1a26;
+  /* Invested as text, and as a filled bar or square. */
+  --app-invested: #8a5a00;
+  --app-invested-fill: #b9812b;
+  --app-left-over: #cdb9c6;
+  --app-chart-line: #b9812b;
+  --app-card-shadow: 0 1px 2px rgba(42, 26, 38, 0.07);
+
+  /* Older names, for screens that were not redesigned yet. */
+  --app-sidebar: var(--app-panel);
+  --app-panel-muted: #faf5ed;
+  --app-panel-strong: #f3e3ec;
+  --app-overlay: rgba(42, 26, 38, 0.45);
+  --app-hover: #f7eff0;
+  --app-border-strong: #d6c6b8;
+  --app-divider: var(--app-border);
+  --app-text-soft: #4a3643;
+  --app-input: #fffdf9;
+  --app-input-muted: #faf5ed;
+  --app-ghost: #f8f2ea;
+  --app-ghost-strong: var(--app-track);
+  --app-shadow: none;
+  --app-success-soft: #e6eedf;
+  --app-danger-soft: #fbe9e2;
+  --app-warning-soft: #faebc4;
+  --app-info-soft: #f3e3ec;
+  --app-violet-soft: #f3e3ec;
+  --app-pill-success: var(--app-success-soft);
+  --app-pill-danger: var(--app-danger-soft);
+  --app-progress-bg: var(--app-track);
+  --app-chart-bg: var(--app-track);
+  --app-tooltip-bg: var(--app-panel);
+  --app-tooltip-border: var(--app-border);
+  --app-table-head: #faf5ed;
+  --app-pill-muted: var(--app-track);
+  --app-neutral-soft: var(--app-left-over);
+}
+
+/* The plum panel at the top of a page. Everything inside takes its colours from here. */
+.plum-panel {
+  --app-shell: #5f2150;
+  --app-text: #fff8ef;
+  --app-text-muted: #e3c6d6;
+  --app-border: rgba(255, 255, 255, 0.17);
+  --app-border-strong: rgba(255, 248, 239, 0.45);
+  --app-track: rgba(255, 255, 255, 0.14);
+  --app-hover: rgba(255, 255, 255, 0.1);
+  --app-made: #fff8ef;
+  --app-spent: #fff8ef;
+  --app-invested: #f0be6e;
+  --app-invested-fill: #f0be6e;
+  --app-left-over: #b27a9f;
+  --app-chart-line: #f0be6e;
+  --color-fintech-accent: #f0be6e;
+  --color-fintech-muted: #e3c6d6;
+  --color-fintech-text: #fff8ef;
+  --color-fintech-danger: #ffc2b5;
+  background: linear-gradient(135deg, #4b1740 0%, #73285a 100%);
+  color: var(--app-text);
+  border-radius: 24px;
+  box-shadow: var(--app-card-shadow), 0 14px 34px -18px rgba(42, 26, 38, 0.45);
+}
+
+/* The main action on the plum panel. */
+.panel-button {
+  background: #fff8ef;
+  color: #5e1f4c;
+  border-radius: 12px;
+  padding: 0 1rem;
+  font-weight: 600;
 }
 
 html,
@@ -59,20 +146,21 @@ body,
 body {
   background: var(--app-shell);
   color: var(--app-text);
-  font-family: "Sora", "Inter", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-@media (min-width: 1024px) {
-  body {
-    font-size: 12px;
-  }
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-fintech-accent) 40%, transparent);
+  outline-offset: 2px;
 }
 
 .glass-card {
-  background: color-mix(in srgb, var(--app-panel) 90%, transparent);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--app-border);
+  background: var(--app-panel);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--app-card-shadow);
 }
 
 @layer base {
@@ -80,11 +168,18 @@ body {
     border-color: var(--app-border);
   }
 
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+
   input, select, textarea {
     background-color: var(--app-input);
-    border: 1px solid var(--app-border);
+    border: 1px solid var(--app-field-border);
     color: var(--app-text);
-    border-radius: 0.5rem;
+    border-radius: 10px;
     padding: 0.5rem 0.75rem;
     min-height: 44px;
   }

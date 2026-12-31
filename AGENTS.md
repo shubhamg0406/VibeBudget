@@ -91,7 +91,8 @@ vibebudget/
 │   │   ├── plaid/           # Plaid bank feed UI
 │   │   ├── setup/           # Self-hosted setup (VITE_SELF_HOSTED only)
 │   │   ├── onboarding/      # Onboarding wizard
-│   │   ├── Dashboard.tsx    # Budget overview
+│   │   ├── Home.tsx         # This month: left to spend, attention, coming up
+│   │   ├── Reports.tsx      # Any month, year or dates
 │   │   ├── Settings.tsx     # Settings page and its screens
 │   │   ├── settings/        # One file per settings screen, shared by onboarding
 │   │   │                    # (Google Sheet and file import live here)
@@ -140,7 +141,7 @@ vibebudget/
 ## Code Conventions
 
 **Naming**
-- Components: `PascalCase.tsx` (e.g. `Dashboard.tsx`, `AiChat.tsx`)
+- Components: `PascalCase.tsx` (e.g. `Reports.tsx`, `AiChat.tsx`)
 - Utilities/hooks: `camelCase.ts` (e.g. `dateUtils.ts`, `useBreakpoint.ts`)
 - Types/interfaces: PascalCase with `I`-prefix avoided (e.g. `Transaction`, `ExpenseCategory`)
 - Constants: camelCase or SCREAMING_SNAKE for env vars
@@ -205,6 +206,17 @@ vibebudget/
 
 <!-- END AUTO-MANAGED -->
 
+## Look
+
+- Plum and gold on warm paper. Colours, fonts and text sizes live in `src/index.css`. Plum is for actions and what is chosen, gold only for Invested, green only for money coming in, orange-red only for over budget and real problems, always with words.
+- `--app-invested` is gold for text, `--app-invested-fill` for bars and squares. Inside `.plum-panel` the same names give the colours for a dark background.
+- Headings and the large numbers use Source Serif 4 (`font-display`), everything else Inter. Both are served by the app.
+- `CategoryIcon` in `src/components/common/` picks an icon and colours from a category's name.
+- `text-base` (16 px) is body text and `text-xs` (13 px) is the smallest. Sentence case, no spaced capitals. Cards have a faint shadow and no border.
+- `SplitBar` in `src/components/money/parts.tsx` shows Spent, Invested and Left over. When more went out than came in, it marks the income with a line. An investment more than twice the rest is drawn shorter with a visible cut; `cutBarsAt` in `money.ts` decides the same for the months in Reports. Always write the real amount beside a cut bar.
+- `SpendingChart` on Home draws `spendingByDay` from `src/utils/money.ts`. It works as a slider, so each day can be read by pointer, touch and keyboard.
+- The menu is in `src/components/nav/items.ts`. Entries keeps the address `/transactions`.
+
 <!-- AUTO-MANAGED: git-insights -->
 ## Git Insights
 
@@ -232,6 +244,13 @@ Recent design decisions from git history:
 <!-- END AUTO-MANAGED -->
 
 <!-- MANUAL -->
+## Money Rules
+
+- Every amount a person sees comes from `src/utils/money.ts` (pages through `useMoney`, the assistant through `buildBudgetSummary`). Do not add up entries anywhere else.
+- Made - Spent - Invested = Left over. Never call Left over a balance: the app does not know bank balances.
+- `money.ts` has no React and no clock; pass `today` in. The server imports it too, so its imports end in `.js`.
+- What counts as invested is in `preferences.categoryKinds`. A choice made in the app is never overwritten by a sheet.
+
 ## Working Agreement
 
 - Treat this repository as the source of truth, not chat memory.

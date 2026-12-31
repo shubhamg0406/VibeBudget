@@ -28,6 +28,11 @@ describe.each([["with table definitions", true], ["from a shared link, without t
 });
 
 describe("other people's formats", () => {
+  it("reads what counts as invested from the Type column of the budget", () => {
+    const groups = Object.fromEntries(readWorkbook(ownersLayout()).categories.map((item) => [item.name, item.group]));
+    expect(groups).toMatchObject({ Groceries: "spending", Travel: "spending", "Index fund": "invested" });
+  });
+
   it("one list with a type column", () => {
     const reading = readWorkbook(combinedWithType());
     expect(rows(reading, "expense")).toEqual([["2025-02-13", "Rail pass", 85, "Transport"], ["2025-02-05", "Rail pass", 12.5, "Transport"]]);

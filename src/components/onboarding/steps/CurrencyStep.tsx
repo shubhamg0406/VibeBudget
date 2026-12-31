@@ -29,7 +29,7 @@ export const CurrencyStep: React.FC<CurrencyStepProps> = ({ onNext }) => {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-fintech-accent/10">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--app-accent-soft)]">
           <Banknote size={20} className="text-fintech-accent" />
         </div>
         <div>
@@ -50,7 +50,7 @@ export const CurrencyStep: React.FC<CurrencyStepProps> = ({ onNext }) => {
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
           className="w-full rounded-xl border bg-[var(--app-panel)] px-3 py-2.5 text-sm text-[var(--app-text)] focus:outline-none focus:ring-2 focus:ring-fintech-accent/50"
-          style={{ borderColor: "var(--app-border)" }}
+          style={{ borderColor: "var(--app-field-border)" }}
         >
           {CURRENCIES.map((c) => (
             <option key={c.code} value={c.code}>

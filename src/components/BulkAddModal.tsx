@@ -1,764 +1,196 @@
-import React, { useMemo, useState } from "react";
-import { apiJson } from "../lib/api";
-import {
-  CheckCircle2,
-  FileText,
-  Image,
-  Loader2,
-  Search,
-  Upload,
-  X,
-  XCircle,
-  FileWarning,
-  AlertTriangle,
-} from "lucide-react";
-import type {
-  ExpenseCategory,
-  ImportBatch,
-  ImportRecord,
-  ImportRecordStatus,
-  IncomeCategory,
-  ExtractTransactionsResponse,
-} from "../types";
+import React, { useId, useMemo, useState } from "react";
+import { ScanLine, Upload, X } from "lucide-react";
 import { useFirebase } from "../contexts/FirebaseContext";
-import { extractTransactionsFromFiles, buildFilePayload } from "../utils/documentExtraction";
+import { apiJson } from "../lib/api";
+import type { ExpenseCategory, ExtractTransactionsResponse, ImportRecord, IncomeCategory } from "../types";
+import { categoryKey } from "../utils/categoryKinds";
+import { buildFilePayload, extractTransactionsFromFiles } from "../utils/documentExtraction";
+import { formatMoney } from "../utils/money";
+import { FALLBACK_CATEGORY } from "../utils/startingCategories";
+import { evaluateAmount } from "./entries/amount";
+import { dangerButton, Dialog, field, primaryButton, quietButton } from "./entries/Dialog";
+import { plain } from "./entries/rows";
+import { plural } from "./money/parts";
 
-interface BulkAddModalProps {
-  expenseCategories: ExpenseCategory[];
-  incomeCategories: IncomeCategory[];
-  onClose: () => void;
-  onRefresh: () => void;
-}
+interface BulkAddModalProps { expenseCategories: ExpenseCategory[]; incomeCategories: IncomeCategory[]; onClose: () => void; onRefresh: () => void }
+/** What the reader says about a line besides its amount. */
+interface LineDetails { pre_tax_amount?: number; tax_amount?: number; receipt_tax_total?: number; receipt_subtotal?: number }
+interface Line { id: string; isUsed: boolean; name: string; date: string; category: string; beforeTax: string; taxPercent: string; notes: string; isKnown: boolean; warnings: string[]; file: string; details: LineDetails }
 
-interface OcrMeta {
-  pre_tax_amount?: number;
-  tax_amount?: number;
-  taxable?: boolean;
-  receipt_tax_total?: number;
-  receipt_subtotal?: number;
-  source_file?: string;
-  page?: number;
-}
+const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+const label = "mb-1 block text-sm text-fintech-muted";
+const MANY = 10;
 
-interface EditableRowValues {
-  preTaxAmount: number;
-  taxPercent: number;
-  finalAmount: number;
-  notes: string;
-}
+const lineOf = (record: ImportRecord): Line => {
+  const details = (record.raw_payload as { __meta?: LineDetails } | undefined)?.__meta || {}; const total = record.amount ?? 0;
+  const beforeTax = cents(details.pre_tax_amount ?? total); const tax = details.tax_amount ?? Math.max(0, total - beforeTax);
+  return {
+    id: record.id, isUsed: record.status !== "duplicate" && record.status !== "invalid", isKnown: record.status === "duplicate",
+    name: record.merchant || "", date: record.date || "", category: record.category || "", notes: record.notes || "", details,
+    beforeTax: beforeTax ? String(beforeTax) : "", taxPercent: beforeTax > 0 && tax > 0 ? String(cents((tax / beforeTax) * 100)) : "",
+    warnings: record.warnings, file: record.raw_description?.startsWith("source_file:") ? record.raw_description.split("|")[0].replace("source_file:", "").trim() : "",
+  };
+};
+const amountOf = (line: Line) => {
+  const before = evaluateAmount(line.beforeTax); const percent = line.taxPercent.trim() ? evaluateAmount(line.taxPercent) : 0;
+  return before === null || percent === null ? null : cents(before + cents((before * Math.max(0, percent)) / 100));
+};
+const missingIn = (line: Line) => [!line.name.trim() && "a name", !/^\d{4}-\d{2}-\d{2}$/.test(line.date) && "a date", !((amountOf(line) ?? 0) > 0) && "an amount"].filter(Boolean).join(" and ");
 
-const STATUS_STYLES: Record<ImportRecordStatus, string> = {
-  new: "bg-fintech-accent/10 text-fintech-accent",
-  duplicate: "bg-[var(--app-ghost)] text-fintech-muted",
-  warning: "bg-fintech-import/10 text-fintech-import",
-  invalid: "bg-fintech-danger/10 text-fintech-danger",
+/** The list of earlier imports under Settings, on this device. */
+const remember = (files: number, imported: number, scope: string) => {
+  try {
+    const earlier = JSON.parse(localStorage.getItem("impex_history_v1") || "[]");
+    const entry = { id: crypto.randomUUID(), at: new Date().toISOString(), actionType: "import_document_ocr", label: `Receipt scan, ${plural(files, "file")}`, status: "Completed", message: `${plural(imported, "line")} added.`, scope, imported, skipped: 0, invalid: 0 };
+    localStorage.setItem("impex_history_v1", JSON.stringify([entry, ...earlier].slice(0, 25)));
+  } catch { /* The entries are saved; only the note about it is missing. */ }
 };
 
-export const BulkAddModal: React.FC<BulkAddModalProps> = ({
-  expenseCategories,
-  incomeCategories,
-  onClose,
-  onRefresh,
-}) => {
-  const { user, previewImport, aiConfig, refreshTransactionsNow } = useFirebase();
-  const [files, setFiles] = useState<File[]>([]);
-  const [targetType, setTargetType] = useState<"expenses" | "income">("expenses");
-  const [extracting, setExtracting] = useState(false);
-  const [extractResult, setExtractResult] = useState<ExtractTransactionsResponse | null>(null);
-  const [batch, setBatch] = useState<ImportBatch | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<ImportRecordStatus | "all">("all");
-  const [includeDuplicates, setIncludeDuplicates] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [committing, setCommitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [editableRows, setEditableRows] = useState<Record<string, EditableRowValues>>({});
-  const [receiptDate, setReceiptDate] = useState("");
+/** Reads receipts and bills, shows what was found, and adds it only after a look. */
+export const BulkAddModal: React.FC<BulkAddModalProps> = ({ expenseCategories, incomeCategories, onClose, onRefresh }) => {
+  const { previewImport, aiConfig, refreshTransactionsNow, addIncome, preferences } = useFirebase();
+  const [files, setFiles] = useState<File[]>([]); const [type, setType] = useState<"expenses" | "income">("expenses");
+  const [result, setResult] = useState<ExtractTransactionsResponse | null>(null); const [lines, setLines] = useState<Line[]>([]);
+  const [busy, setBusy] = useState<"reading" | "saving" | null>(null); const [problem, setProblem] = useState(""); const [isLeaving, setIsLeaving] = useState(false);
+  const [search, setSearch] = useState(""); const [only, setOnly] = useState<"all" | "used" | "check" | "known">("all");
+  const id = useId(); const currency = preferences?.baseCurrency || "CAD";
 
-  const getSourceFileFromRawDescription = (value?: string) => {
-    if (!value?.startsWith("source_file:")) return "";
-    return value.split("|")[0].replace("source_file:", "").trim();
-  };
+  const known = type === "income" ? incomeCategories : expenseCategories;
+  const names = useMemo(() => [...new Set(known.map((item) => item.name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [known]);
+  const used = lines.filter((line) => line.isUsed); const ready = used.filter((line) => !missingIn(line));
+  const total = cents(ready.reduce((sum, line) => sum + (amountOf(line) || 0), 0));
+  // Every line of a receipt repeats the receipt's own totals, so each receipt counts once.
+  const receipts = new Map(lines.map((line) => [`${line.file}|${line.details.receipt_subtotal}|${line.details.receipt_tax_total}`, line.details]));
+  const printed = cents([...receipts.values()].reduce((sum, item) => sum + (item.receipt_subtotal || 0) + (item.receipt_tax_total || 0), 0));
+  const visible = lines.filter((line) => (!search.trim() || plain(`${line.name} ${line.category} ${line.notes} ${line.file}`).includes(plain(search.trim())))
+    && (only === "all" || (only === "used" && line.isUsed) || (only === "check" && (line.warnings.length > 0 || missingIn(line))) || (only === "known" && line.isKnown)));
 
-  const mergeRecordStatus = (statuses: ImportRecordStatus[]): ImportRecordStatus => {
-    if (statuses.some((status) => status === "invalid")) return "invalid";
-    if (statuses.some((status) => status === "warning")) return "warning";
-    if (statuses.every((status) => status === "duplicate")) return "duplicate";
-    if (statuses.some((status) => status === "new")) return "new";
-    return "warning";
-  };
+  const change = (lineId: string, part: Partial<Line>) => setLines((current) => current.map((line) => (line.id === lineId ? { ...line, ...part } : line)));
+  const startOver = () => { setResult(null); setLines([]); setProblem(""); setSearch(""); setOnly("all"); };
+  const close = () => { if (busy === "saving") return; if (lines.length > 0) setIsLeaving(true); else onClose(); };
 
-  const consolidateForCommit = (input: ImportBatch): ImportBatch => {
-    const groups = new Map<string, ImportRecord[]>();
-    const passthrough: ImportRecord[] = [];
-
-    input.records.forEach((record) => {
-      if (record.kind !== "expense" && record.kind !== "income") {
-        passthrough.push(record);
-        return;
-      }
-
-      const sourceFile = getSourceFileFromRawDescription(record.raw_description);
-      const key = [
-        record.kind,
-        sourceFile || "",
-        record.date || "",
-        (record.merchant || "").toLowerCase(),
-        (record.category || "").toLowerCase(),
-      ].join("|");
-
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)?.push(record);
-    });
-
-    const consolidated: ImportRecord[] = [];
-    groups.forEach((records, key) => {
-      if (records.length === 1) {
-        consolidated.push(records[0]);
-        return;
-      }
-
-      const first = records[0];
-      const notes = Array.from(new Set(records.map((item) => (item.notes || "").trim()).filter(Boolean))).join("; ");
-      const warnings = Array.from(new Set(records.flatMap((item) => item.warnings)));
-      const amount = records.reduce((sum, item) => sum + (item.amount || 0), 0);
-      const status = mergeRecordStatus(records.map((item) => item.status));
-      const confidence = records.reduce((sum, item) => sum + item.confidence, 0) / records.length;
-      const sourceId = `${first.source}-group-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`.slice(0, 160);
-
-      consolidated.push({
-        ...first,
-        id: `${first.source}-consolidated-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`,
-        source_id: sourceId,
-        amount: Number(amount.toFixed(2)),
-        notes: notes || first.notes || "",
-        warnings,
-        status,
-        confidence,
-      });
-    });
-
-    const nextRecords = [...consolidated, ...passthrough];
-    return {
-      ...input,
-      records: nextRecords,
-      summary: {
-        total: nextRecords.length,
-        new: nextRecords.filter((r) => r.status === "new").length,
-        duplicate: nextRecords.filter((r) => r.status === "duplicate").length,
-        warning: nextRecords.filter((r) => r.status === "warning").length,
-        invalid: nextRecords.filter((r) => r.status === "invalid").length,
-      },
-    };
-  };
-
-  const categoryOptions = targetType === "income"
-    ? incomeCategories.map((c) => c.name)
-    : expenseCategories.map((c) => c.name);
-
-  const previewRecords = useMemo(() => {
-    if (!batch) return [];
-    const query = search.trim().toLowerCase();
-    return batch.records.filter((record) => {
-      const matchesStatus = statusFilter === "all" || record.status === statusFilter;
-      const searchable = [record.merchant, record.category, record.notes, record.raw_description].join(" ").toLowerCase();
-      return matchesStatus && (!query || searchable.includes(query));
-    });
-  }, [batch, search, statusFilter]);
-
-  const selectedCommitIds = useMemo(() => {
-    if (!batch) return [];
-    return Array.from(selectedIds).filter((recordId) => {
-      const record = batch.records.find((item) => item.id === recordId);
-      return Boolean(record && record.status !== "invalid" && (includeDuplicates || record.status !== "duplicate"));
-    });
-  }, [batch, includeDuplicates, selectedIds]);
-
-  const setRecordCategory = (recordId: string, category: string) => {
-    setBatch((current) => {
-      if (!current) return current;
-      const records = current.records.map((record) => {
-        if (record.id !== recordId) return record;
-        const warnings = record.warnings.filter((w) => !w.includes("Unknown expense category"));
-        return {
-          ...record,
-          category,
-          warnings,
-          status: record.status === "warning" && warnings.length === 0 ? "new" : record.status,
-        } satisfies ImportRecord;
-      });
-      return {
-        ...current,
-        records,
-        summary: {
-          total: records.length,
-          new: records.filter((r) => r.status === "new").length,
-          duplicate: records.filter((r) => r.status === "duplicate").length,
-          warning: records.filter((r) => r.status === "warning").length,
-          invalid: records.filter((r) => r.status === "invalid").length,
-        },
-      };
-    });
-  };
-
-  const setRecordNotes = (recordId: string, notes: string) => {
-    setEditableRows((current) => {
-      const existing = current[recordId];
-      if (!existing) return current;
-      return {
-        ...current,
-        [recordId]: {
-          ...existing,
-          notes,
-        },
-      };
-    });
-    setBatch((current) => {
-      if (!current) return current;
-      const records = current.records.map((record) => (
-        record.id === recordId
-          ? { ...record, notes }
-          : record
-      ));
-      return { ...current, records };
-    });
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(event.target.files || []);
-    setFiles((prev) => [...prev, ...selected]);
-    setBatch(null);
-    setExtractResult(null);
-    setMessage(null);
-    event.target.value = "";
-  };
-
-  const removeFile = (index: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
-    setBatch(null);
-    setExtractResult(null);
-    setMessage(null);
-  };
-
-  const resetAll = () => {
-    setFiles([]);
-    setExtractResult(null);
-    setBatch(null);
-    setSearch("");
-    setStatusFilter("all");
-    setSelectedIds(new Set());
-    setEditableRows({});
-    setReceiptDate("");
-    setMessage(null);
-  };
-
-  const initializeEditableRows = (records: ImportRecord[]) => {
-    const next: Record<string, EditableRowValues> = {};
-    records.forEach((record) => {
-      const raw = record.raw_payload && typeof record.raw_payload === "object"
-        ? record.raw_payload as { __meta?: OcrMeta }
-        : undefined;
-      const meta = raw?.__meta;
-      const preTaxAmount = Number((meta?.pre_tax_amount ?? record.amount ?? 0).toFixed(2));
-      const taxAmount = Number((meta?.tax_amount ?? Math.max(0, (record.amount ?? 0) - preTaxAmount)).toFixed(2));
-      const taxPercent = preTaxAmount > 0 ? Number(((taxAmount / preTaxAmount) * 100).toFixed(2)) : 0;
-      const finalAmount = Number((preTaxAmount + taxAmount).toFixed(2));
-      next[record.id] = {
-        preTaxAmount,
-        taxPercent,
-        finalAmount,
-        notes: record.notes || "",
-      };
-    });
-    setEditableRows(next);
-  };
-
-  const handleExtract = async () => {
-    if (files.length === 0) return;
-    setExtracting(true);
-    setMessage(null);
-    setExtractResult(null);
-    setBatch(null);
-
+  const read = async () => {
+    setBusy("reading"); startOver();
     try {
-      const result = await extractTransactionsFromFiles(files, targetType, aiConfig, expenseCategories.map((category) => category.name));
-      setExtractResult(result);
-
-      if (result.candidates.length === 0) {
-        setMessage(`No transactions extracted. ${result.errors.length} file(s) had errors.`);
-        return;
-      }
-
-      const payload = buildFilePayload(result.candidates);
-      const nextBatch = previewImport("document_ocr", payload, { type: targetType });
-      setBatch(nextBatch);
-      initializeEditableRows(nextBatch.records);
-      setSelectedIds(new Set(
-        nextBatch.records
-          .filter((r) => r.status !== "invalid" && r.status !== "duplicate")
-          .map((r) => r.id)
-      ));
-
-      const parts: string[] = [
-        `${nextBatch.summary.total} transaction(s) extracted from ${result.summary.filesProcessed} file(s).`,
-      ];
-      const firstRecordDate = nextBatch.records.find((record) => record.date)?.date || "";
-      setReceiptDate(firstRecordDate);
-      if (nextBatch.summary.invalid > 0) parts.push(`${nextBatch.summary.invalid} invalid.`);
-      if (nextBatch.summary.duplicate > 0) parts.push(`${nextBatch.summary.duplicate} duplicates.`);
-      if (result.errors.length > 0) parts.push(`${result.errors.length} file(s) had errors.`);
-      setMessage(parts.join(" "));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Extraction failed.");
-    } finally {
-      setExtracting(false);
-    }
+      const next = await extractTransactionsFromFiles(files, type, aiConfig, known.map((item) => item.name));
+      setResult(next);
+      if (next.candidates.length > 0) setLines(previewImport("document_ocr", buildFilePayload(next.candidates), { type }).records.map(lineOf));
+      else setProblem("No amounts were found. Try a sharper photo, or add the entry by hand.");
+    } catch (error) { setProblem(error instanceof Error ? error.message : "The file could not be read. Try again."); } finally { setBusy(null); }
   };
 
-  const setRecordTaxPercent = (recordId: string, taxPercent: number) => {
-    setEditableRows((current) => {
-      const existing = current[recordId];
-      if (!existing) return current;
-      const clamped = Number.isFinite(taxPercent) ? Math.max(0, taxPercent) : 0;
-      const taxAmount = Number((existing.preTaxAmount * (clamped / 100)).toFixed(2));
-      const finalAmount = Number((existing.preTaxAmount + taxAmount).toFixed(2));
-      return {
-        ...current,
-        [recordId]: {
-          ...existing,
-          taxPercent: clamped,
-          finalAmount,
-        },
-      };
-    });
-  };
-
-  const buildCommitBatch = (mode: "individual" | "category"): ImportBatch | null => {
-    if (!batch) return null;
-    const selected = batch.records.filter((record) => selectedCommitIds.includes(record.id));
-    if (selected.length === 0) return null;
-    const prepared = selected.map((record) => {
-      const edit = editableRows[record.id];
-      const finalDate = receiptDate || record.date;
-      if (!edit) {
-        return {
-          ...record,
-          date: finalDate,
-        } satisfies ImportRecord;
-      }
-      return {
-        ...record,
-        date: finalDate,
-        amount: edit.finalAmount,
-        notes: edit.notes,
-      } satisfies ImportRecord;
-    });
-    if (mode === "individual") {
-      return { ...batch, records: prepared };
-    }
-    // Category mode: send individual records; the server's toCategoryRows()
-    // handles grouping by date+merchant+category and summing amounts.
-    // Avoid client-side double-consolidation which can collapse records.
-    if (prepared.length === 0) return null;
-    return { ...batch, records: prepared };
-  };
-
-  const handleCommit = async (mode: "individual" | "category") => {
-    if (!batch) return;
-    if (selectedCommitIds.length === 0) {
-      setMessage("Select at least one row to commit.");
-      return;
-    }
-    setMessage(mode === "category" ? "Preparing category-wise commit..." : "Preparing individual commit...");
-    const commitBatch = buildCommitBatch(mode);
-    if (!commitBatch) {
-      setMessage("No valid rows available for this commit mode.");
-      return;
-    }
-    setCommitting(true);
+  const save = async (mode: "individual" | "category") => {
+    setBusy("saving"); setProblem(""); const added = new Set<string>();
     try {
-      const rows = commitBatch.records
-        .filter((record) => record.kind === "expense")
-        .map((record) => ({
-          date: record.date,
-          merchant: record.merchant,
-          category: record.category,
-          notes: record.notes,
-          amount: record.amount,
-        }));
-      const payload = await apiJson<{ imported?: number }>("/api/import/commit-ocr", { body: { mode, rows, includeDuplicates } });
-      const summary = {
-        imported: Number(payload?.imported || 0),
-        skipped: 0,
-        invalid: 0,
-      };
-      await refreshTransactionsNow();
-      const committedDates = rows
-        .map((row) => String(row.date || "").trim())
-        .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
-        .sort();
-      if (committedDates.length > 0) {
-        window.dispatchEvent(new CustomEvent("vibebudget:focus-date-range", {
-          detail: {
-            start: committedDates[0],
-            end: committedDates[committedDates.length - 1],
-          },
-        }));
+      if (type === "income") for (const line of ready) {
+        await addIncome({ date: line.date, source: line.name.trim(), amount: amountOf(line)!, currency, category_id: incomeCategories.find((item) => categoryKey(item.name) === categoryKey(line.category))?.id || "", category: line.category || FALLBACK_CATEGORY.income, notes: line.notes, import_source: "document_ocr" });
+        added.add(line.id);
+      } else {
+        await apiJson("/api/import/commit-ocr", { body: { mode, rows: ready.map((line) => ({ date: line.date, merchant: line.name.trim(), category: line.category || FALLBACK_CATEGORY.expense, notes: line.notes, amount: amountOf(line) })) } });
+        await refreshTransactionsNow().catch((error) => console.error("Saved, but the list could not be refreshed", error));
       }
-      const historyEntry = {
-        id: crypto.randomUUID(),
-        at: new Date().toISOString(),
-        actionType: "import_document_ocr" as const,
-        label: `OCR Import (${mode === "individual" ? "individual" : "category-wise"}, ${files.length} file(s))`,
-        status: "Completed" as const,
-        message: `${summary.imported} rows imported. ${summary.skipped} skipped.`,
-        scope: targetType,
-        imported: summary.imported,
-        skipped: summary.skipped,
-        invalid: summary.invalid,
-      };
-      try {
-        const raw = localStorage.getItem("impex_history_v1");
-        const existing = raw ? JSON.parse(raw) : [];
-        localStorage.setItem("impex_history_v1", JSON.stringify([historyEntry, ...existing].slice(0, 25)));
-      } catch {}
-      setMessage(`${summary.imported} transaction(s) imported. ${summary.skipped} skipped.`);
-      if (summary.imported > 0) {
-        setTimeout(() => {
-          resetAll();
-          onRefresh();
-        }, 300);
-      }
+      remember(files.length, ready.length, type);
+      onRefresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Commit failed.");
-    } finally {
-      setCommitting(false);
+      // What is already saved must not be added again by the next try.
+      setLines((current) => current.filter((line) => !added.has(line.id)));
+      setProblem(`${added.size > 0 ? `${plural(added.size, "entry", "entries")} added, the rest not. ` : "Not saved. "}${error instanceof Error ? error.message : "Try again."}`); setBusy(null);
     }
   };
 
   return (
-    <div data-keep-open className="fixed inset-0 z-[140] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div
-        className="relative z-10 flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border bg-[var(--app-panel)] shadow-2xl"
-        style={{ borderColor: "var(--app-border-strong)" }}
-      >
-        <div className="flex items-center justify-between border-b p-4" style={{ borderColor: "var(--app-border)" }}>
-          <h3 className="text-base font-bold">Bulk Add from Files</h3>
-          <button
-            onClick={onClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-fintech-muted transition-colors hover:bg-[var(--app-ghost)] hover:text-[var(--app-text)]"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {message && (
-            <div className="rounded-lg bg-[var(--app-ghost)] px-4 py-3 text-sm text-fintech-muted">{message}</div>
-          )}
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex flex-wrap gap-3">
-              <label className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-fintech-muted">Target</span>
-                <select
-                  value={targetType}
-                  onChange={(e) => {
-                    setTargetType(e.target.value as "expenses" | "income");
-                    setBatch(null);
-                    setExtractResult(null);
-                  }}
-                  className="w-full min-w-[140px] rounded-lg border bg-[var(--app-ghost)] px-3 py-2.5 text-sm"
-                  style={{ borderColor: "var(--app-border)" }}
-                  disabled={extracting}
-                >
-                  <option value="expenses">Expenses</option>
-                  <option value="income">Income</option>
-                </select>
-              </label>
-
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border bg-[var(--app-ghost)] px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--app-ghost-strong)]" style={{ borderColor: "var(--app-border)" }}>
-                <Upload size={16} />
-                {files.length > 0 ? `${files.length} file(s) selected` : "Choose files"}
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf"
-                  className="hidden"
-                  onChange={handleFileChange}
-                  disabled={extracting}
-                />
-              </label>
-
-              {files.length > 0 && (
-                <button
-                  onClick={handleExtract}
-                  disabled={extracting}
-                  className="inline-flex items-center gap-2 rounded-lg bg-fintech-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
-                >
-                  {extracting ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
-                  {extracting ? "Extracting..." : "Extract & Preview"}
-                </button>
-              )}
-            </div>
-
+    <Dialog title="Scan a receipt" onClose={close} size={lines.length > 0 ? "large" : "small"}>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5">
+        {lines.length === 0 && (
+          <>
+            <p className="text-[15px] text-fintech-muted">Take a photo or choose pictures and PDFs. You check everything before it is added.</p>
+            <div><label htmlFor={`${id}-type`} className={label}>Add as</label>
+              <select id={`${id}-type`} value={type} disabled={busy !== null} onChange={(event) => setType(event.target.value as "expenses" | "income")} className={field}><option value="expenses">Expenses</option><option value="income">Income</option></select></div>
+            <label className={`${quietButton} flex cursor-pointer items-center justify-center gap-2 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-fintech-accent`}>
+              <Upload aria-hidden size={17} />{files.length > 0 ? "Add more files" : "Take a photo or choose files"}
+              <input type="file" multiple accept="image/*,.pdf" className="sr-only" disabled={busy !== null} onChange={(event) => { setFiles((current) => [...current, ...Array.from(event.target.files || [])]); setProblem(""); event.target.value = ""; }} />
+            </label>
             {files.length > 0 && (
-              <button
-                onClick={resetAll}
-                className="text-[11px] font-bold uppercase tracking-widest text-fintech-muted hover:text-fintech-accent"
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-
-          {files.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {files.map((file, index) => (
-                <div
-                  key={`${file.name}-${index}`}
-                  className="inline-flex items-center gap-2 rounded-lg border bg-[var(--app-ghost)] px-3 py-1.5 text-xs"
-                  style={{ borderColor: "var(--app-border)" }}
-                >
-                  {file.type === "application/pdf" ? <FileText size={14} /> : <Image size={14} />}
-                  <span className="max-w-[200px] truncate">{file.name}</span>
-                  <button onClick={() => removeFile(index)} className="text-fintech-muted hover:text-fintech-danger">
-                    <X size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {extractResult && extractResult.errors.length > 0 && (
-            <div className="rounded-lg border border-fintech-danger/30 bg-fintech-danger/10 p-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-fintech-danger">
-                <AlertTriangle size={16} />
-                File errors ({extractResult.errors.length})
-              </div>
-              <ul className="mt-2 space-y-1 text-xs text-fintech-muted">
-                {extractResult.errors.map((err, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <FileWarning size={13} className="mt-0.5 shrink-0 text-fintech-danger" />
-                    <span><strong>{err.file}:</strong> {err.error}</span>
+              <ul className="overflow-hidden rounded-xl border border-[var(--app-border)]">
+                {files.map((file, index) => (
+                  <li key={`${file.name}-${index}`} className="flex min-h-12 items-center justify-between gap-2 border-t border-[var(--app-border)] pl-3.5 text-[15px] first:border-t-0">
+                    <span className="min-w-0 truncate">{file.name}</span>
+                    <button type="button" disabled={busy !== null} aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((_, position) => position !== index))} className="flex h-11 w-11 shrink-0 items-center justify-center text-fintech-muted"><X size={17} /></button>
                   </li>
                 ))}
               </ul>
+            )}
+            {files.length > 0 && <button type="button" disabled={busy !== null} onClick={() => void read()} className={`${primaryButton} flex w-full items-center justify-center gap-2`}><ScanLine aria-hidden size={18} />{busy === "reading" ? "Reading…" : `Read ${plural(files.length, "file")}`}</button>}
+          </>
+        )}
+        <p role="status" className="sr-only">{busy === "reading" ? "Reading the files" : lines.length > 0 ? `${plural(lines.length, "line")} found` : ""}</p>
+        {problem && <p role="alert" className="text-sm font-semibold text-fintech-danger">{problem}</p>}
+        {result && result.errors.length > 0 && <ul className="space-y-1 text-sm text-fintech-danger">{result.errors.map((item, index) => <li key={index}><b>{item.file}</b>: {item.error}</li>)}</ul>}
+
+        {lines.length > MANY && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input type="search" aria-label="Search these lines" placeholder="Search these lines" value={search} onChange={(event) => setSearch(event.target.value)} className={field} />
+            <select aria-label="Show" value={only} onChange={(event) => setOnly(event.target.value as typeof only)} className={field}><option value="all">All lines</option><option value="used">Ticked</option><option value="check">Need a look</option><option value="known">Already in your entries</option></select>
+          </div>
+        )}
+        {lines.length > 0 && (
+          <ul className="overflow-hidden rounded-xl border border-[var(--app-border)]">
+            {visible.map((line) => <LineRow key={line.id} line={line} names={names} currency={currency} showFile={files.length > 1} onChange={(part) => change(line.id, part)} />)}
+            {visible.length === 0 && <li className="px-4 py-6 text-center text-[15px] text-fintech-muted">No line matches.</li>}
+          </ul>
+        )}
+      </div>
+
+      {lines.length > 0 && (
+        <div className="shrink-0 border-t border-[var(--app-border)] px-5 pb-4 pt-3">
+          {isLeaving ? (
+            <div role="group" aria-label="Close without adding" className="flex flex-wrap items-center gap-3">
+              <p className="w-full text-[15px]">Nothing is added yet. Close and lose these lines?</p>
+              <button type="button" autoFocus onClick={() => setIsLeaving(false)} className={`${primaryButton} flex-1`}>Keep checking</button><button type="button" onClick={onClose} className={dangerButton}>Close</button>
             </div>
-          )}
-
-          {batch && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="relative flex-1 min-w-[200px]">
-                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fintech-muted" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search preview"
-                    className="w-full rounded-lg border bg-[var(--app-ghost)] py-2 pl-9 pr-3 text-sm"
-                    style={{ borderColor: "var(--app-border)" }}
-                  />
-                </label>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as ImportRecordStatus | "all")}
-                  className="rounded-lg border bg-[var(--app-ghost)] px-3 py-2 text-sm"
-                  style={{ borderColor: "var(--app-border)" }}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="new">New</option>
-                  <option value="warning">Warnings</option>
-                  <option value="duplicate">Duplicates</option>
-                  <option value="invalid">Invalid</option>
-                </select>
+          ) : (
+            <>
+              <p className="mb-3 text-[15px] tabular-nums"><b>{formatMoney(total, currency)}</b> from {plural(ready.length, "line")}{printed > 0 && `. The receipt says ${formatMoney(printed, currency)}${cents(total - printed) === 0 ? ", the same" : `, ${formatMoney(Math.abs(cents(total - printed)), currency)} ${total > printed ? "less" : "more"}`}`}.{used.length > ready.length && ` ${plural(used.length - ready.length, "ticked line misses", "ticked lines miss")} something.`}</p>
+              <div className="flex flex-col gap-2 sm:flex-row-reverse">
+                <button type="button" disabled={busy !== null || ready.length === 0 || ready.length < used.length} onClick={() => void save("individual")} className={`${primaryButton} flex-1`}>{busy === "saving" ? "Adding…" : `Add ${plural(ready.length, "entry", "entries")}`}</button>
+                {type === "expenses" && ready.length > 1 && <button type="button" disabled={busy !== null || ready.length < used.length} onClick={() => void save("category")} className={quietButton}>Add one per category</button>}
+                <button type="button" disabled={busy !== null} onClick={startOver} className={quietButton}>Back</button>
               </div>
-
-              <div className="max-h-80 overflow-auto rounded-lg border" style={{ borderColor: "var(--app-border)" }}>
-                <table className="w-full min-w-[1100px] text-left text-xs">
-                  <thead className="sticky top-0 bg-[var(--app-panel-strong)] text-fintech-muted">
-                    <tr>
-                      <th className="p-3">Use</th>
-                      <th className="p-3">Status</th>
-                      <th className="p-3">File</th>
-                      <th className="p-3">Date</th>
-                      <th className="p-3">Merchant</th>
-                      <th className="p-3">Amount</th>
-                      <th className="p-3">Tax %</th>
-                      <th className="p-3">Final</th>
-                      <th className="p-3">Category</th>
-                      <th className="p-3">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {previewRecords.map((record) => {
-                      const checked = selectedIds.has(record.id);
-                      const isFirstRow = previewRecords[0]?.id === record.id;
-                      return (
-                        <tr key={record.id} className="border-t" style={{ borderColor: "var(--app-border)" }}>
-                          <td className="p-3">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={record.status === "invalid"}
-                              onChange={(e) => {
-                                setSelectedIds((current) => {
-                                  const next = new Set(current);
-                                  if (e.target.checked) next.add(record.id);
-                                  else next.delete(record.id);
-                                  return next;
-                                });
-                              }}
-                            />
-                          </td>
-                          <td className="p-3">
-                            <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase ${STATUS_STYLES[record.status]}`}>
-                              {record.status}
-                            </span>
-                          </td>
-                          <td className="max-w-[120px] truncate p-3 text-fintech-muted" title={record.raw_description?.startsWith("source_file:") ? record.raw_description.split("|")[0].replace("source_file:", "") : ""}>
-                            {record.raw_description?.startsWith("source_file:") ? record.raw_description.split("|")[0].replace("source_file:", "") : "-"}
-                          </td>
-                          <td className="p-3">
-                            {isFirstRow ? (
-                              <input
-                                type="date"
-                                value={receiptDate}
-                                onChange={(e) => setReceiptDate(e.target.value)}
-                                className="w-[145px] rounded-md border bg-[var(--app-ghost)] px-2 py-1 text-xs text-[var(--app-text)]"
-                                style={{ borderColor: "var(--app-border)" }}
-                              />
-                            ) : (
-                              <input
-                                type="date"
-                                value={receiptDate || record.date || ""}
-                                readOnly
-                                disabled
-                                className="w-[145px] cursor-not-allowed rounded-md border bg-[var(--app-ghost)] px-2 py-1 text-xs text-fintech-muted opacity-80"
-                                style={{ borderColor: "var(--app-border)" }}
-                              />
-                            )}
-                          </td>
-                          <td className="p-3 font-semibold">{record.merchant || "-"}</td>
-                          <td className="p-3">{editableRows[record.id]?.preTaxAmount.toFixed(2) || record.amount?.toFixed(2) || "-"}</td>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              min={0}
-                              step="0.01"
-                              value={editableRows[record.id]?.taxPercent ?? 0}
-                              onChange={(e) => setRecordTaxPercent(record.id, Number(e.target.value))}
-                              className="w-24 rounded-md border bg-[var(--app-ghost)] px-2 py-1 text-xs text-[var(--app-text)]"
-                              style={{ borderColor: "var(--app-border)" }}
-                            />
-                          </td>
-                          <td className="p-3 font-semibold">{editableRows[record.id]?.finalAmount.toFixed(2) || record.amount?.toFixed(2) || "-"}</td>
-                          <td className="p-3">
-                            <select
-                              value={record.category || ""}
-                              onChange={(e) => setRecordCategory(record.id, e.target.value)}
-                              className="w-full rounded-md border bg-[var(--app-ghost)] px-2 py-1 text-xs"
-                              style={{ borderColor: "var(--app-border)" }}
-                            >
-                              {categoryOptions.map((cat) => (
-                                <option key={cat} value={cat}>{cat}</option>
-                              ))}
-                              {record.category && !categoryOptions.includes(record.category) && (
-                                <option value={record.category}>{record.category}</option>
-                              )}
-                            </select>
-                            {record.warnings.length > 0 && (
-                              <div className="mt-1 flex items-start gap-1 text-[10px] text-fintech-import">
-                                <XCircle size={11} className="mt-0.5 shrink-0" />
-                                <span>{record.warnings.join(" ")}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="p-3">
-                            <textarea
-                              value={record.notes || ""}
-                              onChange={(e) => setRecordNotes(record.id, e.target.value)}
-                              placeholder="Edit note"
-                              rows={2}
-                              className="w-full min-w-[220px] resize-y rounded-md border bg-[var(--app-ghost)] px-2 py-1 text-xs text-[var(--app-text)] outline-none focus:border-fintech-accent focus:ring-1 focus:ring-fintech-accent/40"
-                              style={{ borderColor: "var(--app-border)" }}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: "var(--app-border)" }}>
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-fintech-muted">
-                    <input
-                      type="checkbox"
-                      checked={includeDuplicates}
-                      onChange={(e) => setIncludeDuplicates(e.target.checked)}
-                    />
-                    Include duplicates
-                  </label>
-                  <div className="flex gap-2 text-[10px] font-bold uppercase tracking-wider text-fintech-muted">
-                    <span className="text-fintech-accent">{batch.summary.new} new</span>
-                    {batch.summary.duplicate > 0 && <span>{batch.summary.duplicate} dup</span>}
-                    {batch.summary.warning > 0 && <span className="text-fintech-import">{batch.summary.warning} warn</span>}
-                    {batch.summary.invalid > 0 && <span className="text-fintech-danger">{batch.summary.invalid} invalid</span>}
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleCommit("individual")}
-                    disabled={committing || selectedCommitIds.length === 0}
-                    className="inline-flex items-center gap-2 rounded-lg bg-fintech-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    {committing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                    {committing ? "Committing..." : `Add Individual Items (${selectedCommitIds.length})`}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCommit("category")}
-                    disabled={committing || selectedCommitIds.length === 0}
-                    className="inline-flex items-center gap-2 rounded-lg border border-fintech-accent bg-transparent px-4 py-2.5 text-sm font-bold text-fintech-accent disabled:opacity-50"
-                  >
-                    {committing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                    {committing ? "Committing..." : "Add Category wise Items"}
-                  </button>
-                </div>
-              </div>
-
-              {(() => {
-                const rows = previewRecords.filter((record) => selectedCommitIds.includes(record.id));
-                if (rows.length === 0) return null;
-                const expected = rows.reduce((sum, record) => {
-                  const raw = record.raw_payload && typeof record.raw_payload === "object"
-                    ? record.raw_payload as { __meta?: OcrMeta }
-                    : undefined;
-                  const meta = raw?.__meta;
-                  if (typeof meta?.receipt_subtotal === "number" || typeof meta?.receipt_tax_total === "number") {
-                    return sum + (meta.receipt_subtotal || 0) + (meta.receipt_tax_total || 0);
-                  }
-                  return sum;
-                }, 0);
-                const calculated = rows.reduce((sum, record) => sum + (editableRows[record.id]?.finalAmount || record.amount || 0), 0);
-                const hasExpected = expected > 0;
-                const diff = Number((calculated - expected).toFixed(2));
-                return (
-                  <div className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: "var(--app-border)" }}>
-                    <span className="font-semibold">Totals:</span>{" "}
-                    Calculated {calculated.toFixed(2)}
-                    {hasExpected ? ` | Receipt ${expected.toFixed(2)} | Diff ${diff.toFixed(2)}` : " | Receipt total not provided by OCR"}
-                  </div>
-                );
-              })()}
-            </div>
+            </>
           )}
         </div>
+      )}
+    </Dialog>
+  );
+};
+
+const LineRow: React.FC<{ line: Line; names: string[]; currency: string; showFile: boolean; onChange: (part: Partial<Line>) => void }> = ({ line, names, currency, showFile, onChange }) => {
+  const id = useId(); const amount = amountOf(line); const missing = missingIn(line); const name = line.name || "Line without a name";
+  const [startsOpen] = useState(Boolean(missing));
+  const options = line.category && !names.includes(line.category) ? [line.category, ...names] : names;
+  return (
+    <li className="space-y-2 border-t border-[var(--app-border)] px-4 py-3 first:border-t-0">
+      <div className="flex items-center gap-3">
+        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
+          <input type="checkbox" checked={line.isUsed} onChange={(event) => onChange({ isUsed: event.target.checked })} className="h-5 !min-h-5 w-5 shrink-0 accent-[var(--color-fintech-accent)]" />
+          <span className="min-w-0"><span className="block truncate text-base font-medium">{name}</span>{(line.notes || (showFile && line.file)) && <span className="block truncate text-sm text-fintech-muted">{[line.notes, showFile && line.file].filter(Boolean).join(", ")}</span>}</span>
+        </label>
+        <span className="shrink-0 text-base font-semibold tabular-nums">{amount === null ? "?" : formatMoney(amount, currency)}</span>
       </div>
-    </div>
+      {line.isKnown && <p className="text-sm text-fintech-muted">Already in your entries. Tick it to add it again.</p>}
+      {line.isUsed && missing && <p className="text-sm font-semibold text-fintech-danger">Needs {missing}. Open the details.</p>}
+      {line.warnings.length > 0 && <p className="text-sm text-fintech-warning">{line.warnings.join(" ")}</p>}
+      <select aria-label={`Category of ${name}`} value={line.category} onChange={(event) => onChange({ category: event.target.value, warnings: line.warnings.filter((text) => !/category/i.test(text)) })} className={field}><option value="">No category</option>{options.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+      <details open={startsOpen || undefined}>
+        <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-fintech-accent">Details</summary>
+        <div className="grid grid-cols-2 gap-3 pb-1 sm:grid-cols-4">
+          <div className="col-span-2"><label htmlFor={`${id}-name`} className={label}>Name</label><input id={`${id}-name`} value={line.name} onChange={(event) => onChange({ name: event.target.value })} className={field} /></div>
+          <div className="col-span-2 min-w-0"><label htmlFor={`${id}-date`} className={label}>Date</label><input id={`${id}-date`} type="date" value={line.date} onChange={(event) => onChange({ date: event.target.value })} className={`${field} min-w-0 appearance-none`} /></div>
+          <div><label htmlFor={`${id}-before`} className={label}>Before tax</label><input id={`${id}-before`} inputMode="decimal" value={line.beforeTax} onChange={(event) => onChange({ beforeTax: event.target.value })} className={field} /></div>
+          <div><label htmlFor={`${id}-tax`} className={label}>Tax %</label><input id={`${id}-tax`} inputMode="decimal" value={line.taxPercent} placeholder="0" onChange={(event) => onChange({ taxPercent: event.target.value })} className={field} /></div>
+          <div className="col-span-2"><label htmlFor={`${id}-notes`} className={label}>Notes</label><input id={`${id}-notes`} value={line.notes} onChange={(event) => onChange({ notes: event.target.value })} className={field} /></div>
+        </div>
+      </details>
+    </li>
   );
 };

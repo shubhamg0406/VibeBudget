@@ -48,7 +48,7 @@ export const SetupStatus: React.FC = () => {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-4 text-xs text-fintech-warning">
+      <div className="rounded-xl bg-[var(--app-warning-soft)] p-4 text-xs text-[var(--app-text)]">
         <p>Setup diagnostics unavailable: {error}</p>
         <button onClick={() => fetchStatus()} className="mt-2 underline">Retry</button>
       </div>
@@ -95,13 +95,13 @@ export const SetupStatus: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
           data.mode === "hosted" ? "bg-fintech-accent/10 text-fintech-accent" : "bg-[var(--app-ghost)] text-fintech-muted"
         }`}>
           {modeLabel}
         </span>
         {data.app.nodeEnv && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--app-ghost)] px-3 py-1 text-[11px] font-bold text-fintech-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--app-ghost)] px-3 py-1 text-xs font-bold text-fintech-muted">
             {data.app.nodeEnv}
           </span>
         )}
@@ -114,7 +114,7 @@ export const SetupStatus: React.FC = () => {
             className={`flex items-start gap-3 rounded-xl border p-3 text-xs ${
               item.ok
                 ? "border-fintech-accent/20 bg-fintech-accent/5"
-                : "border-yellow-400/20 bg-yellow-500/5"
+                : "border-transparent bg-[var(--app-warning-soft)]"
             }`}
             style={{ borderColor: item.ok ? undefined : "var(--app-border)" }}
           >
@@ -136,7 +136,7 @@ export const SetupStatus: React.FC = () => {
         <summary className="cursor-pointer text-xs font-bold text-fintech-muted">Feature Availability ({Object.values(data.features).filter(Boolean).length}/{Object.keys(data.features).length})</summary>
         <div className="mt-2 space-y-1">
           {Object.entries(data.features).map(([key, val]) => (
-            <div key={key} className="flex items-center justify-between text-[11px]">
+            <div key={key} className="flex items-center justify-between text-xs">
               <span className="text-fintech-muted">{key.replace(/([A-Z])/g, " $1").trim()}</span>
               {val ? (
                 <span className="flex items-center gap-1 text-fintech-accent"><CheckCircle2 size={10} /> Available</span>
@@ -148,7 +148,7 @@ export const SetupStatus: React.FC = () => {
         </div>
       </details>
 
-      <div className="flex items-center gap-2 text-[11px] text-fintech-muted">
+      <div className="flex items-center gap-2 text-xs text-fintech-muted">
         <a
           href="/docs/setup-modes.md"
           target="_blank"

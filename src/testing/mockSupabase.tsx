@@ -60,7 +60,7 @@ export const createMockSupabaseValue = (seed?: MockSupabaseSeed): FirebaseContex
     categories: expenseCategories, transactions, income, recurringRules, preferences,
     updatePreferences: noop, updateSingleExchangeRate: noop, deleteAccount: noop, signIn: noop, logout: noop, addTransaction: noop,
     refreshTransactionsNow: async () => 0, updateTransaction: noop, deleteTransaction: noop,
-    addIncome: noop, updateIncome: noop, deleteIncome: noop, createRecurringRule: async () => "mock-rule",
+    addIncome: noop, updateIncome: noop, deleteIncome: noop, deleteEntries: noop, restoreEntries: noop, setEntriesCategory: noop, createRecurringRule: async () => "mock-rule",
     updateRecurringRule: noop, deleteRecurringRule: noop, generateRecurringTransactions: async () => ({ generated: 0, skipped: 0 }),
     getUpcomingRecurring: () => [], updateExpenseCategoryTarget: noop, updateIncomeCategoryTarget: noop,
     updateCategoryTarget: noop, addExpenseCategory: noop, addIncomeCategory: noop,
@@ -111,6 +111,16 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addIncome: async (data) => { setIncome((c) => c.concat({ id: `inc-${c.length + 1}`, ...data })); },
     updateIncome: async (id, data) => { setIncome((c) => c.map((i) => (i.id === id ? { ...i, ...data } : i))); },
     deleteIncome: async (id) => { setIncome((c) => c.filter((i) => i.id !== id)); },
+    deleteEntries: async (refs) => {
+      const gone = (type: string) => new Set(refs.filter((ref) => ref.type === type).map((ref) => ref.id)); const expenses = gone("expense"); const incomes = gone("income");
+      setTransactions((c) => c.filter((i) => !expenses.has(i.id))); setIncome((c) => c.filter((i) => !incomes.has(i.id)));
+    },
+    restoreEntries: async (items) => { setTransactions((c) => c.concat(items.expenses)); setIncome((c) => c.concat(items.income)); },
+    setEntriesCategory: async (refs, { id, name }) => {
+      const has = (type: string, entry: string) => refs.some((ref) => ref.type === type && ref.id === entry);
+      setTransactions((c) => c.map((i) => (has("expense", i.id) ? { ...i, category_id: id, category_name: name } : i)));
+      setIncome((c) => c.map((i) => (has("income", i.id) ? { ...i, category_id: id, category: name } : i)));
+    },
     createRecurringRule: async (data) => {
       const nextId = `rule-${recurringRules.length + 1}`;
       setRecurringRules((c) => c.concat({ ...data, id: nextId, uid: user?.uid || "mock-user", frequency: "monthly", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }));
@@ -143,6 +153,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setTransactions((c) => merge(c, plan.transactions)); setIncome((c) => merge(c, plan.income));
       setExpenseCategories((c) => merge(c, [...plan.newCategories.expense, ...plan.targets.filter((item) => item.kind === "expense").map((item) => item.category)]));
       setIncomeCategories((c) => merge(c, [...plan.newCategories.income, ...plan.targets.filter((item) => item.kind === "income").map((item) => item.category)]));
+      setPreferences((c: Preferences) => ({ ...c, categoryKinds: { ...c.categoryKinds, ...plan.kinds } }));
       if (connection) setGoogleSheetsConfig((c) => ({ ...c, connection }));
     },
     disconnectSheet: async () => { setGoogleSheetsConfig({ connection: null }); },

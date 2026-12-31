@@ -1,6 +1,7 @@
 import type { ExpenseCategory, Income, IncomeCategory, Transaction } from "../types";
 import type { EntryKind, ImportSwitches, SheetConnection, SheetEntry, SheetReading, SheetState } from "./types";
 import { clean, key } from "../tables/values";
+import { categoryKey, suggestKind, type CategoryKind, type CategoryKinds } from "../utils/categoryKinds";
 import { sameCategory, STARTING_CATEGORIES } from "../utils/startingCategories";
 
 /**
@@ -49,6 +50,8 @@ export interface PlanInput {
   removeOlder?: boolean;
   /** Delete starting categories that nothing uses. */
   removeUnused?: boolean;
+  /** Which categories are known to be spending or invested, and what was chosen on this review. */
+  kinds?: CategoryKinds; kindChoices?: Record<string, CategoryKind>;
 }
 
 export interface EntryValues { date: string; name: string; amount: number; category: string; notes: string; currency?: string }
@@ -75,6 +78,10 @@ export interface SheetPlan {
   unusedCategories: Record<EntryKind, ExpenseCategory[]>;
   /** Those of them that this import deletes. */
   deleteCategories: Record<EntryKind, ExpenseCategory[]>;
+  /** Expense categories of the sheet that were not reviewed before, and how each would count. */
+  kindReview: Array<{ key: string; name: string; kind: CategoryKind }>;
+  /** Kinds to remember: new ones, and ones the sheet changed. A choice made in the app is never among them. */
+  kinds: CategoryKinds;
 }
 
 const FALLBACK: Record<EntryKind, string> = { expense: "Misc.", income: "Other" };
@@ -114,7 +121,7 @@ const pairUp = <T extends EntryValues, R extends { entry: SheetEntry }>(before: 
 };
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
-export const planImport = ({ reading, budget, switches, addLookalikes, source, deletedIds = new Set(), connection, normalizeName = clean, currency, removeOlder, removeUnused, isNewSheet }: PlanInput): SheetPlan => {
+export const planImport = ({ reading, budget, switches, addLookalikes, source, deletedIds = new Set(), connection, normalizeName = clean, currency, removeOlder, removeUnused, isNewSheet, kinds: knownKinds = {}, kindChoices = {} }: PlanInput): SheetPlan => {
   const tag = source === "csv" ? fileTag(reading) : sheetTag(reading.spreadsheetId);
   const isSheet = source === "google_sheet";
   const isFirstImport = !isSheet || !connection?.lastRefreshAt;
@@ -158,7 +165,7 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
     income: budget.income.map((item) => ({ id: item.id, date: item.date, name: item.source, amount: item.amount, category: item.category, notes: item.notes || "", source: item.import_source, sourceId: item.source_id, currency: item.currency })) };
   const plan: SheetPlan = {
     tag, title: reading.title, isFirstImport, transactions: [], income: [], hide: { transactions: [], income: [] }, stored: { transactions: [], income: [] }, newCategories: created, targets, categoryMap,
-    added: 0, changed: 0, removed: 0, unchanged: 0, changes: { added: [], changed: [], removed: [] }, lookalikes: 0, deletedInApp: 0, linked: 0, olderUnmatched: 0, warnings: [], unusedCategories: { expense: [], income: [] }, deleteCategories: { expense: [], income: [] },
+    added: 0, changed: 0, removed: 0, unchanged: 0, changes: { added: [], changed: [], removed: [] }, lookalikes: 0, deletedInApp: 0, linked: 0, olderUnmatched: 0, warnings: [], unusedCategories: { expense: [], income: [] }, deleteCategories: { expense: [], income: [] }, kindReview: [], kinds: {},
   };
   const sheetRows = withIds(reading.entries, tag);
   for (const kind of kinds) {
@@ -271,6 +278,15 @@ export const planImport = ({ reading, budget, switches, addLookalikes, source, d
     plan.unusedCategories[kind] = current[kind].filter((item) => !item.target_amount && !ids.has(item.id) && !names.has(key(item.name)) && STARTING_CATEGORIES[kind].some((name) => sameCategory(name, item.name)));
     if (removeUnused) plan.deleteCategories[kind] = plan.unusedCategories[kind];
   }
+  if (switches.categories) for (const { kind, name, group } of reading.categories) {
+    if (kind !== "expense") continue;
+    // A category that was renamed in the app goes by its name there.
+    const own = find(kind, name)?.name || normalizeName(name); const id = categoryKey(own); const saved = knownKinds[id];
+    if (plan.kindReview.some((item) => item.key === id)) continue;
+    const suggested = group || suggestKind(own); const value = kindChoices[id] || suggested;
+    if (!saved) { plan.kindReview.push({ key: id, name: own, kind: value }); plan.kinds[id] = { kind: value, by: kindChoices[id] ? "app" : group ? "sheet" : "name" }; }
+    else if (saved.by !== "app" && group && (saved.kind !== group || saved.by !== "sheet")) plan.kinds[id] = { kind: group, by: "sheet" };
+  }
   return plan;
 };
 
@@ -282,7 +298,7 @@ export const needsReview = (reading: SheetReading, plan: SheetPlan, connection?:
   plan.isFirstImport || (plan.added > 50 && plan.added > plan.unchanged) || plan.removed > 0 || plan.warnings.length > 0 || plan.lookalikes > (connection?.lookalikes || 0) || reading.lists.some((list) => list.needsHelp?.length || list.unclearDate);
 
 /** What to remember after an import. */
-export const nextConnection = ({ removeOlder: _older, removeUnused: _unused, ...connection }: SheetConnection, reading: SheetReading, plan: SheetPlan): SheetConnection => ({
+export const nextConnection = ({ removeOlder: _older, removeUnused: _unused, kindChoices: _kinds, ...connection }: SheetConnection, reading: SheetReading, plan: SheetPlan): SheetConnection => ({
   ...connection, title: reading.title, lastRefreshAt: new Date().toISOString(), categoryMap: plan.categoryMap, lookalikes: plan.lookalikes,
   tabs: reading.lists.filter((list) => list.count > 0 && connection.corrections[list.id]?.kind !== "ignore").map((list) => ({ title: list.tabTitle, kind: list.kind })),
 });
