@@ -57,7 +57,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
       <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col p-4 sm:justify-center">
         <div className="rounded-3xl bg-[var(--app-panel)] shadow-xl">
           <div className="flex items-center justify-between border-b border-[var(--app-border)] px-4 py-3 text-[13px] text-fintech-muted sm:px-6">
-            {step === 1 ? <button onClick={() => (start ? setStart(null) : goTo(0))} className="font-semibold text-fintech-accent">Back</button> : <span className="font-semibold">VibeBudget</span>}
+            {step === 1 ? <button onClick={() => (start ? setStart(null) : goTo(0))} className="font-semibold text-fintech-accent">Back</button> : <span className="flex items-center gap-2 font-semibold"><img src="/icons/icon-192.png" alt="" width={24} height={24} />VibeBudget</span>}
             <span>Step {step + 1} of {STEPS.length}: {STEPS[step]}</span>
           </div>
           <div className="px-4 py-6 sm:px-6">{content()}</div>
