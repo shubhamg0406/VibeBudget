@@ -19,6 +19,7 @@ import {
 import { GOOGLE_FILE_SCOPES, signInWithGoogle } from "../lib/auth";
 import { computeUpcoming, materializeRule } from "../utils/recurring";
 import { cleanKinds, renameKind } from "../utils/categoryKinds";
+import { mergeSetAside } from "../utils/setAside";
 import { normalizeCategoryName } from "../utils/categoryNames";
 import { getTodayStr } from "../utils/dateUtils";
 import { previewImportBatch } from "../utils/importPipeline";
@@ -296,7 +297,7 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const transactionsRef = useRef(transactions);
   const incomeRef = useRef(income);
   const recurringRulesRef = useRef(recurringRules);
-  const preferencesRef = useRef(preferences);
+  const preferencesRef = useRef(preferences); const preferencesQueue = useRef<Promise<void>>(Promise.resolve());
   const sheetsConfigRef = useRef(googleSheetsConfig);
   const driveConnectionRef = useRef(driveConnection);
   const autoSaveTimerRef = useRef<number | null>(null);
@@ -512,26 +513,33 @@ export const SupabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!user || !currentToken) { await beginGoogleAuth(true); throw new Error("Redirecting to Google to authorize Drive access."); }
   };
 
-  const updatePreferences = async (prefs: Partial<Preferences>) => {
-    const next = { ...preferencesRef.current, ...prefs, coreExcludedCategories: prefs.coreExcludedCategories ? migrateExcludedCategories(prefs.coreExcludedCategories) : preferencesRef.current.coreExcludedCategories };
-    preferencesRef.current = next;
-    setPreferences(next);
-    await saveUserProfilePatch({ preferences: normalizePreferences(next) });
+  /**
+   * Saves only what changed on top of what is in the database now, one change after the other, so that another device's
+   * changes stay. Costs with money set aside are merged one by one.
+   */
+  const savePreferences = (change: (latest: Preferences) => Partial<Preferences>): Promise<void> => {
+    const withChange = (latest: Preferences): Preferences => {
+      const patch = change(latest);
+      return { ...latest, ...patch, ...(patch.setAside ? { setAside: mergeSetAside(latest.setAside, patch.setAside) } : {}) };
+    };
+    const shown = withChange(preferencesRef.current); preferencesRef.current = shown; setPreferences(shown);
+    const save = preferencesQueue.current.catch(() => undefined).then(async () => {
+      const uid = await requireUserId();
+      const { data, error } = await supabase.from('users').select('preferences').eq('id', uid).maybeSingle();
+      if (error) throw error;
+      await saveUserProfilePatch({ preferences: normalizePreferences(withChange(data ? normalizePreferences(data.preferences as Preferences) : preferencesRef.current)) });
+    });
+    preferencesQueue.current = save;
+    return save;
   };
+  const updatePreferences = (prefs: Partial<Preferences>) => savePreferences(() => ({ ...prefs, ...(prefs.coreExcludedCategories ? { coreExcludedCategories: migrateExcludedCategories(prefs.coreExcludedCategories) } : {}) }));
 
-  // Upserts a single exchange rate by currency code using preferencesRef (never stale).
-  // Upserts (not just maps) so calling immediately after addCurrency still works.
-  const updateSingleExchangeRate = async (currency: string, patch: Partial<import("../types").ExchangeRate>) => {
-    const currentRates = preferencesRef.current.exchangeRates;
-    const exists = currentRates.some((r) => r.currency === currency);
-    const nextRates = exists
-      ? currentRates.map((r) => r.currency === currency ? { ...r, ...patch } : r)
-      : [...currentRates, { currency, rateToBase: 0, mode: "live" as import("../types").FxRateMode, ...patch }];
-    const nextPrefs = { ...preferencesRef.current, exchangeRates: nextRates };
-    preferencesRef.current = nextPrefs;
-    setPreferences(nextPrefs);
-    await saveUserProfilePatch({ preferences: normalizePreferences(nextPrefs) });
-  };
+  // Adds the currency when it is not there, so calling this right after adding one works.
+  const updateSingleExchangeRate = (currency: string, patch: Partial<import("../types").ExchangeRate>) => savePreferences(({ exchangeRates }) => ({
+    exchangeRates: exchangeRates.some((rate) => rate.currency === currency)
+      ? exchangeRates.map((rate) => (rate.currency === currency ? { ...rate, ...patch } : rate))
+      : [...exchangeRates, { currency, rateToBase: 0, mode: "live" as import("../types").FxRateMode, ...patch }],
+  }));
 
   const saveBudgetToDrive = async () => {
     const token = googleSheetsAccessToken; const cc = driveConnectionRef.current;

@@ -223,6 +223,33 @@ export interface ExchangeRate {
   liveRateUpdatedAt?: string; // ISO timestamp of last live fetch
 }
 
+/** A plan to set money aside each month. Months are "2026-12", days "2026-12-28", amounts in the base currency. */
+export interface SetAside {
+  id: string;
+  /** When it was last changed, so that the later of two devices wins. */
+  updated: string;
+  /** Kept without its plan, so that another device does not bring it back. */
+  removed?: true;
+  name: string;
+  category: string; categoryId?: string;
+  /** One bill, or several purchases in the category, such as gifts. */
+  kind: "bill" | "purchases";
+  /** Where the bill is paid. See `shopKey`. */
+  shops?: string[];
+  /** The plan at the start. `every` is in months, 0 for once. */
+  amount: number; due: string; every: 0 | 3 | 6 | 12;
+  /** The first month, and what was already saved by then. */
+  start: string; saved?: number;
+  /** Later changes, each from its month on, so that what was saved before stays. `move` is a due day and its new day. */
+  changes?: Array<{ from: string; amount: number; every: SetAside["every"]; move?: [string, string] }>;
+  /** Entries the person chose as paid from this (true) or not (false). */
+  marks?: Record<string, boolean>;
+  /** Due days that were "not this time", with the month in which the money went back. */
+  skipped?: Record<string, string>;
+  /** The month in which it was turned off. */
+  off?: string;
+}
+
 export interface Preferences {
   baseCurrency: string;       // e.g., "CAD"
   exchangeRates: ExchangeRate[];
@@ -233,6 +260,8 @@ export interface Preferences {
   notRegular?: string[];
   /** Shops the app was not sure about and the person counts as bills. See `patternId`. */
   countAsBill?: string[];
+  /** Costs that do not come every month, with money set aside for them. Only the plan: `utils/setAside` works out the rest. */
+  setAside?: SetAside[];
   /** Price rises the person has seen: for each bill (`patternId`) the day of the first payment at the new price. */
   priceRisesSeen?: Record<string, string>;
   /** The person has read that categories they once left out now count as spending. */

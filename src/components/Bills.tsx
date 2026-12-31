@@ -5,6 +5,7 @@ import { useFirebase } from "../contexts/FirebaseContext";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import { billTotals, entriesLink, findBills, monthName, patternId, shiftDays, shortDate, type Bill } from "../utils/money";
+import { coveredBy, setAsideNow } from "../utils/setAside";
 import { CategoryIcon } from "./common/CategoryIcon";
 import { panel, plural, Section } from "./money/parts";
 
@@ -25,15 +26,20 @@ export const Bills: React.FC = () => {
 
   const ignored = preferences.notRegular || []; const ignoredBills = ignored.filter((id) => id.startsWith("spent|"));
   const counted = preferences.countAsBill || [];
+  const plan = setAsideNow(ledger, today);
   const save = async (change: Parameters<typeof updatePreferences>[0]) => {
     setError("");
     try { await updatePreferences(change); setOpen(null); } catch { setError("That was not saved. Please try again."); }
   };
-  const setRegular = (id: string, regular: boolean) => save({ notRegular: regular ? ignored.filter((item) => item !== id) : [...new Set([...ignored, id])] });
+  const setRegular = (id: string, regular: boolean) => {
+    // Nothing is set aside any more for what is no bill. The money comes back, and Yearly costs has the undo.
+    const cost = regular ? undefined : coveredBy(plan, id.split("|")[1]); const setAside = cost && preferences.setAside?.map((item) => (item?.id === cost.id ? { ...item, off: today.slice(0, 7), updated: new Date().toISOString() } : item));
+    return save({ ...(setAside ? { setAside } : {}), notRegular: regular ? ignored.filter((item) => item !== id) : [...new Set([...ignored, id])] });
+  };
   const setCounted = (id: string, counts: boolean) => save({ countAsBill: counts ? [...new Set([...counted, id])] : counted.filter((item) => item !== id) });
 
   const row = (bill: Bill) => {
-    const isOpen = open === bill.key; const { rise } = bill;
+    const isOpen = open === bill.key; const { rise } = bill; const cost = coveredBy(plan, bill.id.split("|")[1]); const isLong = bill.cycle === "quarter" || bill.cycle === "year";
     const when = bill.stopped ? `last paid ${date(bill.last!)}` : bill.next < today ? `expected ${date(bill.next)}` : bill.next === today ? "today" : `next ${date(bill.next)}`;
     return (
       <li key={bill.key}>
@@ -51,9 +57,10 @@ export const Bills: React.FC = () => {
         </button>
         {isOpen && (
           <div className="px-4 pb-2 text-sm text-fintech-muted">
-            <p>{counted.includes(bill.id) ? "You chose to count this one as a bill." : bill.guess ? "Found in your entries, from payments around the same time and amount." : "You set this one up to repeat. Change it in Entries, under Repeating."}</p>
+            <p>{counted.includes(bill.id) ? "You chose to count this one as a bill." : bill.guess ? "Found in your entries, from payments around the same time and amount." : "You set this one up to repeat. Change it in Entries, under Repeating."}{cost && bill.guess ? " You set money aside for it. If this is not a subscription, that stops too and the money goes back." : ""}</p>
             <div className="flex flex-wrap gap-x-5">
               <Link to={entriesLink({ flow: "spent", shop: bill.name })} className={`${textButton} flex min-h-11 items-center`}>See the entries</Link>
+              {isLong && !bill.stopped && <Link to="/reports/yearly-costs" className={`${textButton} flex min-h-11 items-center`}>{cost ? "See what is set aside" : "Set money aside for it"}</Link>}
               {counted.includes(bill.id) ? <button onClick={() => void setCounted(bill.id, false)} className={textButton}>Do not count it</button> : bill.guess && <button onClick={() => void setRegular(bill.id, false)} className={textButton}>Not a subscription</button>}
             </div>
           </div>

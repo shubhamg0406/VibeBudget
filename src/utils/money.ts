@@ -1,8 +1,9 @@
-import type { ExpenseCategory, Income, IncomeCategory, Preferences, RecurringRule, Transaction } from "../types";
+import type { ExpenseCategory, Income, IncomeCategory, Preferences, RecurringRule, SetAside, Transaction } from "../types";
 import { categoryNature } from "./categoryGroups.js";
 import { categoryKey, kindOf } from "./categoryKinds.js";
 import { convertToBaseCurrency, getCurrencySymbol } from "./currencyUtils.js";
 import { normalizeDateString } from "./dateUtils.js";
+import { costsDue, costsToAskAbout, coveredBy, isActive, readSetAside, setAsideNow, type SetAsideNow } from "./setAside.js";
 import { addMonthsToKey, buildDateForMonth, getDaysInMonth, listMonthsInclusive } from "./recurring.js";
 
 /**
@@ -20,7 +21,7 @@ export interface MoneyInput {
   transactions: Transaction[]; income: Income[]; expenseCategories: ExpenseCategory[]; incomeCategories: IncomeCategory[];
   preferences?: Preferences; recurringRules?: RecurringRule[];
 }
-export interface Ledger { entries: Entry[]; months: Map<string, Entry[]>; categories: Category[]; rules: RecurringRule[]; preferences?: Preferences; minimum: number }
+export interface Ledger { entries: Entry[]; months: Map<string, Entry[]>; categories: Category[]; rules: RecurringRule[]; /** Costs with money set aside, under the current names of their categories. */ setAside: SetAside[]; preferences?: Preferences; minimum: number }
 
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const sum = (entries: Array<{ amount: number }>) => cents(entries.reduce((total, entry) => total + entry.amount, 0));
@@ -66,7 +67,8 @@ export const createLedger = ({ transactions, income, expenseCategories, incomeCa
   ].filter((item) => item.date && Number.isFinite(item.amount)).sort((a, b) => a.date.localeCompare(b.date));
   const months = new Map<string, Entry[]>();
   for (const item of entries) { const month = item.date.slice(0, 7); const list = months.get(month); if (list) list.push(item); else months.set(month, [item]); }
-  return { entries, months, categories: [...categories.values()], rules: recurringRules.filter((rule) => rule.is_active), preferences, minimum: MINIMUM[preferences?.baseCurrency || "CAD"] || 20 };
+  return { entries, months, categories: [...categories.values()], rules: recurringRules.filter((rule) => rule.is_active),
+    setAside: readSetAside(preferences?.setAside).map((item) => ({ ...item, category: (names.get(`false:${item.categoryId}`) || item.category || "No category").trim() })), preferences, minimum: MINIMUM[preferences?.baseCurrency || "CAD"] || 20 };
 };
 
 export const monthRange = (month: string): Range => ({ start: `${month}-01`, end: buildDateForMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 31) });
@@ -228,10 +230,13 @@ const findLongPatterns = (ledger: Ledger, month: string, known: Pattern[]): Patt
 };
 
 /** `guess`: found in past entries, not set up by the person. */
-export interface Due { id: string; name: string; flow: Flow; category: string; categoryKey: string; amount: number; date: string; guess: boolean }
+export interface Due { id: string; name: string; flow: Flow; category: string; categoryKey: string; amount: number; date: string; guess: boolean; /** The part that was set aside for it, for a cost with a plan. */ covered?: number }
 
 /** How long a guessed bill or payment is still expected after its day. After that it was probably cancelled. */
 const GIVE_UP_DAYS = 10;
+
+const isPlanned = (plan: SetAsideNow, pattern: Pattern) => pattern.flow === "spent" && pattern.months !== undefined
+  && (coveredBy(plan, pattern.shop) !== undefined || plan.costs.some((cost) => isActive(cost) && cost.kind === "purchases" && cost.categoryKey === pattern.categoryKey));
 
 /** What still has to come in this month, by date. A date that has passed stays until the entry is there. */
 export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))): Due[] => {
@@ -240,7 +245,11 @@ export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatte
     if (!pattern.rule && daysBetween(date, today) > GIVE_UP_DAYS) return;
     due.push({ id: patternId(pattern), name: pattern.name, flow: pattern.flow, category: pattern.category, categoryKey: pattern.categoryKey, amount: pattern.amount, date, guess: !pattern.rule });
   };
+  const plan = setAsideNow(ledger, today);
+  for (const { cost, amount, covered } of costsDue(ledger, today)) due.push({ id: `cost|${cost.id}`, name: cost.name, flow: "spent", category: cost.category, categoryKey: cost.categoryKey, amount, date: cost.due, guess: false, covered });
   for (const pattern of patterns) {
+    // A cost with a plan is listed once, by its plan.
+    if (isPlanned(plan, pattern)) continue;
     const own = ledger.entries.filter((entry) => matches(pattern, entry));
     if (pattern.months) { const next = monthsLater(own[own.length - 1].date, pattern.months, pattern.day); if (next >= start && next <= end) add(pattern, next); continue; }
     if (pattern.every) {
@@ -365,6 +374,9 @@ export const billTotals = (bills: Bill[]) => { const yearly = cents(bills.filter
 const RISE_DAYS = 92;
 const isRecentRise = (ledger: Ledger, bill: Bill, today: string) => bill.rise !== null && !bill.stopped && daysBetween(bill.rise.from, today) <= RISE_DAYS && (ledger.preferences?.priceRisesSeen?.[bill.id] || "") < bill.rise.from;
 
+/** How much of the spending in a category was paid from money set aside before. */
+export const setAsideFor = (ledger: Ledger, key: string, range: Range) => cents([...setAsideNow(ledger, range.end).usedFor].filter(([entry]) => entry.categoryKey === key && entry.date >= range.start && entry.date <= range.end).reduce((total, [, used]) => total + used, 0));
+
 // ─── This month ──────────────────────────────────────────────────────
 
 /** Categories whose spending this month is only bills that came as planned: nothing to watch there. */
@@ -373,7 +385,7 @@ export const settledCategories = (ledger: Ledger, today: string, patterns = find
   return new Set(spending.map((entry) => entry.categoryKey).filter((key) => !other.has(key)));
 };
 
-export interface Forecast { known: boolean; fullMonths: number; soFar: Totals; due: Due[]; everyday: number; expected: Totals; /** Expected spending in the categories that have a budget. */ expectedInBudget: number }
+export interface Forecast { known: boolean; fullMonths: number; soFar: Totals; due: Due[]; everyday: number; expected: Totals; /** Expected spending in the categories that have a budget, without what is paid from money set aside. */ expectedInBudget: number }
 
 /** A budget only says something about the categories that have one. */
 const budgeted = (ledger: Ledger) => { const keys = new Set(ledger.categories.filter((category) => category.flow === "spent" && category.target > 0).map((category) => category.key)); return (item: { categoryKey: string }) => keys.has(item.categoryKey); };
@@ -381,35 +393,43 @@ const budgeted = (ledger: Ledger) => { const keys = new Set(ledger.categories.fi
 /** So far, plus what is known to come, plus usual everyday spending for the days that are left. */
 export const forecastMonth = (ledger: Ledger, today: string): Forecast => {
   const month = today.slice(0, 7); const soFar = totalsIn(ledger, monthRange(month));
-  const patterns = findPatterns(ledger, month); const due = dueThisMonth(ledger, today, patterns); const history = fullMonthsBefore(ledger, month);
+  const patterns = findPatterns(ledger, month); const due = dueThisMonth(ledger, today, patterns); const history = fullMonthsBefore(ledger, month); const { usedFor } = setAsideNow(ledger, today);
   const spending = history.map((item) => flowOf(ledger.months.get(item)!, "spent"));
   const large = median(spending.map(sum)) * 0.1; const seenIn = new Map<string, Set<string>>();
   for (const entry of spending.flat()) seenIn.set(entry.shop, (seenIn.get(entry.shop) || new Set()).add(entry.date.slice(0, 7)));
   const isOneOff = (entry: Entry) => entry.amount >= large && seenIn.get(entry.shop)!.size === 1;
-  const everydayIn = (keep: (entry: Entry) => boolean) => cents(Math.max(0, median(spending.map((entries) => sum(entries.filter((entry) => keep(entry) && !isOneOff(entry) && !patterns.some((pattern) => matches(pattern, entry))))))) * (daysIn(month) - dayOf(today)) / daysIn(month));
+  const everydayIn = (keep: (entry: Entry) => boolean) => cents(Math.max(0, median(spending.map((entries) => sum(entries.filter((entry) => keep(entry) && !isOneOff(entry) && !usedFor.has(entry) && !patterns.some((pattern) => matches(pattern, entry))))))) * (daysIn(month) - dayOf(today)) / daysIn(month));
   const everyday = everydayIn(() => true);
   const coming = (flow: Flow) => sum(due.filter((item) => item.flow === flow));
   const made = cents(soFar.made + coming("made")); const spent = cents(soFar.spent + coming("spent") + everyday); const invested = cents(soFar.invested + coming("invested"));
   const inBudget = budgeted(ledger); const paid = sum(flowOf(entriesIn(ledger, monthRange(month)), "spent").filter(inBudget)); const bills = sum(due.filter((item) => item.flow === "spent" && inBudget(item)));
-  const expectedInBudget = Math.min(spent, cents(paid + bills + Math.min(everyday, everydayIn(inBudget))));
+  const setAside = cents([...usedFor].filter(([entry]) => entry.date.startsWith(month) && inBudget(entry)).reduce((total, [, used]) => total + used, 0) + due.filter(inBudget).reduce((total, item) => total + (item.covered || 0), 0));
+  const expectedInBudget = cents(Math.min(spent, cents(paid + bills + Math.min(everyday, everydayIn(inBudget)))) - setAside);
   return { known: history.length >= 2, fullMonths: history.length, soFar, due, everyday, expectedInBudget, expected: { made, spent, invested, leftOver: cents(made - spent - invested) } };
 };
 
 export interface Spendable {
-  budget: number; /** Spent in the categories with a budget. */ spent: number; billsDue: number; left: number; perDay: number; daysLeft: number;
+  budget: number; /** Spent in the categories with a budget. */ spent: number; /** Without the part that is already set aside for them. */ billsDue: number;
+  /** Set aside this month, how much of `spent` came from money set aside before, and what went back. */ setAside: number; used: number; givenBack: number; left: number; perDay: number; daysLeft: number;
   /** How many categories have a budget, whether there is also spending in others, and how much of that this month. */
   categories: number; isPartial: boolean; elsewhere: number;
 }
 
-/** The monthly budgets minus what was spent, and still has to be paid, in the categories that have one. Null without a budget. */
+/**
+ * The monthly budgets minus what was spent, and still has to be paid, in the categories that have one, and minus what is
+ * set aside this month. Money that was set aside before pays for its cost and comes back when it is not needed, so it is
+ * never taken off twice. Spending outside the budgets was not taken off, so what was saved for it is not added.
+ * Null without a budget.
+ */
 export const stillToSpend = (ledger: Ledger, today: string, due = dueThisMonth(ledger, today)): Spendable | null => {
   const month = today.slice(0, 7); const inBudget = budgeted(ledger);
   const own = ledger.categories.filter((category) => category.flow === "spent" && category.target > 0); const budget = cents(own.reduce((total, category) => total + category.target, 0));
   if (budget <= 0) return null;
   const spending = flowOf(entriesIn(ledger, monthRange(month)), "spent"); const spent = sum(spending.filter(inBudget));
-  const billsDue = sum(due.filter((item) => item.flow === "spent" && inBudget(item)));
-  const left = cents(budget - spent - billsDue); const daysLeft = daysIn(month) - dayOf(today) + 1;
-  return { budget, spent, billsDue, left, perDay: cents(Math.max(0, left) / daysLeft), daysLeft, categories: own.length, isPartial: flowOf(ledger.entries, "spent").some((entry) => !inBudget(entry)), elsewhere: sum(spending.filter((entry) => !inBudget(entry))) };
+  const billsDue = cents(due.filter((item) => item.flow === "spent" && inBudget(item)).reduce((total, item) => total + item.amount - (item.covered || 0), 0));
+  const plan = setAsideNow(ledger, today); const used = cents(spending.filter(inBudget).reduce((total, entry) => total + (plan.usedFor.get(entry) || 0), 0));
+  const left = cents(budget - spent + used - billsDue - plan.setAside + plan.givenBack); const daysLeft = daysIn(month) - dayOf(today) + 1;
+  return { budget, spent, billsDue, setAside: plan.setAside, used, givenBack: plan.givenBack, left, perDay: cents(Math.max(0, left) / daysLeft), daysLeft, categories: own.length, isPartial: flowOf(ledger.entries, "spent").some((entry) => !inBudget(entry)), elsewhere: sum(spending.filter((entry) => !inBudget(entry))) };
 };
 
 export interface UsualSpending { byNow: number; month: number; /** The budgets are for less than half of it, so they say little about the month. */ isMostlyWithoutBudget: boolean }
@@ -510,7 +530,7 @@ export const formatMoney = (value: number, currency?: string, digits = 2) => {
   return `${value < 0 && /[1-9]/.test(text) ? "-" : ""}${getCurrencySymbol(currency)}${text}`;
 };
 export interface EntryFilter { flow?: Flow; category?: string; shop?: string; start?: string; end?: string }
-export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter; /** For "Got it": what to remember in `priceRisesSeen`. */ rise?: { id: string; from: string } }
+export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter; /** A page to open instead of the entries. */ to?: string; /** For "Got it": what to remember in `priceRisesSeen`. */ rise?: { id: string; from: string } }
 
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "November". */
@@ -524,7 +544,7 @@ export const needsAttention = (ledger: Ledger, today: string, patterns = findPat
   const month = today.slice(0, 7); const range = monthRange(month); const history = fullMonthsBefore(ledger, month);
   const money = (value: number) => formatMoney(value, ledger.preferences?.baseCurrency, 0);
   const matters = (amount: number, of: number) => amount >= Math.max(ledger.minimum, Math.abs(of) * 0.05);
-  const isBill = (entry: Entry) => patterns.some((pattern) => matches(pattern, entry));
+  const { usedFor } = setAsideNow(ledger, today); const isBill = (entry: Entry) => usedFor.has(entry) || patterns.some((pattern) => matches(pattern, entry));
   const items: Attention[] = [];
 
   // Amounts are always those of the whole category, the same as in Reports. Over its budget is always worth a mention;
@@ -534,7 +554,8 @@ export const needsAttention = (ledger: Ledger, today: string, patterns = findPat
   const listed = new Set<string>(); const lastOfOver = new Set<string>();
   for (const category of compareCategories(ledger, range, "spent", usualDays)) {
     const { amount: total, usual, target } = category; const rest = everyday.get(category.key);
-    const overBudget = target > 0 ? cents(total - target) : 0;
+    // What was set aside for it before is no surprise.
+    const overBudget = target > 0 ? cents(total - setAsideFor(ledger, category.key, range) - target) : 0;
     const isOver = matters(overBudget, target);
     if (!isOver && !(matters(category.change, usual || 0) && matters(rest?.change || 0, rest?.usual || 0))) continue;
     // Still inside its budget with days to go: a busy start is not a problem yet.
@@ -555,6 +576,8 @@ export const needsAttention = (ledger: Ledger, today: string, patterns = findPat
     items.push({ id: `category:${category.key}`, amount, cause, tone: isOver ? "problem" : "notice", filter: { flow: "spent", category: category.name, ...range },
       title: isOver ? `${category.name} is ${money(amount)} over its budget` : `${category.name} is ${money(amount)} more than usual by now` });
   }
+
+  for (const cost of costsToAskAbout(ledger, today)) items.push({ id: `cost:${cost.id}`, amount: cost.amount, tone: "notice", filter: {}, to: "/reports/yearly-costs", title: `Was ${cost.name} paid?`, cause: `It was due ${shortDate(cost.due)}. ${money(cost.saved)} is still set aside for it` });
 
   const risen = patterns.filter((item) => item.flow === "spent" && !item.rule).map((pattern) => billOf(ledger, pattern, today)).filter((bill) => bill.sure && bill.rise);
   for (const bill of risen.filter((item) => isRecentRise(ledger, item, today))) {
