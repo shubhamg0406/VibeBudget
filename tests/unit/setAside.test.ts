@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createLedger, dueThisMonth, findBills, forecastMonth, needsAttention, patternId, setAsideFor, stillToSpend, totalsIn, monthRange } from "../../src/utils/money";
-import { costsToAskAbout, coveredBy, mergeSetAside, monthlyFor, setAsideNow } from "../../src/utils/setAside";
+import { convertSetAside, costsToAskAbout, coveredBy, goalReachedIn, mergeSetAside, monthlyFor, setAsideNow } from "../../src/utils/setAside";
 import { addMonthsToKey, listMonthsInclusive } from "../../src/utils/recurring";
 import type { SetAside } from "../../src/types";
-import { insurance, trip } from "../utils/costs";
+import { insurance, laptop, trip } from "../utils/costs";
 
 let count = 0;
 const out = (date: string, vendor: string, amount: number, category: string, id = `e${(count += 1)}`) => ({ id, date, vendor, amount, category_id: category, category_name: category, notes: "" });
@@ -49,7 +49,7 @@ describe("a yearly bill with money set aside", () => {
   it("is never paid: asks after a month, and gives the money back only when told", () => {
     expect(costsToAskAbout(book([insurance()]), "2027-04-02")).toHaveLength(0);
     const ledger = book([insurance()]); expect(costsToAskAbout(ledger, "2027-04-03")).toHaveLength(1);
-    expect(needsAttention(ledger, "2027-04-03")[0]).toMatchObject({ title: "Was Northline Insurance paid?", to: "/reports/yearly-costs" });
+    expect(needsAttention(ledger, "2027-04-03")[0]).toMatchObject({ title: "Was Northline Insurance paid?", to: "/reports/set-aside" });
     const skipped = insurance({ skipped: { "2027-03-03": "2027-04" } }); const april = cost([skipped], [], "2027-04-10");
     expect([april.givenBack, april.reason, april.saved, april.due]).toEqual([1140, "skipped", 190, "2028-03-03"]);
     expect(left([skipped], [], "2027-04-10")).toBe(3000 - 95 + 1140);
@@ -152,6 +152,39 @@ describe("several purchases", () => {
   });
 });
 
+describe("savings goals", () => {
+  it("shares what is missing over the months up to its last one, or takes a fixed amount", () => {
+    expect(cost([laptop()], [], "2026-12-10")).toMatchObject({ setAside: 200, saved: 200 }); expect(cost([laptop()], [], "2027-11-10")).toMatchObject({ setAside: 200, saved: 2400, isReached: true, state: "saving" });
+    const steady = laptop({ due: "", monthly: 500, saved: 600 }); expect(["2026-12", "2027-03", "2027-04"].map((month) => cost([steady], [], `${month}-10`).setAside)).toEqual([500, 300, 0]);
+    expect(goalReachedIn(1800, 500, "2026-12")).toBe("2027-03"); expect(goalReachedIn(1300, 500, "2026-12", 1)).toBe("2027-03"); expect(goalReachedIn(1000, 500, "2026-12")).toBe("2027-01");
+  });
+  it("skips a month or takes another amount, and the plan adjusts", () => {
+    expect(cost([laptop({ months: { "2026-12": 0 } })], [], "2026-12-10")).toMatchObject({ setAside: 0, saved: 0 }); expect(cost([laptop({ months: { "2026-12": 0 } })], [], "2027-01-10").setAside).toBe(218.18);
+    expect(cost([laptop({ months: { "2026-12": 1300 } })], [], "2027-01-10").setAside).toBe(100); expect(cost([laptop({ months: { "2026-12": 9999 } })], [], "2026-12-10").setAside).toBe(2400);
+    // Its month went by without all the money: it stops, and does not ask for the rest at once.
+    expect(cost([laptop({ due: "2026-12-01", months: { "2026-12": 100 } })], [], "2027-01-10")).toMatchObject({ setAside: 0, saved: 100, isReached: false });
+    expect(cost([laptop({ changes: [{ from: "2027-01", amount: 1400, every: 0, due: "", monthly: 300 }] })], [], "2027-01-10")).toMatchObject({ setAside: 300, saved: 500 });
+  });
+  it("lowers what is left to spend, and a purchase from it is not taken off again", () => {
+    const buy = out("2027-12-05", "Tech Barn", 2200, "Living", "buy"); expect(left([laptop()], [], "2026-12-10")).toBe(2800); expect(left([laptop()], [], "2027-12-10")).toBe(3000);
+    const used = laptop({ finished: "2027-12", marks: { buy: true } }); expect(cost([used], [buy], "2027-12-10")).toMatchObject({ used: 2200, givenBack: 200, state: "done", saved: 0 }); expect(left([used], [buy], "2027-12-10")).toBe(3200);
+    // Without a purchase in the app nothing comes back, because nothing was entered as spent.
+    expect(left([laptop({ finished: "2027-12" })], [], "2027-12-10")).toBe(3000); expect(cost([laptop({ finished: "2027-12" })], [], "2028-01-10")).toMatchObject({ state: "done", used: 0 });
+  });
+  it("gives back what is taken out early, but not money from before", () => {
+    const early = laptop({ out: { "2027-01": 300 } }); expect(cost([early], [], "2027-01-10")).toMatchObject({ givenBack: 300, saved: 100, reason: "taken" }); expect(left([early], [], "2027-01-10")).toBe(3000 - 200 + 300); expect(cost([early], [], "2027-02-10").setAside).toBe(230);
+    expect(cost([laptop({ saved: 1000, amount: 3400, out: { "2026-12": 500 } })], [], "2026-12-10")).toMatchObject({ givenBack: 200, kept: 300, saved: 700 });
+  });
+  it("says once that it is reached, and is never a bill, spending or something that comes up", () => {
+    const titles = (change = {}) => needsAttention(book([laptop({ saved: 2400, ...change })]), "2026-12-10").map((item) => item.title); expect(titles()).toEqual(["You reached your goal: New laptop"]); expect(titles({ reachedSeen: true })).toEqual([]); expect(titles({ finished: "2026-12" })).toEqual([]);
+    const ledger = book([laptop()], [out("2026-12-04", "Shop", 100, "Living")]); expect(dueThisMonth(ledger, "2027-11-01")).toEqual([]); expect(costsToAskAbout(ledger, "2028-06-01")).toEqual([]); expect(totalsIn(ledger, monthRange("2026-12")).spent).toBe(100);
+  });
+  it("converts every amount when the main currency changes", () => {
+    const [goal, cheaper, gone] = convertSetAside([laptop({ saved: 100, monthly: 50, months: { "2026-12": 20 }, out: { "2027-01": 10 }, changes: [{ from: "2027-01", amount: 2000, every: 0, monthly: 60 }] }), insurance(), { id: "x", removed: true } as SetAside], 0.5, "now")!;
+    expect(goal).toMatchObject({ amount: 1200, saved: 50, monthly: 25, months: { "2026-12": 10 }, out: { "2027-01": 5 }, changes: [{ amount: 1000, monthly: 30 }], updated: "now" }); expect(cheaper.amount).toBe(570); expect(gone).toEqual({ id: "x", removed: true });
+  });
+});
+
 describe("in step with the rest of the app", () => {
   const history = listMonthsInclusive("2026-09", "2027-02").flatMap((month) => [out(`${month}-05`, "Shop", 1000, "Living")]);
   const yearly = [out("2025-03-03", "Northline Insurance", 1140, "Insurance"), out("2026-03-03", "Northline Insurance", 1140, "Insurance"), ...history];
@@ -204,7 +237,7 @@ describe("over random books and 24 months", () => {
   let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)]; const upTo = (value: number) => Math.floor(random() * value);
   const day = (month: string) => `${month}-${String(1 + upTo(28)).padStart(2, "0")}`; const months = listMonthsInclusive("2026-03", "2028-02");
   it("sets aside exactly what is used, given back or still reserved", () => {
-    const seen = { used: 0, givenBack: 0, off: 0, skipped: 0, reserved: 0, early: 0, kept: 0 };
+    const seen = { used: 0, givenBack: 0, off: 0, skipped: 0, reserved: 0, early: 0, kept: 0, goals: 0 };
     for (let round = 0; round < 1500; round += 1) {
       const lines: Line[] = []; const plans: SetAside[] = [];
       for (let index = 0; index < 1 + upTo(4); index += 1) {
@@ -216,6 +249,12 @@ describe("over random books and 24 months", () => {
         }
         plans.push({ id: `p${index}`, updated: "", name, category, kind: isBill ? "bill" : "purchases", shops: [`shop ${"abcd"[index]}`], amount, due, every, start, saved: random() < 0.6 ? Math.round(amount * random() * 130) / 100 : 0, marks, skipped, off: random() < 0.2 ? addMonthsToKey(start, upTo(20)) : undefined,
           changes: random() < 0.4 ? [{ from: addMonthsToKey(start, upTo(10)), amount: 50 + upTo(2000), every: every || 12, ...(random() < 0.5 ? { move: [due, day(addMonthsToKey(due.slice(0, 7), upTo(4)))] as [string, string] } : {}) }] : undefined });
+      }
+      if (random() < 0.7) {
+        const start = months[upTo(12)]; const dated = random() < 0.5; const goal = laptop({ id: "goal", start, due: dated ? `${addMonthsToKey(start, upTo(16))}-01` : "", monthly: dated ? undefined : 20 + upTo(400), amount: 200 + upTo(5000), saved: random() < 0.6 ? upTo(3000) : 0, months: {}, out: {}, marks: {} });
+        for (const month of months) { if (random() < 0.15) goal.months![month] = pick([0, upTo(600)]); if (random() < 0.1) goal.out![month] = 1 + upTo(500); }
+        const end = addMonthsToKey(start, 4 + upTo(14)); const fate = random(); if (fate < 0.3) { goal.finished = end; if (random() < 0.7) { const line = out(day(end), "Tech Barn", 100 + upTo(4000), "Living"); lines.push(line); goal.marks![line.id] = true; } } else if (fate < 0.5) goal.off = end;
+        plans.push(goal); seen.goals += 1;
       }
       const ledger = book(plans, lines); const { costs } = setAsideNow(ledger, "2028-02-28"); const claimed = costs.flatMap((item) => item.payments.map(({ entry }) => entry)); expect(new Set(claimed).size).toBe(claimed.length);
       for (const item of costs) {
@@ -233,7 +272,7 @@ describe("over random books and 24 months", () => {
         for (const { entry, used } of item.payments) expect(used).toBeLessThanOrEqual(entry.amount);
         // Any month on its own says the same as the whole run.
         const at = item.months[upTo(item.months.length)]; expect(setAsideNow(ledger, `${at.month}-15`).costs.find(({ id }) => id === item.id)).toMatchObject({ setAside: at.setAside, used: at.used, givenBack: at.givenBack });
-        if (item.state === "off") { seen.off += 1; expect(item.saved + item.ahead).toBe(0); } if (Object.keys(item.item.skipped!).length) seen.skipped += 1; if (item.saved > 0) seen.reserved += 1;
+        if (item.state === "off") { seen.off += 1; expect(item.saved + item.ahead).toBe(0); } if (Object.keys(item.item.skipped || {}).length) seen.skipped += 1; if (item.saved > 0) seen.reserved += 1;
         if (item.payments.some(({ entry, due }) => entry.date.slice(0, 7) < due.slice(0, 7))) seen.early += 1;
       }
     }

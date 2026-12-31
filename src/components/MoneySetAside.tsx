@@ -11,6 +11,7 @@ import { isActive, monthlyFor, setAsideNow, type Cost } from "../utils/setAside"
 import { CategoryIcon, categoryLook } from "./common/CategoryIcon";
 import { Dialog, field, primaryButton, quietButton } from "./entries/Dialog";
 import { evaluateAmount } from "./entries/amount";
+import { GoalForm, GoalList, type GoalPlan } from "./Goals";
 import { Bar, Section } from "./money/parts";
 
 const textButton = "font-semibold text-fintech-accent";
@@ -59,13 +60,15 @@ const CostForm: React.FC<{ cost?: Cost; categories: string[]; today: string; mon
   );
 };
 
-/** Costs that do not come every month, what is set aside for each, and the ones found in the entries. */
-export const YearlyCosts: React.FC = () => {
+/** Everything money is set aside for: savings goals, and costs that do not come every month. */
+export const MoneySetAside: React.FC = () => {
   const { ledger, money } = useMoney(); const { preferences, updatePreferences, expenseCategories } = useFirebase();
-  const [open, setOpen] = useState<string | null>(null); const [picking, setPicking] = useState<string | null>(null); const [form, setForm] = useState<Cost | "new" | null>(null); const [error, setError] = useState("");
+  const [open, setOpen] = useState<string | null>(null); const [picking, setPicking] = useState<string | null>(null); const [form, setForm] = useState<Cost | "new" | null>(null); const [goalForm, setGoalForm] = useState<Cost | "new" | null>(null); const [error, setError] = useState("");
   const today = getTodayStr(); const month = today.slice(0, 7);
   const now = useMemo(() => setAsideNow(ledger, today), [ledger, today]);
-  const active = now.costs.filter(isActive).sort((a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name)); const ended = now.costs.filter((cost) => !isActive(cost));
+  const running = now.costs.filter(isActive); const goals = running.filter((cost) => cost.kind === "goal").sort((a, b) => (a.due || "9").localeCompare(b.due || "9") || a.name.localeCompare(b.name));
+  const taken = useMemo(() => new Set(now.costs.flatMap((item) => item.payments.map(({ entry }) => entry))), [now]);
+  const active = running.filter((cost) => cost.kind !== "goal").sort((a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name)); const ended = now.costs.filter((cost) => !isActive(cost));
   const found = useMemo(() => findBills(ledger, today).filter((bill) => bill.sure && !bill.stopped && (bill.cycle === "quarter" || bill.cycle === "year") && !now.costs.some((cost) => cost.shops.has(bill.id.split("|")[1]))), [ledger, today, now]);
   const categories = expenseCategories.filter((item) => kindOf(item.name, preferences.categoryKinds) !== "invested").map((item) => item.name).sort((a, b) => a.localeCompare(b));
   const whole = (value: number) => money(value, 0); const exact = (value: number) => money(value, Number.isInteger(value) ? 0 : 2);
@@ -80,10 +83,14 @@ export const YearlyCosts: React.FC = () => {
   const change = (cost: Cost, values: Partial<SetAside>) => save({ ...(preferences.setAside?.find((item) => item?.id === cost.id) || cost.item), ...values });
   const idOf = (category: string) => expenseCategories.find((item) => categoryKey(item.name) === categoryKey(category))?.id;
   const start = (plan: Plan, shop = shopKey(plan.name)) => save({ ...plan, id: crypto.randomUUID(), categoryId: idOf(plan.category), shops: plan.kind === "bill" ? [shop] : undefined, start: month });
+  const saveGoal = (goal: Cost | "new", { name, amount, due, monthly, saved }: GoalPlan) => (goal === "new"
+    ? save({ id: crypto.randomUUID(), name, category: "", kind: "goal", amount, due, monthly, every: 0, start: month, saved })
+    : change(goal, { name, reachedSeen: undefined, changes: [...(goal.item.changes || []), { from: month, amount, every: 0, due, monthly }] }));
+  const undoFinish = (goal: Cost) => { const marks = { ...goal.item.marks }; for (const { entry } of goal.payments) delete marks[entry.id]; return change(goal, { finished: undefined, marks }); };
   const accept = (bill: Bill) => start({ name: bill.name, category: bill.category, kind: "bill", amount: bill.amount, due: bill.next, every: bill.cycle === "year" ? 12 : 3 }, bill.id.split("|")[1]);
   const plan = (cost: Cost, amount: number, every: SetAside["every"], due = cost.due) => ({ changes: [...(cost.item.changes || []), { from: month, amount, every, ...(due !== cost.due ? { move: [cost.due, due] as [string, string] } : {}) }] });
   const mark = (cost: Cost, entry: Entry, value: boolean) => { const { [entry.id]: chosen, ...rest } = cost.item.marks || {}; return change(cost, { marks: value || !chosen ? { ...rest, [entry.id]: value } : rest }); };
-  const restart = (cost: Cost) => { const { off: _off, changes: _changes, skipped: _skipped, marks: _marks, ...item } = cost.item; return change(cost, { ...item, off: undefined, changes: undefined, skipped: undefined, marks: undefined, amount: cost.amount, every: cost.every, due: cost.due, start: month, saved: 0 }); };
+  const restart = (cost: Cost) => { const { off: _off, changes: _changes, skipped: _skipped, marks: _marks, ...item } = cost.item; return change(cost, { ...item, off: undefined, changes: undefined, skipped: undefined, marks: undefined, months: undefined, out: undefined, finished: undefined, reachedSeen: undefined, monthly: cost.monthly, amount: cost.amount, every: cost.every, due: cost.due, start: month, saved: 0 }); };
   const skippedNow = (cost: Cost) => Object.entries(cost.item.skipped || {}).filter(([, when]) => when === month).map(([day]) => day);
   const undoSkip = (cost: Cost) => change(cost, { skipped: Object.fromEntries(Object.entries(cost.item.skipped || {}).filter(([, when]) => when !== month)) });
 
@@ -97,7 +104,6 @@ export const YearlyCosts: React.FC = () => {
 
   const row = (cost: Cost) => {
     const isOpen = open === cost.id; const last = cost.payments[cost.payments.length - 1]; const price = cost.kind === "bill" && last && !last.chosen && Math.abs(last.entry.amount - cost.amount) > cost.amount * 0.01 ? last.entry.amount : null;
-    const taken = new Set(now.costs.flatMap((item) => item.payments.map(({ entry }) => entry)));
     const choices = picking === cost.id ? ledger.entries.filter((entry) => entry.flow === "spent" && entry.amount > 0 && entry.categoryKey === cost.categoryKey && !taken.has(entry) && entry.date > shiftDays(today, -300) && entry.date <= today && (cost.kind === "purchases" || entry.date.slice(0, 7) >= cost.item.start)).slice(-8).reverse() : [];
     const undo = skippedNow(cost).length > 0;
     return (
@@ -137,11 +143,11 @@ export const YearlyCosts: React.FC = () => {
     <div className="space-y-4">
       <div>
         <Link to="/reports" className={`${textButton} -ml-1 inline-flex min-h-11 items-center gap-0.5`}><ChevronLeft aria-hidden size={20} />Reports</Link>
-        <h2 className="text-xl font-semibold">Yearly costs</h2>
-        <p className="max-w-2xl text-fintech-muted">For costs that do not come every month, such as insurance, gifts or a trip. Set a little aside each month, and the bill is no surprise.</p>
+        <h2 className="text-xl font-semibold">Money set aside</h2>
+        <p className="max-w-2xl text-fintech-muted">A little each month, for what you save for and for costs that do not come every month.</p>
       </div>
 
-      {active.length > 0 && (
+      {running.length > 0 && (
         <section aria-label="Set aside" className="plum-panel px-4 py-5 sm:px-6">
           <div className="flex flex-wrap items-end gap-x-12 gap-y-3">
             <div><p className="text-sm text-fintech-muted">Set aside this month</p><p className="font-display text-[2.75rem] font-semibold leading-none tracking-tight sm:text-[3.5rem]">{whole(now.setAside)}</p></div>
@@ -153,9 +159,12 @@ export const YearlyCosts: React.FC = () => {
       {error && <p role="alert" className="text-sm font-semibold text-fintech-danger">{error}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-        <Section title="What you set aside for" action={<button onClick={() => setForm("new")} className={`${textButton} -my-1.5 text-sm`}>Add a cost</button>}>
-          {active.length === 0 ? <p className="px-4 py-3.5 text-fintech-muted">Nothing yet. {found.length > 0 ? "Start with one that was found in your entries, or add your own." : "Add a cost to start."}</p> : <ul className="divide-y divide-[var(--app-border)]">{active.map(row)}</ul>}
+        <div className="min-w-0 space-y-4">
+        <GoalList goals={goals} ledger={ledger} taken={taken} today={today} money={money} onAdd={() => setGoalForm("new")} onEdit={setGoalForm} change={change} />
+        <Section title="Yearly costs" action={<button onClick={() => setForm("new")} className={`${textButton} -my-1.5 text-sm`}>Add a cost</button>}>
+          {active.length === 0 ? <p className="px-4 py-3.5 text-fintech-muted">Nothing yet. {found.length > 0 ? "Start with one that was found in your entries, or add your own." : "Add one, such as insurance, property tax or gifts."}</p> : <ul className="divide-y divide-[var(--app-border)]">{active.map(row)}</ul>}
         </Section>
+        </div>
         {(found.length > 0 || ended.length > 0) && <div className="min-w-0 space-y-4">
           {found.length > 0 && <Section title="Found in your entries" note="Nothing is set aside before you choose it."><ul className="divide-y divide-[var(--app-border)]">{found.map((bill) => {
             const every = bill.cycle === "year" ? 12 : 3; const monthly = monthlyFor(bill.amount, 0, bill.next, month, every);
@@ -167,9 +176,10 @@ export const YearlyCosts: React.FC = () => {
           })}</ul></Section>}
           {ended.length > 0 && <Section title="Turned off or finished"><ul className="divide-y divide-[var(--app-border)]">{ended.map((cost) => (
             <li key={cost.id} className="px-4 py-2 text-sm"><p className="pt-1 text-base font-medium">{cost.name}</p>
-              <p className="text-fintech-muted">{cost.state === "done" ? "Finished." : `Turned off in ${monthName(cost.item.off!)}.`}{cost.givenBack > 0 ? ` ${exact(cost.givenBack)} went back to what you can spend.` : ""}{cost.kept > 0 ? ` The ${exact(cost.kept)} you already had is not added there.` : ""}</p>
+              <p className="text-fintech-muted">{cost.state === "done" ? (cost.kind === "goal" ? `Used in ${monthName(cost.item.finished!)}.` : "Finished.") : `Turned off in ${monthName(cost.item.off!)}.`}{cost.givenBack > 0 ? ` ${exact(cost.givenBack)} went back to what you can spend.` : ""}{cost.kept > 0 ? ` The ${exact(cost.kept)} you already had is not added there.` : ""}</p>
               <div className="flex flex-wrap gap-x-5">
                 {cost.state === "off" && (cost.item.off === month ? <button onClick={() => void change(cost, { off: undefined })} aria-label={`Undo: ${cost.name}`} className={textButton}>Undo</button> : <button onClick={() => void restart(cost)} aria-label={`Turn on again: ${cost.name}`} className={textButton}>Turn on again</button>)}
+                {cost.state === "done" && cost.item.finished === month && <button onClick={() => void undoFinish(cost)} aria-label={`Undo: ${cost.name}`} className={textButton}>Undo</button>}
                 {cost.state === "done" && skippedNow(cost).length > 0 && <button onClick={() => void undoSkip(cost)} className={textButton}>Undo “not this time”</button>}
                 {(cost.state === "done" ? cost.givenBack === 0 && cost.used === 0 : cost.item.off !== month) && <button onClick={() => void change(cost, { removed: true })} aria-label={`Remove ${cost.name}`} className={textButton}>Remove</button>}
               </div></li>
@@ -177,6 +187,7 @@ export const YearlyCosts: React.FC = () => {
         </div>}
       </div>
 
+      {goalForm && <GoalForm goal={goalForm === "new" ? undefined : goalForm} month={month} money={money} onClose={() => setGoalForm(null)} onSave={(plan) => saveGoal(goalForm, plan)} />}
       {form && <CostForm cost={form === "new" ? undefined : form} categories={categories} today={today} money={money} onClose={() => setForm(null)}
         onSave={(values) => (form === "new" ? start(values) : change(form, { name: values.name, ...plan(form, values.amount, values.every, values.due) }))} />}
     </div>

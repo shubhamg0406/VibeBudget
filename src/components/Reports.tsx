@@ -252,9 +252,9 @@ export const Reports: React.FC = () => {
         <span className="min-w-0 flex-1"><span className="block font-semibold">Subscriptions and bills</span><span className="block text-sm text-fintech-muted">{bills.length > 0 ? `${money(perMonth.monthly, 0)} a month, ${money(perMonth.yearly, 0)} a year` : "What comes back every month or year"}</span></span>
         <ChevronRight aria-hidden size={18} className="shrink-0 text-fintech-muted" />
       </Link>
-        <Link to="/reports/yearly-costs" className={`${panel} flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-[var(--app-hover)]`}>
+        <Link to="/reports/set-aside" className={`${panel} flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-[var(--app-hover)]`}>
           <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--app-accent-soft)] text-fintech-accent"><CalendarClock size={18} /></span>
-          <span className="min-w-0 flex-1"><span className="block font-semibold">Yearly costs</span><span className="block text-sm text-fintech-muted">{plan.costs.some(isActive) ? `${money(plan.setAside, 0)} set aside this month` : "Set money aside for insurance, gifts or a trip"}</span></span>
+          <span className="min-w-0 flex-1"><span className="block font-semibold">Money set aside</span><span className="block text-sm text-fintech-muted">{plan.costs.some(isActive) ? `${money(plan.setAside, 0)} set aside this month` : "For yearly costs and savings goals"}</span></span>
           <ChevronRight aria-hidden size={18} className="shrink-0 text-fintech-muted" />
         </Link>
       </div>}

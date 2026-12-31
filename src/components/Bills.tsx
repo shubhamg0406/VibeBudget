@@ -32,7 +32,7 @@ export const Bills: React.FC = () => {
     try { await updatePreferences(change); setOpen(null); } catch { setError("That was not saved. Please try again."); }
   };
   const setRegular = (id: string, regular: boolean) => {
-    // Nothing is set aside any more for what is no bill. The money comes back, and Yearly costs has the undo.
+    // Nothing is set aside any more for what is no bill. The money comes back, and the page with money set aside has the undo.
     const cost = regular ? undefined : coveredBy(plan, id.split("|")[1]); const setAside = cost && preferences.setAside?.map((item) => (item?.id === cost.id ? { ...item, off: today.slice(0, 7), updated: new Date().toISOString() } : item));
     return save({ ...(setAside ? { setAside } : {}), notRegular: regular ? ignored.filter((item) => item !== id) : [...new Set([...ignored, id])] });
   };
@@ -60,7 +60,7 @@ export const Bills: React.FC = () => {
             <p>{counted.includes(bill.id) ? "You chose to count this one as a bill." : bill.guess ? "Found in your entries, from payments around the same time and amount." : "You set this one up to repeat. Change it in Entries, under Repeating."}{cost && bill.guess ? " You set money aside for it. If this is not a subscription, that stops too and the money goes back." : ""}</p>
             <div className="flex flex-wrap gap-x-5">
               <Link to={entriesLink({ flow: "spent", shop: bill.name })} className={`${textButton} flex min-h-11 items-center`}>See the entries</Link>
-              {isLong && !bill.stopped && <Link to="/reports/yearly-costs" className={`${textButton} flex min-h-11 items-center`}>{cost ? "See what is set aside" : "Set money aside for it"}</Link>}
+              {isLong && !bill.stopped && <Link to="/reports/set-aside" className={`${textButton} flex min-h-11 items-center`}>{cost ? "See what is set aside" : "Set money aside for it"}</Link>}
               {counted.includes(bill.id) ? <button onClick={() => void setCounted(bill.id, false)} className={textButton}>Do not count it</button> : bill.guess && <button onClick={() => void setRegular(bill.id, false)} className={textButton}>Not a subscription</button>}
             </div>
           </div>

@@ -232,20 +232,26 @@ export interface SetAside {
   removed?: true;
   name: string;
   category: string; categoryId?: string;
-  /** One bill, or several purchases in the category, such as gifts. */
-  kind: "bill" | "purchases";
+  /** One bill, several purchases in the category, such as gifts, or a savings goal. A goal has no category. */
+  kind: "bill" | "purchases" | "goal";
   /** Where the bill is paid. See `shopKey`. */
   shops?: string[];
   /** The plan at the start. `every` is in months, 0 for once. */
   amount: number; due: string; every: 0 | 3 | 6 | 12;
+  /** For a goal: `due` is in its last month, or empty when a fixed amount is set aside each month. */
+  monthly?: number;
   /** The first month, and what was already saved by then. */
   start: string; saved?: number;
   /** Later changes, each from its month on, so that what was saved before stays. `move` is a due day and its new day. */
-  changes?: Array<{ from: string; amount: number; every: SetAside["every"]; move?: [string, string] }>;
+  changes?: Array<{ from: string; amount: number; every: SetAside["every"]; move?: [string, string]; /** For a goal. */ due?: string; monthly?: number }>;
   /** Entries the person chose as paid from this (true) or not (false). */
   marks?: Record<string, boolean>;
   /** Due days that were "not this time", with the month in which the money went back. */
   skipped?: Record<string, string>;
+  /** For a goal: another amount in a month (0 to skip it), and what was taken out in a month. */
+  months?: Record<string, number>; out?: Record<string, number>;
+  /** For a goal: the month in which it was used, and whether the person has seen that it was reached. */
+  finished?: string; reachedSeen?: true;
   /** The month in which it was turned off. */
   off?: string;
 }

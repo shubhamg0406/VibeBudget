@@ -15,7 +15,7 @@ import { SuggestBudgets } from "./SuggestBudgets";
 
 const rowClass = "flex min-h-[52px] items-center gap-3 px-4 py-2.5";
 const textButton = "font-semibold text-fintech-accent";
-const GIVEN_BACK: Record<GivenBackReason, string> = { off: "turned off", less: "it cost less", skipped: "not this time", unused: "not all used" };
+const GIVEN_BACK: Record<GivenBackReason, string> = { off: "turned off", less: "it cost less", skipped: "not this time", unused: "not all used", taken: "taken out" };
 
 const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
@@ -99,6 +99,10 @@ export const Home: React.FC = () => {
     setRiseError("");
     try { await updatePreferences({ priceRisesSeen: { ...preferences.priceRisesSeen, [id]: from } }); } catch { setRiseError("That was not saved. Please try again."); }
   };
+  const hideGoal = async (id: string) => {
+    setRiseError("");
+    try { await updatePreferences({ setAside: (preferences.setAside || []).map((item) => (item?.id === id ? { ...item, reachedSeen: true, updated: new Date().toISOString() } : item)) }); } catch { setRiseError("That was not saved. Please try again."); }
+  };
   // Earlier versions let someone leave categories out of the totals. Say once that they count now.
   const leftOutBefore = preferences.coreNoticeRead ? [] : ledger.categories.filter((category) => category.flow === "spent" && preferences.coreExcludedCategories?.some((name) => categoryKey(name) === category.key));
 
@@ -153,7 +157,7 @@ export const Home: React.FC = () => {
           <button onClick={() => navigate("/settings/categories")} className={textButton}>Set budgets for your categories</button>
         </>}
         {plan.costs.length > 0 && (plan.setAside > 0 || plan.givenBack > 0 || plan.used > 0 || plan.reserved > 0) && <div className="mt-2 text-sm">
-          <Link to="/reports/yearly-costs" className={`${textButton} flex min-h-11 items-center gap-1`}><span>{plan.setAside > 0 ? `${whole(plan.setAside)} set aside this month` : plan.reserved > 0 ? `${whole(plan.reserved)} set aside for yearly costs` : "Yearly costs"}</span><ChevronRight aria-hidden size={16} className="shrink-0" /></Link>
+          <Link to="/reports/set-aside" className={`${textButton} flex min-h-11 items-center gap-1`}><span>{plan.setAside > 0 ? `${whole(plan.setAside)} set aside this month` : plan.reserved > 0 ? `${whole(plan.reserved)} set aside in all` : "Money set aside"}</span><ChevronRight aria-hidden size={16} className="shrink-0" /></Link>
           {plan.setAside > 0 && (fewBudgets || !answer || over > 0) && <p className="text-fintech-muted">Not taken off the number above.</p>}
           {spendable && spendable.used >= 0.5 && !fewBudgets && <p className="text-fintech-muted">{whole(spendable.used)} of your spending was set aside before.</p>}
           {plan.costs.filter((cost) => cost.givenBack >= 0.5).map((cost) => <p key={cost.id} className="text-fintech-muted">{whole(cost.givenBack)} came back from {cost.name}: {GIVEN_BACK[cost.reason!]}.</p>)}
@@ -180,6 +184,7 @@ export const Home: React.FC = () => {
                 <Link to={item.to || entriesLink(item.filter)} className="block min-w-0 flex-1 px-3.5 py-2.5 hover:underline">
                   <span className={`block font-semibold ${item.tone === "problem" ? "text-fintech-danger" : ""}`}>{item.title}</span><span className="block text-sm text-fintech-muted">{item.cause}</span>
                 </Link>
+                {item.goal && <button onClick={() => void hideGoal(item.goal!)} aria-label={`Got it: ${item.title}`} className={`${textButton} shrink-0 px-3.5 text-sm`}>Got it</button>}
                 {item.rise && <button onClick={() => void hideRise(item.rise!)} aria-label={`Got it: ${item.title}`} className={`${textButton} shrink-0 px-3.5 text-sm`}>Got it</button>}
               </div>
             ))}
