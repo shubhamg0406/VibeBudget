@@ -70,7 +70,9 @@ Always about the current month, and one equation: **Made - Spent - Invested = Le
 - **Left to spend**: Your budgets, minus what you spent in the categories that have one, minus their regular bills still to come. With an amount per day. With few or no budgets, Home starts with what you spent, and can suggest budgets.
 - **Needs a look**: At most three things, largest first, each with its cause. Bills paid as planned never appear, nor anything under 5% or about $20.
 - **Coming up**: Regular bills and income for the rest of the month, and the expected result at month end. The estimate needs two full months of entries.
-- **Categories**: the five closest to their budget, with the rest folded.
+- **Spent so far**: your spending day by day, next to a usual month and your budget.
+- **Latest entries**: the six newest.
+- **Categories**: the six closest to their budget, with the rest folded.
 - **Getting started**: steps for a new, empty app.
 
 ### Entries

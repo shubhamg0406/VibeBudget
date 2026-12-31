@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { CircleHelp, LogIn, LogOut, Plus, Sparkles, User, Wallet2 } from "lucide-react";
+import { CircleHelp, LogIn, LogOut, Plus, Sparkles, User } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { View } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { AddEntry } from "./entries/AddEntry";
@@ -34,7 +34,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDoc
     <div className="h-dvh overflow-hidden bg-[var(--app-shell)] text-[var(--app-text)]">
       <div className="flex h-full min-h-0 w-full">
         <aside className="hidden h-full w-[212px] shrink-0 flex-col gap-1 bg-[var(--app-panel)] px-3.5 py-6 lg:flex">
-          <div className="mb-4 flex items-center gap-2.5 px-3.5 text-lg font-bold"><Wallet2 aria-hidden size={22} className="text-fintech-accent" />VibeBudget</div>
+          <div className="mb-4 flex items-center gap-2.5 px-3.5 font-display text-xl font-semibold"><img src="/icons/icon-192.png" alt="" width={28} height={28} />VibeBudget</div>
           <button onClick={() => setIsAdding(true)} className="mb-3 flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-fintech-accent text-base font-semibold text-white hover:bg-fintech-accent/90"><Plus aria-hidden size={19} />Add</button>
           <nav aria-label="Pages" className="flex flex-1 flex-col gap-1">
             {NAV_ITEMS.map(({ id, path, label, icon: Icon }) => {
@@ -55,8 +55,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDoc
           <main className="min-h-0 flex-1 overflow-y-auto mobile-main-offset">
             <div className="mx-auto w-full max-w-[1320px] px-4 pb-6 pt-2 sm:px-6 lg:pt-6">
               <header className="mb-2 flex min-h-12 items-center justify-between">
-                <h1 className="text-[1.75rem] font-semibold leading-tight">{title}</h1>
+                <h1 className="text-2xl font-semibold leading-tight sm:text-[1.75rem]">{title}</h1>
                 <div className="flex items-center gap-1">
+                  {currentView === "dashboard" && <Link to="/reports" className="flex min-h-11 items-center whitespace-nowrap px-1 text-sm font-semibold text-fintech-accent sm:px-3">Other months</Link>}
                   {user && onOpenAssistant && (
                     <button onClick={onOpenAssistant} aria-label="Ask the AI assistant" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full font-semibold text-fintech-accent hover:bg-[var(--app-hover)] lg:px-3.5"><Sparkles aria-hidden size={21} /><span className="hidden lg:inline">Ask</span></button>
                   )}

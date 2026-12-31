@@ -44,9 +44,17 @@ At most three things: first the categories over their budget, then others by amo
 - Regular bills and income still expected this month. They come from your recurring rules, and from guesses. A guess needs the same shop in each of your last three full months, at most five days and 25% apart, or the same amount every one or two weeks. It is marked "a guess", and is dropped when it is more than ten days late. Tap one and choose "Not a regular bill" if it is wrong.
 - The expected result at month end: spent so far, plus bills to come, plus your usual everyday spending for the days left. "Usual" is the middle of your last three to six full months, without one-off purchases. With less than two full months of entries there is no estimate.
 
+### Spent so far
+
+Your spending added up day by day, next to a usual month (dashed) and your budget (dotted). Point at a day, touch it or use the arrow keys to read it. The budget line shows only when your budgets cover at least half of what you usually spend. If only some categories have a budget, the lines are about those. The last day is the same number as in Reports.
+
+### Latest entries
+
+The six newest entries. Tap one to see it in Entries.
+
 ### Categories
 
-The five categories closest to their budget, with the rest folded. Bills that came as planned, such as rent, go last. Change budgets in Settings, Categories.
+The six categories closest to their budget, with the rest folded. The icon comes from the category's name; an unknown name gets a neutral one. Bills that came as planned, such as rent, go last. Change budgets in Settings, Categories.
 
 ---
 

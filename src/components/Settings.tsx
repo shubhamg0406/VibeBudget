@@ -42,7 +42,7 @@ export const Settings: React.FC<{ screen: SettingsScreen | null; reviewNow?: boo
   useEffect(() => { window.scrollTo?.(0, 0); }, [screen]);
 
   switch (screen) {
-    case "categories": return <Screen title="Categories and targets" intro="Tap a name or a target to change it." onBack={back}><CategoryManager /></Screen>;
+    case "categories": return <Screen wide title="Categories and targets" intro="Tap a name or a target to change it." onBack={back}><CategoryManager /></Screen>;
     case "currency": return <Screen title="Currency" intro="Totals are shown in your main currency. Add others if you also spend in them." onBack={back}><CurrencySettings /></Screen>;
     case "google-sheet": return <SheetScreen onBack={back} reviewNow={reviewNow} />;
     case "bank": return <BankScreen onBack={back} />;

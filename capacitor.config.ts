@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
     SystemBars: { style: "LIGHT" },
     SplashScreen: {
       launchShowDuration: 2000,
-      backgroundColor: "#1E4D8C",
+      backgroundColor: "#f6f0e7",
       androidSplashResourceName: "splash",
       showSpinner: false,
     },

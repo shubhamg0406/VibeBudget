@@ -117,7 +117,7 @@ export const CurrencySettings: React.FC = () => {
 
       {/* Coverage warnings */}
       {(missingCoverage.length > 0 || staleRates.length > 0) && (
-        <div className="rounded-xl border border-yellow-400/20 bg-yellow-500/10 p-3 text-xs text-fintech-warning space-y-1">
+        <div className="rounded-xl bg-[var(--app-warning-soft)] p-3 text-xs text-[var(--app-text)] space-y-1">
           {missingCoverage.length > 0 && (
             <div>You have entries in these currencies but no rate for them: <span className="font-semibold">{missingCoverage.join(", ")}</span>.</div>
           )}
@@ -128,7 +128,7 @@ export const CurrencySettings: React.FC = () => {
       )}
 
       {/* Primary currency */}
-      <div className="rounded-xl border bg-[var(--app-panel)] p-5 space-y-3" style={{ borderColor: "var(--app-border)" }}>
+      <div className="rounded-2xl bg-[var(--app-panel)] p-5 shadow-[var(--app-card-shadow)] space-y-3" style={{ borderColor: "var(--app-border)" }}>
         <div className="text-xs font-bold text-fintech-muted">Main currency</div>
         <select
           value={pendingBase}
@@ -151,7 +151,7 @@ export const CurrencySettings: React.FC = () => {
       </div>
 
       {/* Secondary currencies */}
-      <div className="rounded-xl border bg-[var(--app-panel)] p-5 space-y-4" style={{ borderColor: "var(--app-border)" }}>
+      <div className="rounded-2xl bg-[var(--app-panel)] p-5 shadow-[var(--app-card-shadow)] space-y-4" style={{ borderColor: "var(--app-border)" }}>
         <div className="flex items-center justify-between">
           <div>
             <h3 className="font-bold">Other currencies</h3>
@@ -203,7 +203,7 @@ export const CurrencySettings: React.FC = () => {
                     onClick={() => void handleSetMode(rate.currency, m.id)}
                     className={`flex-1 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
                       mode === m.id
-                        ? "bg-fintech-accent/20 text-fintech-accent"
+                        ? "bg-[var(--app-accent-soft)] text-fintech-accent"
                         : "text-fintech-muted hover:text-[var(--app-text)]"
                     }`}
                   >
@@ -259,8 +259,7 @@ export const CurrencySettings: React.FC = () => {
                       defaultValue={rate.rateToBase || ""}
                       onBlur={(e) => void handleRateInput(rate.currency, e.target.value)}
                       placeholder="e.g. 1.35"
-                      className="flex-1 rounded-lg border bg-[var(--app-panel-strong)] px-3 py-2 text-sm tabular-nums"
-                      style={{ borderColor: "var(--app-border)" }}
+                      className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-base tabular-nums"
                     />
                     <span className="text-sm font-semibold text-fintech-muted whitespace-nowrap">
                       {baseCurrency} per {rate.currency}
@@ -280,7 +279,7 @@ export const CurrencySettings: React.FC = () => {
                   <p>
                     Each transaction uses the rate from when it was added or imported. Transactions
                     without a stored rate fall back to{" "}
-                    <span className="font-mono font-semibold">{rate.rateToBase || "1.0"}</span>.
+                    <span className="font-semibold">{rate.rateToBase || "1.0"}</span>.
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     <input
@@ -290,8 +289,7 @@ export const CurrencySettings: React.FC = () => {
                       defaultValue={rate.rateToBase || ""}
                       onBlur={(e) => void handleRateInput(rate.currency, e.target.value)}
                       placeholder="Fallback rate"
-                      className="w-32 rounded-lg border bg-[var(--app-panel-strong)] px-3 py-1.5 text-xs font-mono"
-                      style={{ borderColor: "var(--app-border)" }}
+                      className="w-32 rounded-lg border px-3 py-1.5 text-base tabular-nums"
                     />
                     <span className="text-xs">fallback rate</span>
                   </div>
@@ -321,7 +319,7 @@ export const CurrencySettings: React.FC = () => {
 
       {/* Base currency confirmation modal */}
       {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--app-overlay)] px-4">
           <div
             className="w-full max-w-md rounded-2xl border bg-[var(--app-panel)] p-6 shadow-2xl"
             style={{ borderColor: "var(--app-border)" }}

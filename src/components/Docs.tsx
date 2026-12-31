@@ -71,7 +71,7 @@ const Pre = ({ children }: { children: string }) => (
 );
 
 const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+  <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
     <h3 className="text-sm font-bold">{title}</h3>
     <div className="mt-2 text-xs leading-relaxed text-fintech-muted">{children}</div>
   </div>
@@ -100,7 +100,7 @@ const Rows = ({ rows }: { rows: [string, string][] }) => (
 function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-4">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fintech-accent/15 text-xs font-bold text-fintech-accent">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--app-accent-soft)] text-xs font-bold text-fintech-accent">
         {number}
       </div>
       <div className="min-w-0 flex-1">
@@ -121,7 +121,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
       </p>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Core Features</h3>
           <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />How much you can still spend, and what needs a look</li>
@@ -131,7 +131,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />CSV/Excel import/export</li>
           </ul>
         </div>
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Integrations</h3>
           <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
             <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Google Sign-In</li>
@@ -143,7 +143,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
         </div>
       </div>
 
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+      <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
         <h3 className="text-sm font-bold">Product Principles</h3>
         <ul className="mt-3 space-y-2 text-xs text-fintech-muted">
           <li><strong className="text-[var(--app-text)]">Clarity first</strong> — dashboards emphasize decisions, not noise.</li>
@@ -363,6 +363,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
       <Card title="Home: this month">
         <List items={[
           "Left to spend: your budgets, minus what you spent in the categories that have one, minus their regular bills still to come.",
+          "Spent so far: your spending day by day next to a usual month and your budget. Point at a day, touch it or use the arrow keys to read it.",
           "Needs a look: at most three things, each with its cause. Bills paid as planned never appear.",
           "Coming up: regular bills and income, and the expected month end once you have two full months of entries.",
         ]} />
@@ -390,7 +391,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
         Everything you spent, made or invested, by day.
       </p>
 
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+      <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
         <h3 className="text-sm font-bold">What you can do</h3>
         <ul className="mt-3 space-y-2 text-sm text-fintech-muted">
           <li className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-fintech-accent" />Add takes an amount, a shop and Save. The category comes from what you chose for that shop before.</li>
@@ -410,35 +411,35 @@ const CONTENTS: Record<string, React.ReactNode> = {
       <p className="text-sm text-fintech-muted">One page. Each row shows its state and opens one screen.</p>
 
       <div className="space-y-4">
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Budget</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Categories with their monthly targets, your main currency, and rates for other currencies.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Connections</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             A Google Sheet that you refresh with one tap, and bank connections through Plaid or Teller.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Your data</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Import an Excel or CSV file, export everything, and back up to a file or to Google Drive.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Account</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Sign out, or delete your account and all its data.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Advanced</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             AI assistant, clearing data, and the server check for self-hosters. Clearing asks first and says what you lose.
@@ -455,7 +456,7 @@ const CONTENTS: Record<string, React.ReactNode> = {
         VibeBudget supports optional integrations configured in Settings.
       </p>
 
-      <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+      <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
         <h3 className="text-sm font-bold">Available Integrations</h3>
         <table className="mt-3 w-full text-left text-xs">
           <thead>
@@ -480,21 +481,21 @@ const CONTENTS: Record<string, React.ReactNode> = {
       <h1 className="text-2xl font-bold tracking-tight">Imports</h1>
 
       <div className="space-y-4">
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Files and Google Sheets</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Both use the same screen. The app finds your expenses, income, categories and targets by itself, whatever the layout. You check what was found, switch off what you don&apos;t want, and tap Import. Nothing is saved before that.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Duplicates</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             Importing the same thing twice adds nothing. Two identical purchases on one day stay two entries. Rows that look the same as entries from elsewhere are counted, and you choose what happens.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4">
+        <div className="rounded-2xl bg-[var(--app-panel)] p-4 shadow-[var(--app-card-shadow)]">
           <h3 className="text-sm font-bold">Undo</h3>
           <p className="mt-1 text-xs text-fintech-muted">
             The last import can be taken back in one step. If an import fails halfway, nothing is kept.
@@ -599,7 +600,7 @@ export const Docs: React.FC<DocsProps> = ({ onBack }) => {
             onClick={() => handleSectionClick(section.id)}
             className={`flex w-full items-center gap-2 rounded-lg px-4 py-2 text-left text-xs font-medium transition-colors ${
               activeSection === section.id || section.children?.some((c) => c.id === activeSection)
-                ? "bg-fintech-accent/10 text-fintech-accent"
+                ? "bg-[var(--app-accent-soft)] text-fintech-accent"
                 : "text-fintech-muted hover:bg-[var(--app-ghost)] hover:text-[var(--app-text)]"
             }`}
           >
@@ -692,7 +693,7 @@ export const Docs: React.FC<DocsProps> = ({ onBack }) => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 z-[100] bg-black/40 lg:hidden"
+              className="fixed inset-0 z-[100] bg-[var(--app-overlay)] lg:hidden"
             />
             <motion.aside
               initial={{ x: "-100%" }}

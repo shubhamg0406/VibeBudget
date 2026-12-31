@@ -257,6 +257,24 @@ export const usualSpending = (ledger: Ledger, today: string): UsualSpending | nu
   return { month, byNow: median(full.map((item) => spentIn(sameDaysOf(item, today)))), isMostlyWithoutBudget: median(full.map((item) => spentIn(monthRange(item), budgeted(ledger)))) < month / 2 };
 };
 
+export interface SpendingByDay { month: string; days: number; /** Added up to each day, until today or the last entry. */ spent: number[]; /** The same for every day of a usual month. */ usual: number[] | null }
+
+/** This month's spending added up day by day. The last day is the month's spending in Reports. Null before the first entry of the month. */
+export const spendingByDay = (ledger: Ledger, today: string, onlyBudgeted = false): SpendingByDay | null => {
+  const month = today.slice(0, 7); const days = daysIn(month); const inBudget = budgeted(ledger);
+  const addUp = (item: string) => {
+    const byDay: number[] = Array(daysIn(item)).fill(0);
+    for (const entry of flowOf(ledger.months.get(item) || [], "spent")) if (!onlyBudgeted || inBudget(entry)) byDay[dayOf(entry.date) - 1] += entry.amount;
+    let total = 0; return byDay.map((amount) => (total = cents(total + amount)));
+  };
+  const own = flowOf(ledger.months.get(month) || [], "spent").filter((entry) => !onlyBudgeted || inBudget(entry)); if (own.length === 0) return null;
+  const full = fullMonthsBefore(ledger, month).map((item) => ({ item, totals: addUp(item) }));
+  return {
+    month, days, spent: addUp(month).slice(0, Math.max(dayOf(today), dayOf(own[own.length - 1].date))),
+    usual: full.length < 2 ? null : Array.from({ length: days }, (_, index) => median(full.map(({ item, totals }) => totals[dayOf(sameDaysOf(item, `${month}-${String(index + 1).padStart(2, "0")}`).end) - 1]))),
+  };
+};
+
 export interface BudgetSuggestion { key: string; name: string; usual: number; amount: number }
 
 /** A budget for each category without one, from its usual month: a fixed amount as it is, any other rounded up to two digits. */

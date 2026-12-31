@@ -1,3 +1,4 @@
+import { CategoryIcon } from "./common/CategoryIcon";
 import React, { useState, useRef } from "react";
 import { Plus, Trash2, Check, X, Tag, TrendingUp } from "lucide-react";
 import { useFirebase } from "../contexts/FirebaseContext";
@@ -139,24 +140,24 @@ export function CategoryManager() {
   ) => {
     const isExpense = type === "expense";
     const icon = isExpense ? <Tag size={14} /> : <TrendingUp size={14} />;
-    const label = isExpense ? "Expense Categories" : "Income Categories";
+    const label = isExpense ? "Expense categories" : "Income categories";
     const isAddingThis = addState?.type === type;
 
     return (
       <div className="flex flex-col gap-3 min-w-0">
         {/* Panel header */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-bold text-[var(--app-text)]">
+          <div className="flex items-center gap-2 px-1">
             <span className="text-fintech-accent">{icon}</span>
-            {label}
-            <span className="ml-1 rounded-full bg-fintech-accent/10 px-2 py-0.5 text-xs font-bold text-fintech-accent">
+            <h3 className="text-lg font-semibold">{label}</h3>
+            <span className="ml-1 rounded-full bg-[var(--app-accent-soft)] px-2 py-0.5 text-xs font-bold text-fintech-accent">
               {categories.length}
             </span>
           </div>
           {!isAddingThis && (
             <button
               onClick={() => startAdding(type)}
-              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-fintech-accent border border-dashed border-fintech-accent/40 hover:border-fintech-accent hover:bg-fintech-accent/5 transition-colors"
+              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-fintech-accent hover:bg-[var(--app-accent-soft)] transition-colors"
             >
               <Plus size={12} /> Add
             </button>
@@ -164,11 +165,11 @@ export function CategoryManager() {
         </div>
 
         {/* Table */}
-        <div className="rounded-xl border bg-[var(--app-panel)] overflow-hidden" style={{ borderColor: "var(--app-border)" }}>
+        <div className="rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)] overflow-hidden" style={{ borderColor: "var(--app-border)" }}>
           {/* Col headers */}
-          <div className="grid grid-cols-[1fr_110px_36px] gap-2 border-b px-3 py-2 text-xs font-bold text-fintech-muted" style={{ borderColor: "var(--app-border)" }}>
+          <div className="grid grid-cols-[minmax(0,1fr)_84px_44px] sm:grid-cols-[minmax(0,1fr)_120px_44px] gap-1 border-b px-4 py-2.5 text-xs font-semibold text-fintech-muted" style={{ borderColor: "var(--app-border)" }}>
             <div>Name</div>
-            <div>Target/mo ({currencySymbol})</div>
+            <div className="text-right">Target<span className="max-sm:sr-only"> a month</span></div>
             <div />
           </div>
 
@@ -186,28 +187,30 @@ export function CategoryManager() {
             return (
               <div
                 key={cat.id}
-                className="group grid grid-cols-[1fr_110px_36px] items-center gap-2 border-b px-3 py-2 last:border-b-0 hover:bg-[var(--app-ghost)] transition-colors"
+                className="group grid grid-cols-[minmax(0,1fr)_84px_44px] sm:grid-cols-[minmax(0,1fr)_120px_44px] items-center gap-1 border-b px-4 py-2 last:border-b-0 hover:bg-[var(--app-ghost)] transition-colors"
                 style={{ borderColor: "var(--app-border)" }}
               >
                 {/* Name */}
-                <div>
+                <div className="flex min-w-0 items-center gap-3">
+                  {!isEditingName && <CategoryIcon name={cat.name} flow={!isExpense ? "made" : kindOf(cat.name, preferences.categoryKinds) === "invested" ? "invested" : "spent"} />}
+                  <div className="min-w-0 flex-1">
                   {isEditingName ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-2">
                       <input
                         autoFocus
                         value={editState.value}
                         onChange={(e) => setEditState({ ...editState, value: e.target.value })}
                         onKeyDown={(e) => { if (e.key === "Enter") void commitEdit(); if (e.key === "Escape") cancelEdit(); }}
-                        className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-xs font-medium focus:outline-none focus:border-fintech-accent"
+                        className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-base focus:outline-none focus:border-fintech-accent"
                         disabled={saving}
                       />
-                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={12} /></button>
-                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={12} /></button>
+                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={18} /></button>
+                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={18} /></button>
                     </div>
                   ) : (
                     <button
                       onClick={() => startEdit(cat.id, type, "name", cat.name)}
-                      className="text-left text-xs font-medium hover:text-fintech-accent transition-colors w-full truncate"
+                      className="block w-full break-words text-left leading-snug text-base font-medium hover:text-fintech-accent transition-colors"
                       title="Click to rename"
                     >
                       {cat.name}
@@ -218,12 +221,13 @@ export function CategoryManager() {
                       aria-label={`${cat.name} counts as`}
                       value={kindOf(cat.name, preferences.categoryKinds)}
                       onChange={(e) => void setKind(cat.name, e.target.value as CategoryKind)}
-                      className="w-full max-w-[130px] border-0 bg-transparent px-0 py-0 text-xs text-fintech-muted"
+                      className="-mt-2 w-full max-w-[130px] border-0 bg-transparent px-0 py-0 text-sm text-fintech-muted"
                     >
                       <option value="spending">Spending</option>
                       <option value="invested">Invested</option>
                     </select>
                   )}
+                  </div>
                 </div>
 
                 {/* Target */}
@@ -238,21 +242,21 @@ export function CategoryManager() {
                         value={editState.value}
                         onChange={(e) => setEditState({ ...editState, value: e.target.value })}
                         onKeyDown={(e) => { if (e.key === "Enter") void commitEdit(); if (e.key === "Escape") cancelEdit(); }}
-                        className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-xs font-mono focus:outline-none focus:border-fintech-accent"
+                        className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-base focus:outline-none focus:border-fintech-accent"
                         disabled={saving}
                       />
-                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={12} /></button>
-                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={12} /></button>
+                      <button onClick={() => void commitEdit()} disabled={saving} className="shrink-0 text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={18} /></button>
+                      <button onClick={cancelEdit} disabled={saving} className="shrink-0 text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={18} /></button>
                     </div>
                   ) : (
                     <button
                       onClick={() => startEdit(cat.id, type, "target", cat.target_amount)}
-                      className="text-left text-xs font-mono tabular-nums text-fintech-muted hover:text-fintech-accent transition-colors w-full"
+                      className="w-full text-right text-base font-semibold tabular-nums hover:text-fintech-accent transition-colors"
                       title="Click to set target"
                     >
                       {cat.target_amount > 0
                         ? `${currencySymbol}${cat.target_amount.toLocaleString()}`
-                        : <span className="italic text-fintech-muted">No target</span>}
+                        : <span className="text-sm font-normal text-fintech-muted">No target</span>}
                     </button>
                   )}
                 </div>
@@ -264,21 +268,22 @@ export function CategoryManager() {
                       <button
                         onClick={() => void handleDelete(cat.id, type)}
                         disabled={saving}
-                        className="rounded px-1 py-0.5 text-xs font-bold text-fintech-danger border border-red-500/40 hover:bg-red-500/10 transition-colors"
+                        className="rounded px-1 py-0.5 text-xs font-bold text-fintech-danger border border-fintech-danger/40 hover:bg-[var(--app-danger-soft)] transition-colors"
                       >
                         Yes
                       </button>
                       <button onClick={() => setDeleteConfirm(null)} disabled={saving} className="text-fintech-muted hover:text-[var(--app-text)] transition-colors">
-                        <X size={11} />
+                        <X size={16} />
                       </button>
                     </div>
                   ) : (
                     <button
                       onClick={() => setDeleteConfirm({ id: cat.id, type, name: cat.name })}
-                      className="text-fintech-muted hover:text-fintech-danger transition-colors opacity-0 group-hover:opacity-100"
+                      aria-label={`Delete ${cat.name}`}
+                      className="flex w-11 items-center justify-center text-fintech-muted hover:text-fintech-danger transition-colors"
                       title="Delete"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={17} />
                     </button>
                   )}
                 </div>
@@ -288,14 +293,14 @@ export function CategoryManager() {
 
           {/* Add row */}
           {isAddingThis && (
-            <div className="grid grid-cols-[1fr_110px_36px] items-center gap-2 border-t px-3 py-2 bg-fintech-accent/5" style={{ borderColor: "var(--app-border)" }}>
+            <div className="grid grid-cols-[minmax(0,1fr)_84px_44px] sm:grid-cols-[minmax(0,1fr)_120px_44px] items-center gap-2 border-t px-3 py-2 bg-fintech-accent/5" style={{ borderColor: "var(--app-border)" }}>
               <input
                 ref={newNameRef}
                 value={addState.name}
                 onChange={(e) => setAddState({ ...addState, name: e.target.value })}
                 onKeyDown={(e) => { if (e.key === "Enter") void handleAdd(); if (e.key === "Escape") setAddState(null); }}
                 placeholder="Category name"
-                className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-xs focus:outline-none focus:border-fintech-accent"
+                className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-base focus:outline-none focus:border-fintech-accent"
                 disabled={saving}
               />
               <input
@@ -306,12 +311,12 @@ export function CategoryManager() {
                 onChange={(e) => setAddState({ ...addState, target: e.target.value })}
                 onKeyDown={(e) => { if (e.key === "Enter") void handleAdd(); if (e.key === "Escape") setAddState(null); }}
                 placeholder={`Target (${currencySymbol})`}
-                className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-xs font-mono focus:outline-none focus:border-fintech-accent"
+                className="w-full rounded border border-fintech-accent/50 bg-[var(--app-ghost)] px-2 py-0.5 text-base focus:outline-none focus:border-fintech-accent"
                 disabled={saving}
               />
               <div className="flex justify-end gap-1">
-                <button onClick={() => void handleAdd()} disabled={saving} className="text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={13} /></button>
-                <button onClick={() => setAddState(null)} disabled={saving} className="text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={13} /></button>
+                <button onClick={() => void handleAdd()} disabled={saving} className="text-fintech-accent hover:text-[var(--app-text)] transition-colors"><Check size={18} /></button>
+                <button onClick={() => setAddState(null)} disabled={saving} className="text-fintech-muted hover:text-[var(--app-text)] transition-colors"><X size={18} /></button>
               </div>
             </div>
           )}
@@ -323,15 +328,15 @@ export function CategoryManager() {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-fintech-danger">{error}</div>
+        <div className="rounded-lg bg-[var(--app-danger-soft)] px-4 py-2 text-sm text-fintech-danger">{error}</div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
         {renderPanel("expense", sortedExpense)}
         {renderPanel("income", sortedIncome)}
       </div>
 
-      <p className="text-xs text-fintech-muted">
+      <p className="text-sm text-fintech-muted">
         Invested covers investments and savings. It does not use up your budget. Targets show on Home and in Reports.
       </p>
     </div>

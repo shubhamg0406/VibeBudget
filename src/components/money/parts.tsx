@@ -7,8 +7,8 @@ import { entriesLink, type Flow, type Range, type Totals } from "../../utils/mon
 export const panel = "rounded-2xl bg-[var(--app-panel)] shadow-[var(--app-card-shadow)]";
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
-export const Section: React.FC<{ title: string; note?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }> = ({ title, note, action, children }) => (
-  <section className={`${panel} overflow-hidden`}>
+export const Section: React.FC<{ title: string; note?: React.ReactNode; action?: React.ReactNode; className?: string; children: React.ReactNode }> = ({ title, note, action, className = "", children }) => (
+  <section className={`${panel} min-w-0 overflow-hidden ${className}`}>
     <div className="flex min-h-12 items-center justify-between gap-3 px-4 pb-1 pt-3">
       <div className="min-w-0"><h2 className="text-lg font-semibold leading-snug">{title}</h2>{note && <p className="text-sm text-fintech-muted">{note}</p>}</div>
       {action}
@@ -69,7 +69,7 @@ export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: n
         </div>
         {tooMuch && made > 0 && <span data-made-line className="absolute -top-1.5 h-6 w-[3px] -translate-x-1/2 rounded-full bg-[var(--app-text)] ring-2 ring-[var(--app-shell)]" style={{ left: part(made) }} />}
       </div>
-      <dl className="mt-3 grid max-w-xl grid-cols-[auto_auto_auto] justify-between gap-x-2 sm:grid-cols-3 sm:justify-normal">
+      <dl className="mt-3 grid max-w-xl grid-cols-[auto_auto_auto] justify-between gap-x-2">
         {(["spent", "invested"] as const).map((flow) => <div key={flow} className="min-w-0"><dt><LegendItem color={COLORS[flow]}>{NAMES[flow]}</LegendItem></dt><dd className="flex min-h-11 items-start font-bold sm:text-lg">{link(flow)}</dd></div>)}
         {/* A page that already shows Left over in large passes the savings rate instead. */}
         {savings === undefined
@@ -87,9 +87,9 @@ export const SplitBar: React.FC<{ totals: Totals; range: Range; money: (value: n
 export const spentTooMuch = ({ made, spent }: Totals) => spent - Math.max(0, made) >= 0.005;
 
 /** A share of a whole, with an optional mark for what is usual. */
-export const Bar: React.FC<{ percent: number; over?: boolean; mark?: number | null; tone?: "spent" | "invested" | "made" }> = ({ percent, over, mark, tone = "spent" }) => (
+export const Bar: React.FC<{ percent: number; over?: boolean; mark?: number | null; tone?: "spent" | "invested" | "made"; color?: string }> = ({ percent, over, mark, tone = "spent", color }) => (
   <div aria-hidden className="relative h-1.5 rounded-full bg-[var(--app-track)]">
-    <div data-bar className={`h-full rounded-full ${over ? "bg-fintech-danger" : ""}`} style={{ width: barWidth(percent, 2), ...(over ? {} : { background: COLORS[tone] }) }} />
+    <div data-bar className={`h-full rounded-full ${over ? "bg-fintech-danger" : ""}`} style={{ width: barWidth(percent, 2), ...(over ? {} : { background: color || COLORS[tone] }) }} />
     {mark !== undefined && mark !== null && mark > 0 && <span className="absolute -top-1 h-3.5 w-0.5 rounded bg-[var(--app-text)]" style={{ left: `calc(${Math.min(100, mark)}% - 1px)` }} />}
   </div>
 );
