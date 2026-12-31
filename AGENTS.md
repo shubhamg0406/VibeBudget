@@ -214,6 +214,7 @@ vibebudget/
 - `CategoryIcon` in `src/components/common/` picks an icon and colours from a category's name.
 - `text-base` (16 px) is body text and `text-xs` (13 px) is the smallest. Sentence case, no spaced capitals. Cards have a faint shadow and no border.
 - `SplitBar` in `src/components/money/parts.tsx` shows Spent, Invested and Left over. When more went out than came in, it marks the income with a line instead of cutting anything off.
+- `SpendingChart` on Home draws `spendingByDay` from `src/utils/money.ts`. It works as a slider, so each day can be read by pointer, touch and keyboard.
 - The menu is in `src/components/nav/items.ts`. Entries keeps the address `/transactions`.
 
 <!-- AUTO-MANAGED: git-insights -->

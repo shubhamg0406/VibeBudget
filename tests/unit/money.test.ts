@@ -3,7 +3,7 @@ import type { Income, Preferences, RecurringRule, Transaction } from "../../src/
 import { suggestKind, renameKind, kindOf } from "../../src/utils/categoryKinds";
 import {
   addTotals, baselinesFor, byMonth, compareCategories, createLedger, dueThisMonth, entriesLink, findPatterns, forecastMonth, formatMoney, lastMonths, matchesFilter, monthRange,
-  needsAttention, readFilter, sameDaysOf, savingsRate, stillToSpend, suggestBudgets, totalsIn, usualSpending, yearByMonth,
+  needsAttention, readFilter, sameDaysOf, savingsRate, spendingByDay, stillToSpend, suggestBudgets, totalsIn, usualSpending, yearByMonth,
 } from "../../src/utils/money";
 import { partBudgets } from "../utils/partBudgets";
 
@@ -204,6 +204,25 @@ describe("budgets for only some categories", () => {
   it("puts categories over their budget first, also when the same shops come back every month", () => {
     expect(findPatterns(ledger(), "2026-12").map((item) => item.name)).toEqual(expect.arrayContaining(["Big Grocer", "Corner Market", "Noodle House", "The Local"]));
     expect(needsAttention(ledger(), today).map((item) => item.title)).toEqual(["Groceries is $165 over its budget", "Eating out is $90 over its budget", expect.stringMatching(/^Shopping is \$\d+ more than usual by now$/)]);
+  });
+});
+
+describe("spending by day", () => {
+  it("adds up to the month's spending in Reports, without what was invested", () => {
+    const ledger = book([...PAST.flatMap(month), ["2026-12-01", "Landlord", 1500, "Rent"], ["2026-12-04", "Market", 120.4], ["2026-12-06", "Market", -20], ["2026-12-05", "Broker", 500, "Index fund"]]);
+    const days = spendingByDay(ledger, "2026-12-10")!;
+    expect(days.spent).toEqual([1500, 1500, 1500, 1620.4, 1620.4, 1600.4, 1600.4, 1600.4, 1600.4, 1600.4]); expect(days.spent.at(-1)).toBe(totalsIn(ledger, monthRange("2026-12")).spent);
+    expect(days.usual).toHaveLength(31); expect([days.usual![0], days.usual![29], days.usual![30]]).toEqual([1500, 2050, 2050]);
+    // The same as what Home calls usual by this day.
+    expect(days.usual![9]).toBe(usualSpending(ledger, "2026-12-10")!.byNow);
+  });
+  it("counts only categories with a budget when asked, and entries dated ahead", () => {
+    const some = spendingByDay(createLedger(partBudgets()), "2026-12-18", true)!; expect(some.spent).toHaveLength(18); expect(some.spent.at(-1)).toBe(1110);
+    expect(spendingByDay(book([["2026-12-20", "Market", 30]]), "2026-12-10")!.spent).toHaveLength(20);
+  });
+  it("is empty before the first entry, and has no usual month from one month", () => {
+    expect(spendingByDay(book(month("2026-11")), "2026-12-05")).toBeNull();
+    expect(spendingByDay(book([...month("2026-11"), ["2026-12-01", "Market", 5]]), "2026-12-05")!.usual).toBeNull();
   });
 });
 

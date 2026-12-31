@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { CircleHelp, LogIn, LogOut, Plus, Sparkles, User, Wallet2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { View } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { useBreakpoint } from "../hooks/useBreakpoint";
@@ -56,8 +56,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onOpenDoc
           <main className="min-h-0 flex-1 overflow-y-auto mobile-main-offset">
             <div className="mx-auto w-full max-w-[1320px] px-4 pb-6 pt-2 sm:px-6 lg:pt-6">
               <header className="mb-2 flex min-h-12 items-center justify-between">
-                <h1 className="text-[1.75rem] font-semibold leading-tight">{title}</h1>
+                <h1 className="text-2xl font-semibold leading-tight sm:text-[1.75rem]">{title}</h1>
                 <div className="flex items-center gap-1">
+                  {currentView === "dashboard" && <Link to="/reports" className="flex min-h-11 items-center whitespace-nowrap px-1 text-sm font-semibold text-fintech-accent sm:px-3">Other months</Link>}
                   {user && onOpenAssistant && (
                     <button onClick={onOpenAssistant} aria-label="Ask the AI assistant" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full font-semibold text-fintech-accent hover:bg-[var(--app-hover)] lg:px-3.5"><Sparkles aria-hidden size={21} /><span className="hidden lg:inline">Ask</span></button>
                   )}

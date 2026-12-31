@@ -70,6 +70,7 @@
   --app-invested: #8a5a00;
   --app-invested-fill: #b9812b;
   --app-left-over: #cdb9c6;
+  --app-chart-line: #b9812b;
   --app-card-shadow: 0 1px 2px rgba(42, 26, 38, 0.07);
 
   /* Older names, for screens that were not redesigned yet. */
@@ -116,6 +117,7 @@
   --app-invested: #f0be6e;
   --app-invested-fill: #f0be6e;
   --app-left-over: #b27a9f;
+  --app-chart-line: #f0be6e;
   --color-fintech-accent: #f0be6e;
   --color-fintech-muted: #e3c6d6;
   --color-fintech-text: #fff8ef;
@@ -124,6 +126,15 @@
   color: var(--app-text);
   border-radius: 24px;
   box-shadow: var(--app-card-shadow), 0 14px 34px -18px rgba(42, 26, 38, 0.45);
+}
+
+/* The main action on the plum panel. */
+.panel-button {
+  background: #fff8ef;
+  color: #5e1f4c;
+  border-radius: 12px;
+  padding: 0 1rem;
+  font-weight: 600;
 }
 
 html,
