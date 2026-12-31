@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from "react";
 import { apiJson } from "../lib/api";
 import { Globe, RefreshCw, X } from "lucide-react";
-import type { ExchangeRate, FxRateMode } from "../types";
+import type { ExchangeRate, FxRateMode, Preferences } from "../types";
 import { useFirebase } from "../contexts/FirebaseContext";
 import { CURRENCIES, getCurrencySymbol } from "../utils/currencyUtils";
+import { convertSetAside, readSetAside } from "../utils/setAside";
 
 const MODES: { id: FxRateMode; label: string; description: string }[] = [
   { id: "live", label: "Live", description: "Auto-fetched from Yahoo Finance" },
@@ -96,7 +97,15 @@ export const CurrencySettings: React.FC = () => {
   };
 
   const handleSaveBase = async () => {
-    await updatePreferences({ baseCurrency: pendingBase });
+    // Plans for money set aside have no currency of their own, so their amounts are converted.
+    const plans = preferences?.setAside; let converted: Partial<Preferences> = {};
+    if (readSetAside(plans).length > 0) {
+      let rate = 1 / (exchangeRates.find((item) => item.currency === pendingBase)?.rateToBase || 0);
+      if (!Number.isFinite(rate)) rate = await apiJson<{ rate?: number }>(`/api/fx?from=${baseCurrency}&to=${pendingBase}`).then((data) => data.rate || 0, () => 0);
+      if (!(rate > 0)) { setShowConfirm(false); flash("error", `The main currency was not changed. Add a rate for ${pendingBase} first, so that the money you set aside can be converted.`); return; }
+      converted = { setAside: convertSetAside(plans, rate, new Date().toISOString()) };
+    }
+    await updatePreferences({ baseCurrency: pendingBase, ...converted });
     setShowConfirm(false);
     flash("success", `Main currency changed to ${pendingBase}.`);
   };
@@ -327,7 +336,7 @@ export const CurrencySettings: React.FC = () => {
             <h3 className="text-lg font-bold">Change main currency?</h3>
             <p className="mt-2 text-sm text-fintech-muted">
               All totals will be shown in{" "}
-              <span className="font-semibold text-[var(--app-text)]">{pendingBase}</span>. The amounts you entered stay as they are. Targets keep their number.
+              <span className="font-semibold text-[var(--app-text)]">{pendingBase}</span>. The amounts you entered stay as they are. Targets keep their number.{readSetAside(preferences?.setAside).length > 0 ? " The money you set aside is converted." : ""}
             </p>
             <div className="mt-5 flex gap-3">
               <button

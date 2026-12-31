@@ -4,7 +4,7 @@ import { OnboardingWizard } from "./components/onboarding/OnboardingWizard";
 import { Layout } from "./components/Layout";
 import { Home } from "./components/Home";
 import { Bills } from "./components/Bills";
-import { YearlyCosts } from "./components/YearlyCosts";
+import { MoneySetAside } from "./components/MoneySetAside";
 import { Reports } from "./components/Reports";
 import { Privacy } from "./components/Privacy";
 import { Settings } from "./components/Settings";
@@ -146,7 +146,8 @@ export default function App() {
           <Route path="/transactions" element={transactionsElement} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/subscriptions" element={<Bills />} />
-          <Route path="/reports/yearly-costs" element={<YearlyCosts />} />
+          <Route path="/reports/set-aside" element={<MoneySetAside />} />
+          <Route path="/reports/yearly-costs" element={<Navigate to="/reports/set-aside" replace />} />
           {/* Addresses of earlier versions. */}
           <Route path="/stats/*" element={<Navigate to="/reports" replace />} />
           <Route path="/monthly" element={<Navigate to="/reports" replace />} />

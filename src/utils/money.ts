@@ -530,7 +530,7 @@ export const formatMoney = (value: number, currency?: string, digits = 2) => {
   return `${value < 0 && /[1-9]/.test(text) ? "-" : ""}${getCurrencySymbol(currency)}${text}`;
 };
 export interface EntryFilter { flow?: Flow; category?: string; shop?: string; start?: string; end?: string }
-export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter; /** A page to open instead of the entries. */ to?: string; /** For "Got it": what to remember in `priceRisesSeen`. */ rise?: { id: string; from: string } }
+export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter; /** A page to open instead of the entries. */ to?: string; /** For "Got it": a goal that was reached. */ goal?: string; /** For "Got it": what to remember in `priceRisesSeen`. */ rise?: { id: string; from: string } }
 
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "November". */
@@ -577,7 +577,9 @@ export const needsAttention = (ledger: Ledger, today: string, patterns = findPat
       title: isOver ? `${category.name} is ${money(amount)} over its budget` : `${category.name} is ${money(amount)} more than usual by now` });
   }
 
-  for (const cost of costsToAskAbout(ledger, today)) items.push({ id: `cost:${cost.id}`, amount: cost.amount, tone: "notice", filter: {}, to: "/reports/yearly-costs", title: `Was ${cost.name} paid?`, cause: `It was due ${shortDate(cost.due)}. ${money(cost.saved)} is still set aside for it` });
+  for (const cost of costsToAskAbout(ledger, today)) items.push({ id: `cost:${cost.id}`, amount: cost.amount, tone: "notice", filter: {}, to: "/reports/set-aside", title: `Was ${cost.name} paid?`, cause: `It was due ${shortDate(cost.due)}. ${money(cost.saved)} is still set aside for it` });
+
+  for (const goal of setAsideNow(ledger, today).costs) if (goal.isReached && !goal.item.reachedSeen) items.push({ id: `goal:${goal.id}`, amount: 0, tone: "notice", filter: {}, to: "/reports/set-aside", goal: goal.id, title: `You reached your goal: ${goal.name}`, cause: `${money(goal.saved)} is set aside, and nothing more is needed` });
 
   const risen = patterns.filter((item) => item.flow === "spent" && !item.rule).map((pattern) => billOf(ledger, pattern, today)).filter((bill) => bill.sure && bill.rise);
   for (const bill of risen.filter((item) => isRecentRise(ledger, item, today))) {

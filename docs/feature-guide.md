@@ -35,7 +35,7 @@ The budgets of your spending categories, minus what you spent, minus regular bil
 - When your budgets are for less than half of your usual spending, or you have none, the page starts with what you spent, compared with your usual by this day. What is left of the budgets you have, or how far you are over them, is at the top of the Categories card. **Set budgets from what you usually spend** suggests an amount for each category without a budget. Change or untick them; nothing is saved until you press Save.
 - Red means a budget was passed, or a finished month in which you spent more than you made. Investing more than was left is not red.
 
-Money you set aside this month for yearly costs is taken off too, and has its own line that opens [Yearly costs](#yearly-costs). A bill paid from money you set aside before is not taken off again. When the set-aside takes the number below zero, Home shows the real number and says which part is set aside. While Home leads with **Spent so far**, the line is there but changes no number.
+Money you set aside this month for yearly costs and goals is taken off too, and has its own line that opens [Money set aside](#money-set-aside). A bill paid from money you set aside before is not taken off again. When the set-aside takes the number below zero, Home shows the real number and says which part is set aside. While Home leads with **Spent so far**, the line is there but changes no number.
 
 ### Needs a look
 
@@ -149,9 +149,21 @@ Opens from Reports, and with **All bills** under Coming up on Home. Everything t
 
 The addresses of the earlier Stats and Monthly pages open Reports.
 
-### Yearly costs
+### Money set aside
 
-Opens from Reports, and from the line about money set aside on Home. For costs that do not come every month, such as insurance, gifts or a trip. It suggests the quarterly and yearly bills found in your entries, and you can add your own. Nothing counts before you choose it. It is a plan: the money is still in your account and never shows as spent.
+Opens from Reports, and from the line about money set aside on Home. It is a plan: the money is still in your account and never shows as spent.
+
+#### Goals
+
+- A goal has a name, an amount and what you already saved. Choose the month you want to be there, and the app says how much that is a month, the last month included. Or choose an amount each month, and the app says when you get there.
+- **Skip this month** and **Different amount this month** change one month. The months ahead share the rest. When the month of the goal has passed, nothing more is set aside until you choose a new one.
+- **Take money out** gives it back to Left to spend this month. Money you already had before the goal was never taken off, so it is not added.
+- When a goal is reached, Home says so until you press **Got it**, and nothing more is set aside. **Mark as used** ends it: choose the purchase, and it is paid from the goal and not from this month.
+- Investments are not a goal by themselves.
+
+#### Yearly costs
+
+For costs that do not come every month, such as insurance, gifts or a trip. It suggests the quarterly and yearly bills found in your entries, and you can add your own. Nothing counts before you choose it.
 
 - **How much**: what is still needed, in equal parts over the months before the due month. The due month already saves for the next time. Whoever starts late sets aside more each month. A cost that is due in the month you add it is not saved for until the next time.
 - **When it is paid**: everything set aside for it is used. If it cost more, the difference comes out of this month. If it cost less, the rest comes back. A bill counts as paid when an entry at the same shop is at least half the planned amount, up to three months early for a yearly bill. A new shop name is recognised by the category, about the same amount and about the right day.
@@ -212,7 +224,7 @@ Add, rename or delete categories and set a monthly target. Entries keep their ca
 
 #### Currency
 
-Choose your main currency. Totals are converted to it, and entries keep the currency you typed. For each other currency, pick a rate: **Live** (Yahoo Finance, refreshed after 24 hours), **Fixed** (you type it) or **Per Transaction** (kept from the day you added the entry).
+Choose your main currency. Totals are converted to it, and entries keep the currency you typed. Budgets keep their number, and the plans for money set aside are converted. When there is no rate for that, the main currency is not changed and the app asks for one. For each other currency, pick a rate: **Live** (Yahoo Finance, refreshed after 24 hours), **Fixed** (you type it) or **Per Transaction** (kept from the day you added the entry).
 
 ### Connections
 

@@ -22,12 +22,12 @@ const monthsBetween = (from: string, to: string) => (Number(to.slice(0, 4)) - Nu
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 const later = (date: string, months: number, day: number) => { const month = addMonthsToKey(monthOf(date), months); return buildDateForMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), day); };
 
-export type GivenBackReason = "off" | "less" | "skipped" | "unused";
+export type GivenBackReason = "off" | "less" | "skipped" | "unused" | "taken";
 export interface Payment { entry: Entry; /** How much of it came from the money set aside. */ used: number; due: string; /** The person chose this purchase. */ chosen: boolean }
 export interface MonthOfCost { month: string; setAside: number; used: number; givenBack: number; kept: number; reserved: number }
 export interface Cost {
   item: SetAside; id: string; name: string; category: string; categoryKey: string; kind: SetAside["kind"];
-  /** The plan that holds now. */ amount: number; every: SetAside["every"]; due: string;
+  /** The plan that holds now. */ amount: number; every: SetAside["every"]; due: string; /** For a goal without a day. */ monthly: number; /** A goal with all its money. */ isReached: boolean;
   /** For the next payment, and for the one after that. */ saved: number; ahead: number; /** Purchases already paid towards this time. */ paid: number;
   /** This month. */ setAside: number; used: number; givenBack: number; /** Money from before the plan that is no longer part of it. */ kept: number; reason: GivenBackReason | null;
   /** The month in which saving starts again, when this month needs nothing. */ startsAgain: string | null;
@@ -43,7 +43,7 @@ export const ASK_AFTER_DAYS = 30;
 const isMonth = (value: unknown): value is string => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 const isDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(value);
 export const readSetAside = (list: unknown): SetAside[] => (Array.isArray(list) ? list as SetAside[] : []).filter((item) => item && typeof item.id === "string" && !item.removed
-  && isMonth(item.start) && isDay(item.due) && Number.isFinite(item.amount) && item.amount > 0);
+  && isMonth(item.start) && (isDay(item.due) || (item.kind === "goal" && !item.due)) && Number.isFinite(item.amount) && item.amount > 0);
 
 /** The later change to each cost wins, so two devices do not wipe each other's costs. */
 export const mergeSetAside = (theirs: SetAside[] | undefined, ours: SetAside[] | undefined): SetAside[] => {
@@ -54,8 +54,8 @@ export const mergeSetAside = (theirs: SetAside[] | undefined, ours: SetAside[] |
 
 /** Works out one cost up to and including `until`. `taken` holds the entries that already belong to another cost. */
 const follow = (ledger: Ledger, item: SetAside, until: string, taken: Set<Entry>, chosenElsewhere: Set<string>): Cost => {
-  const key = categoryKey(item.category); const shops = new Set(item.shops || []); const marks = item.marks || {}; const isBill = item.kind === "bill";
-  let amount = item.amount; let every = item.every; let due = item.due; let day = dayOf(due); let begin = item.start;
+  const key = categoryKey(item.category); const shops = new Set(item.shops || []); const marks = item.marks || {}; const isBill = item.kind === "bill"; const isGoal = item.kind === "goal";
+  let monthly = item.monthly || 0; let amount = item.amount; let every = item.every; let due = item.due; let day = dayOf(due); let begin = item.start;
   let saved = cents(Math.max(0, item.saved || 0)); let ahead = 0; let isDone = false;
   // The part of `saved` that was there before the plan. It is used first.
   let own = saved; const payments: Payment[] = []; const months: MonthOfCost[] = [];
@@ -79,6 +79,7 @@ const follow = (ledger: Ledger, item: SetAside, until: string, taken: Set<Entry>
     if (entry.flow !== "spent" || entry.amount <= 0 || taken.has(entry) || marks[entry.id] === false) return false;
     if (marks[entry.id] === true) return true;
     if (chosenElsewhere.has(entry.id)) return false;
+    if (isGoal) return false;
     if (!isBill) return entry.categoryKey === key && month >= addMonthsToKey(monthOf(due), -1);
     if (month < addMonthsToKey(monthOf(due), -earlyMonths(every))) return false;
     // A much smaller purchase at the same shop is something else.
@@ -90,17 +91,20 @@ const follow = (ledger: Ledger, item: SetAside, until: string, taken: Set<Entry>
 
   for (month of listMonthsInclusive(item.start, until)) {
     setAside = 0; used = 0; givenBack = 0; kept = 0; reason = null;
-    for (const change of item.changes || []) if (change.from <= month) { amount = change.amount; every = change.every; }
+    for (const change of item.changes || []) if (change.from <= month) { amount = change.amount; every = change.every; if (isGoal) { due = change.due ?? due; monthly = change.monthly ?? monthly; } }
     move();
     const isOff = item.off !== undefined && item.off <= month;
-    if (!isDone) {
+    if (!isDone && !isGoal) {
       // Purchases: what was not used by the end of the due month goes back.
       while (!isBill && !isDone && month > monthOf(due)) { giveBack(saved, "unused"); next(); }
       // A bill nobody answered for: its money stays, and counts for the next one.
       while (isBill && every && month > monthOf(due) && month >= addMonthsToKey(monthOf(later(due, every, day)), -earlyMonths(every))) { ahead = cents(ahead + saved); next(); }
     }
     if (!isDone) {
-      if (!isOff) {
+      if (!isOff && isGoal) {
+        // A skipped month or another amount: the months that are left share the rest.
+        const need = cents(Math.max(0, amount - paid - saved)); setAside = cents(Math.min(need, Math.max(0, item.months?.[month] ?? goalMonthly(need, due, monthly, month)))); saved = cents(saved + setAside);
+      } else if (!isOff) {
         if (month < monthOf(due)) { if (month >= begin) { setAside = cents(Math.max(0, amount - paid - saved) / monthsBetween(month, monthOf(due))); saved = cents(saved + setAside); } }
         else if (every) { setAside = cents(Math.max(0, amount - ahead) / monthsBetween(month, monthOf(later(due, every, day)))); ahead = cents(ahead + setAside); }
       }
@@ -110,7 +114,17 @@ const follow = (ledger: Ledger, item: SetAside, until: string, taken: Set<Entry>
         payments.push({ entry, used: part, due, chosen: marks[entry.id] === true });
         if (isBill) { shops.add(entry.shop); giveBack(saved, "less"); next(); } else paid = cents(paid + entry.amount);
       }
-      if (!isDone && item.skipped?.[due] === month) { giveBack(saved, "skipped"); next(); }
+      if (isGoal && !isOff && (item.out?.[month] || 0) > 0) {
+        // Money set aside here goes first, and comes back to Left to spend. Money from before does not.
+        const taken = cents(Math.min(saved, item.out![month])); const back = cents(Math.min(taken, saved - own)); saved = cents(saved - taken); own = cents(own - (taken - back)); kept = cents(kept + taken - back);
+        if (back > 0) { givenBack = cents(givenBack + back); reason = "taken"; }
+      }
+      if (isGoal && !isOff && item.finished === month) {
+        // Used for a purchase in the entries, or for something that is not in the app.
+        if (payments.length > 0) giveBack(saved, "less"); else { used = cents(used + saved); own = 0; }
+        saved = 0; isDone = true;
+      }
+      if (!isDone && !isGoal && item.skipped?.[due] === month) { giveBack(saved, "skipped"); next(); }
       if (isOff) { giveBack(cents(saved + ahead), "off"); saved = 0; ahead = 0; }
     }
     months.push({ month, setAside, used, givenBack, kept, reserved: cents(saved + ahead) });
@@ -118,8 +132,8 @@ const follow = (ledger: Ledger, item: SetAside, until: string, taken: Set<Entry>
   }
   // A cost that ended earlier has nothing to say about this month.
   if (months.length === 0 || months[months.length - 1].month !== until) { setAside = 0; used = 0; givenBack = 0; kept = 0; reason = null; }
-  const state = item.off !== undefined && item.off <= until ? "off" : isDone ? "done" : until >= monthOf(due) ? "due" : "saving";
-  return { item, id: item.id, name: item.name, category: item.category, categoryKey: key, kind: item.kind, amount, every, due, saved, ahead, paid, setAside, used, givenBack, kept, reason,
+  const state = item.off !== undefined && item.off <= until ? "off" : isDone ? "done" : !isGoal && until >= monthOf(due) ? "due" : "saving";
+  return { item, id: item.id, name: item.name, category: item.category, categoryKey: key, kind: item.kind, amount, every, due, monthly, isReached: isGoal && state === "saving" && saved + paid >= amount - 0.005, saved, ahead, paid, setAside, used, givenBack, kept, reason,
     startsAgain: state === "saving" && until < begin ? begin : null, state, payments, shops, months };
 };
 
@@ -150,6 +164,22 @@ export const costsDue = (ledger: Ledger, today: string): CostDue[] => setAsideNo
 });
 /** Bills that should have been paid a month ago. Their money stays reserved until the person says what happened. */
 export const costsToAskAbout = (ledger: Ledger, today: string) => setAsideNow(ledger, today).costs.filter((cost) => cost.state === "due" && cost.kind === "bill" && daysBetween(cost.due, today) > ASK_AFTER_DAYS);
+
+/** What a goal takes this month: an equal part for each month up to its last one, or its fixed amount. Nothing once its month has passed. `after` leaves out that many months from now. */
+export const goalMonthly = (need: number, due: string, monthly: number, month: string, after = 0) => {
+  if (!due) return Math.min(monthly, need);
+  const months = monthsBetween(month, monthOf(due)) + 1 - after; return months > 0 ? cents(need / months) : 0;
+};
+/** The month in which a goal with a fixed amount is reached, counted from `month`, or later when that month is already done. */
+export const goalReachedIn = (need: number, monthly: number, month: string, after = 0) => addMonthsToKey(month, Math.max(0, Math.min(1200, Math.ceil(need / monthly - 1e-9))) - 1 + after);
+
+/** The same plan in another currency. `rate` is what one unit of the old one is worth. */
+export const convertSetAside = (list: SetAside[] | undefined, rate: number, updated: string): SetAside[] | undefined => list?.map((item) => {
+  if (!item || item.removed) return item;
+  const by = (value: number) => cents(value * rate); const each = (values?: Record<string, number>) => values && Object.fromEntries(Object.entries(values).map(([month, value]) => [month, by(value)]));
+  return { ...item, updated, amount: by(item.amount), ...(item.saved ? { saved: by(item.saved) } : {}), ...(item.monthly ? { monthly: by(item.monthly) } : {}), ...(item.months ? { months: each(item.months) } : {}), ...(item.out ? { out: each(item.out) } : {}),
+    ...(item.changes ? { changes: item.changes.map((change) => ({ ...change, amount: by(change.amount), ...(change.monthly ? { monthly: by(change.monthly) } : {}) })) } : {}) };
+});
 
 /** What a new cost would take each month, before it is saved. One that is due now is only saved for from the next time on. */
 export const monthlyFor = (amount: number, saved: number, due: string, month: string, every: number) => {
