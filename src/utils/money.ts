@@ -128,10 +128,19 @@ export const sameDaysOf = (month: string, today: string): Range => {
   return day === daysIn(today.slice(0, 7)) ? range : { start: range.start, end: `${month}-${String(Math.min(day, daysIn(month))).padStart(2, "0")}` };
 };
 
-/** A bill or a payment that comes back: from a rule in the app, or seen at the same time in each recent month. */
-export interface Pattern { flow: Flow; shop: string; name: string; category: string; categoryKey: string; amount: number; day: number; every?: number; exact: boolean; twice: boolean; rule?: RecurringRule }
+/** A bill or a payment that comes back: from a rule in the app, or seen in past entries. `every` is in days, `months` is for bills that come every 3 or 12 months. */
+export interface Pattern { flow: Flow; shop: string; name: string; category: string; categoryKey: string; amount: number; day: number; every?: number; months?: 3 | 12; exact: boolean; twice: boolean; rule?: RecurringRule }
 
 const near = (a: number, b: number, share: number) => Math.abs(a - b) <= Math.abs(b) * share + 0.005;
+/** The same price, give or take a rounding difference. */
+const same = (a: number, b: number) => near(a, b, 0.01);
+/** A jump by more than half might be a one-time charge, so one payment does not prove it. */
+const LARGEST_STEP = 1.5;
+/** What comes next: the middle of the recent amounts, or the last one when a steady price just went up. */
+const nextAmount = (amounts: number[]) => {
+  const last = amounts[amounts.length - 1]; const before = amounts.slice(0, -1); const old = before[before.length - 1];
+  return before.length >= 2 && before.every((amount) => same(amount, old)) && last > old && last <= old * LARGEST_STEP ? last : median(amounts);
+};
 const dayGap = (a: number, b: number) => { const gap = Math.abs(a - b); return Math.min(gap, Math.abs(30 - gap)); };
 const matches = (pattern: Pattern, entry: Entry) => entry.flow === pattern.flow
   && ((pattern.rule !== undefined && entry.ruleId === pattern.rule.id) || (entry.shop === pattern.shop && (!pattern.exact || near(entry.amount, pattern.amount, 0.02))));
@@ -143,6 +152,7 @@ export const patternId = ({ flow, shop }: { flow: Flow; shop: string }) => `${fl
  * Rules set up in the app, plus guesses from past entries. A guess needs the same shop in each of the last three full
  * months (two while there are only two), at most five days apart and at most 25% (10%) apart in amount. Or the same
  * amount every one or two weeks. Shops visited more than twice a month need the same amount to within 2%.
+ * Bills every three months or every year need a longer history: see `findLongPatterns`.
  */
 export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
   const patterns: Pattern[] = ledger.rules.map((rule) => {
@@ -161,7 +171,7 @@ export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
     const pattern = (entries: Entry[], extra: Partial<Pattern> = {}): Pattern => {
       const last = entries[entries.length - 1];
       const atEnd = entries.every((entry) => dayOf(entry.date) === daysIn(entry.date.slice(0, 7)));
-      return { flow, shop, name: last.name, category: last.category, categoryKey: last.categoryKey, amount: median(entries.map((entry) => entry.amount)), day: atEnd ? 31 : Math.round(median(entries.map((entry) => dayOf(entry.date)))), exact: false, twice: false, ...extra };
+      return { flow, shop, name: last.name, category: last.category, categoryKey: last.categoryKey, amount: nextAmount(entries.map((entry) => entry.amount)), day: atEnd ? 31 : Math.round(median(entries.map((entry) => dayOf(entry.date)))), exact: false, twice: false, ...extra };
     };
     // Every week or every two weeks, such as a pay cheque.
     const gaps = group.slice(1).map((entry, index) => daysBetween(group[index].date, entry.date)); const usual = median(group.map((entry) => entry.amount));
@@ -177,9 +187,38 @@ export const findPatterns = (ledger: Ledger, month: string): Pattern[] => {
       if (run.some((entry) => !entry)) continue;
       run.forEach((entry) => used.add(entry!)); found.push([...run as Entry[], seed]);
     }
+    // One payment a month whose price changed once by more than the usual difference.
+    const singles = perMonth.map(([entry]) => entry);
+    if (found.length === 0 && most === 1 && singles.length === 3 && singles.every((entry) => dayGap(dayOf(entry.date), dayOf(singles[2].date)) <= 5)) {
+      const [first, middle, last] = singles.map((entry) => entry.amount); const [low, high] = [Math.min(first, last), Math.max(first, last)];
+      // Two payments at the new price prove a larger change, when the old price was steady too.
+      const wasSteady = () => (ledger.months.get(addMonthsToKey(recent[0], -1)) || []).some((entry) => entry.flow === flow && entry.shop === shop && same(entry.amount, first));
+      if ((same(first, middle) || same(middle, last)) && (high <= low * LARGEST_STEP || (same(middle, last) && high <= low * 3 && wasSteady()))) found.push(singles);
+    }
     for (const run of found) patterns.push(pattern(run, { exact, twice: found.length > 1 }));
   }
-  return patterns;
+  return [...patterns, ...findLongPatterns(ledger, month, patterns)];
+};
+
+const LONG_CYCLES = [{ months: 3, payments: 3, from: 80, to: 101 }, { months: 12, payments: 2, from: 350, to: 381 }] as const;
+const monthsLater = (date: string, months: number, day = dayOf(date)) => { const month = addMonthsToKey(date.slice(0, 7), months); return buildDateForMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), day); };
+
+/**
+ * Bills every three months (seen at least three times) or every year (at least twice). Every payment at that shop must
+ * fit, and the amounts may differ by 25% from one to the next, or 10% while there are only two.
+ */
+const findLongPatterns = (ledger: Ledger, month: string, known: Pattern[]): Pattern[] => {
+  const start = `${month}-01`; const groups = new Map<string, Entry[]>();
+  for (const entry of ledger.entries) if (entry.flow === "spent" && entry.amount > 0 && entry.date < start) { const list = groups.get(entry.shop); if (list) list.push(entry); else groups.set(entry.shop, [entry]); }
+  return [...groups.values()].flatMap((group): Pattern[] => {
+    const last = group[group.length - 1]; const { flow, shop, name, category, categoryKey: key } = last;
+    if (group.length < 2 || ledger.preferences?.notRegular?.includes(patternId(last)) || known.some((pattern) => pattern.flow === flow && pattern.shop === shop)) return [];
+    const gaps = group.slice(1).map((entry, index) => daysBetween(group[index].date, entry.date)); const share = group.length === 2 ? 0.1 : 0.25;
+    const cycle = LONG_CYCLES.find(({ payments, from, to }) => group.length >= payments && gaps.every((gap) => gap >= from && gap <= to));
+    // Twice as late as it should be: that bill has stopped.
+    if (!cycle || monthsLater(last.date, cycle.months * 2) < start || group.slice(1).some((entry, index) => !near(entry.amount, group[index].amount, share))) return [];
+    return [{ flow, shop, name, category, categoryKey: key, amount: nextAmount(group.slice(-3).map((entry) => entry.amount)), day: dayOf(last.date), months: cycle.months, exact: false, twice: false }];
+  });
 };
 
 /** `guess`: found in past entries, not set up by the person. */
@@ -197,6 +236,7 @@ export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatte
   };
   for (const pattern of patterns) {
     const own = ledger.entries.filter((entry) => matches(pattern, entry));
+    if (pattern.months) { const next = monthsLater(own[own.length - 1].date, pattern.months, pattern.day); if (next >= start && next <= end) add(pattern, next); continue; }
     if (pattern.every) {
       const last = own[own.length - 1].date; let next = shiftDays(last, pattern.every);
       if (daysBetween(last, today) > pattern.every * 2 + 5) continue;
@@ -213,6 +253,84 @@ export const dueThisMonth = (ledger: Ledger, today: string, patterns = findPatte
   }
   return due.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
 };
+
+// ─── Subscriptions and bills ─────────────────────────────────────────
+
+/** A steady price that went up: by how much, since which payment, and what that is in a year. */
+export interface PriceRise { by: number; from: string; yearly: number }
+export interface Bill {
+  id: string; key: string; name: string; category: string; amount: number; /** The amount differs from time to time. */ varies: boolean;
+  cycle: "week" | "two weeks" | "month" | "quarter" | "year"; yearly: number; last: string | null; /** The first payment that is not there yet. It can be in the past. */ next: string;
+  /** A full cycle late. */ stopped: boolean; guess: boolean; rise: PriceRise | null;
+}
+const PER_YEAR = { week: 52, "two weeks": 26, month: 12, quarter: 4, year: 1 };
+
+/** The payments of one bill, without other purchases at that shop, up to the end of this month. */
+const paymentsOf = (ledger: Ledger, pattern: Pattern, end: string) => {
+  const own = ledger.entries.filter((entry) => entry.amount > 0 && entry.date <= end && matches(pattern, entry));
+  if (pattern.every || pattern.months || pattern.rule) return own;
+  const found: Entry[] = [];
+  for (const entry of own) if (dayGap(dayOf(entry.date), pattern.day) <= 6 && (!pattern.twice || near(entry.amount, pattern.amount, 0.25)) && (found.length === 0 || daysBetween(found[found.length - 1].date, entry.date) > 10)) found.push(entry);
+  return found;
+};
+
+/** Only a price that was the same before counts, so a bill that differs from month to month never gives one. */
+const riseIn = (payments: Entry[], needed: number, minimum: number): Omit<PriceRise, "yearly"> | null => {
+  const amounts = payments.map((entry) => entry.amount); const now = amounts[amounts.length - 1];
+  let since = amounts.length - 1; while (since > 0 && same(amounts[since - 1], now)) since -= 1;
+  // One odd amount in between is allowed once the new price came twice, for example for a part of a month.
+  for (const until of amounts.length - since >= 2 ? [since, since - 1] : [since]) {
+    if (until < needed) continue;
+    const old = amounts[until - 1]; const by = cents(now - old);
+    if (amounts.slice(until - needed, until).every((amount) => same(amount, old)) && by >= Math.max(minimum / 20, old * 0.045) && (amounts.length - since >= 2 || now <= old * LARGEST_STEP)) return { by, from: payments[since].date };
+  }
+  return null;
+};
+
+const billOf = (ledger: Ledger, pattern: Pattern, today: string): Bill & { payments: number } => {
+  const month = today.slice(0, 7); const payments = paymentsOf(ledger, pattern, monthRange(month).end); const last = payments[payments.length - 1]?.date || null;
+  const cycle = pattern.every ? (pattern.every === 7 ? "week" : "two weeks") : pattern.months ? (pattern.months === 3 ? "quarter" : "year") : "month";
+  const recent = payments.slice(-6).map((entry) => entry.amount); const changes = recent.filter((amount, index) => index > 0 && !same(amount, recent[index - 1])).length;
+  const varies = !pattern.rule && changes > 1 && changes >= (recent.length - 1) / 2;
+  const found = pattern.rule || pattern.every ? null : riseIn(payments, pattern.months ? 2 : 3, ledger.minimum);
+  const amount = found || (!varies && !pattern.rule && recent.length > 1 && same(recent[recent.length - 1], recent[recent.length - 2])) ? recent[recent.length - 1] : pattern.amount;
+  let next: string;
+  if (pattern.rule || !last) {
+    const paid = last?.startsWith(month) || (pattern.rule !== undefined && pattern.rule.last_generated_month >= month); next = monthsLater(`${month}-01`, paid ? 1 : 0, pattern.day);
+    if (pattern.rule && next < pattern.rule.start_date) next = pattern.rule.start_date;
+  } else if (pattern.every) next = shiftDays(last, pattern.every);
+  else if (pattern.months) next = monthsLater(last, pattern.months, pattern.day);
+  // Paid a few days early or late, also across the end of a month: the nearest due day is the one that was paid.
+  else next = monthsLater(last, 1 + [-1, 0, 1].reduce((best, by) => (Math.abs(daysBetween(monthsLater(last, by, pattern.day), last)) < Math.abs(daysBetween(monthsLater(last, best, pattern.day), last)) ? by : best), 0), pattern.day);
+  const late = pattern.every ? shiftDays(next, Math.max(14, pattern.every)) : monthsLater(next, pattern.months || 1);
+  return { id: patternId(pattern), key: `${patternId(pattern)}|${pattern.day}|${pattern.amount}`, name: pattern.name, category: pattern.category, amount, varies, cycle, yearly: cents(amount * PER_YEAR[cycle]), last, next,
+    stopped: !pattern.rule && today >= late, guess: !pattern.rule, rise: found && { ...found, yearly: cents(found.by * PER_YEAR[cycle]) }, payments: payments.length };
+};
+
+/** Everything that comes back and counts as spending, dearest first, then what seems to have stopped in the last half year. */
+export const findBills = (ledger: Ledger, today: string, patterns = findPatterns(ledger, today.slice(0, 7))): Bill[] => {
+  const month = today.slice(0, 7); const bills = new Map<string, Bill>(); const shops = new Set<string>();
+  const isBill = ({ flow, rule }: Pattern) => flow === "spent" && !(rule?.end_date && rule.end_date < today);
+  for (const pattern of patterns.filter(isBill)) { const { payments, ...bill } = billOf(ledger, pattern, today); bills.set(bill.key, bill); shops.add(bill.id); }
+  // A bill that was missed no longer comes in every recent month, so look at what was regular before that.
+  for (let back = 1; back <= 6; back += 1) {
+    const found = findPatterns(ledger, addMonthsToKey(month, -back)).filter((pattern) => isBill(pattern) && !pattern.rule && !shops.has(patternId(pattern)));
+    for (const pattern of found) {
+      const { payments, ...bill } = billOf(ledger, pattern, today); shops.add(bill.id);
+      // Still paying there, only not in the same way: that did not stop.
+      const isLater = ledger.entries.some((entry) => entry.shop === pattern.shop && entry.flow === "spent" && entry.amount > 0 && entry.date <= today && bill.last !== null && entry.date > bill.last);
+      if ((bill.next < today || bill.rise) && !isLater && payments >= (pattern.months ? 2 : 4)) bills.set(bill.key, bill);
+    }
+  }
+  return [...bills.values()].sort((a, b) => Number(a.stopped) - Number(b.stopped) || b.yearly - a.yearly || a.name.localeCompare(b.name));
+};
+
+/** What all bills cost, spread over the year. The ones that seem to have stopped do not count. */
+export const billTotals = (bills: Bill[]) => { const yearly = cents(bills.filter((bill) => !bill.stopped).reduce((total, bill) => total + bill.yearly, 0)); return { yearly, monthly: cents(yearly / 12) }; };
+
+/** How long a price rise stays on Home when nobody presses "Got it". */
+const RISE_DAYS = 92;
+const isRecentRise = (ledger: Ledger, bill: Bill, today: string) => bill.rise !== null && !bill.stopped && daysBetween(bill.rise.from, today) <= RISE_DAYS && (ledger.preferences?.priceRisesSeen?.[bill.id] || "") < bill.rise.from;
 
 // ─── This month ──────────────────────────────────────────────────────
 
@@ -359,8 +477,11 @@ export const formatMoney = (value: number, currency?: string, digits = 2) => {
   return `${value < 0 && /[1-9]/.test(text) ? "-" : ""}${getCurrencySymbol(currency)}${text}`;
 };
 export interface EntryFilter { flow?: Flow; category?: string; shop?: string; start?: string; end?: string }
-export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter }
+export interface Attention { id: string; title: string; cause: string; amount: number; tone: "problem" | "notice"; filter: EntryFilter; /** For "Got it": what to remember in `priceRisesSeen`. */ rise?: { id: string; from: string } }
 
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "November". */
+export const monthName = (date: string) => LONG_MONTHS[Number(date.slice(5, 7)) - 1];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Dec 28", with a space that never breaks. */
 export const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]}\u00a0${dayOf(date)}`;
@@ -402,7 +523,13 @@ export const needsAttention = (ledger: Ledger, today: string, patterns = findPat
       title: isOver ? `${category.name} is ${money(amount)} over its budget` : `${category.name} is ${money(amount)} more than usual by now` });
   }
 
-  for (const pattern of patterns.filter((item) => item.flow === "spent" && !item.exact && !item.twice && !item.every)) {
+  const risen = patterns.filter((item) => item.flow === "spent" && !item.rule).map((pattern) => billOf(ledger, pattern, today)).filter((bill) => bill.rise);
+  for (const bill of risen.filter((item) => isRecentRise(ledger, item, today))) {
+    const { by, from, yearly } = bill.rise!; const exact = (value: number) => formatMoney(value, ledger.preferences?.baseCurrency, Number.isInteger(value) ? 0 : 2);
+    items.push({ id: `rise:${bill.key}`, amount: yearly, tone: "notice", filter: { flow: "spent", shop: bill.name }, rise: { id: bill.id, from }, title: `${bill.name} went up ${exact(by)} in ${monthName(from)}`, cause: `Now ${exact(bill.amount)}, ${money(yearly)} more a year` });
+  }
+
+  for (const pattern of patterns.filter((item) => item.flow === "spent" && !item.exact && !item.twice && !item.every && !risen.some((bill) => bill.id === patternId(item)))) {
     const paid = flowOf(entriesIn(ledger, range), "spent").filter((entry) => matches(pattern, entry)); const more = cents(sum(paid) - pattern.amount);
     if (paid.length === 1 && !listed.has(paid[0].categoryKey) && matters(more, pattern.amount)) items.push({ id: `bill:${pattern.shop}`, amount: more, tone: "notice", filter: { flow: "spent", shop: pattern.name, ...range },
       title: `${pattern.name} is ${money(more)} higher than usual`, cause: `${money(paid[0].amount)} on ${shortDate(paid[0].date)}, usually ${money(pattern.amount)}` });

@@ -31,6 +31,7 @@ export const Home: React.FC = () => {
   const [openDue, setOpenDue] = useState<string | null>(null); const [showIgnored, setShowIgnored] = useState(false); const [error, setError] = useState("");
   const [isSuggesting, setIsSuggesting] = useState(false); const [savedBudgets, setSavedBudgets] = useState(0);
   const [showAllDue, setShowAllDue] = useState(false);
+  const [riseError, setRiseError] = useState("");
   const [showAll, setShowAll] = useState(false);
   const today = getTodayStr(); const month = today.slice(0, 7); const range = monthRange(month);
   const data = useMemo(() => {
@@ -88,6 +89,10 @@ export const Home: React.FC = () => {
     setError("");
     try { await updatePreferences({ notRegular: regular ? ignored.filter((item) => item !== id) : [...new Set([...ignored, id])] }); setOpenDue(null); }
     catch { setError("That was not saved. Please try again."); }
+  };
+  const hideRise = async ({ id, from }: { id: string; from: string }) => {
+    setRiseError("");
+    try { await updatePreferences({ priceRisesSeen: { ...preferences.priceRisesSeen, [id]: from } }); } catch { setRiseError("That was not saved. Please try again."); }
   };
   // Earlier versions let someone leave categories out of the totals. Say once that they count now.
   const leftOutBefore = preferences.coreNoticeRead ? [] : ledger.categories.filter((category) => category.flow === "spent" && preferences.coreExcludedCategories?.some((name) => categoryKey(name) === category.key));
@@ -159,10 +164,14 @@ export const Home: React.FC = () => {
         <Section title="Needs a look" className="md:col-start-2 xl:col-start-3">
           <div className="space-y-2 px-4 pb-4">
             {attention.length === 0 ? <p>Nothing right now.</p> : attention.map((item) => (
-              <Link key={item.id} to={entriesLink(item.filter)} className="block rounded-[14px] bg-[var(--app-accent-soft)] px-3.5 py-2.5 hover:underline">
-                <span className={`block font-semibold ${item.tone === "problem" ? "text-fintech-danger" : ""}`}>{item.title}</span><span className="block text-sm text-fintech-muted">{item.cause}</span>
-              </Link>
+              <div key={item.id} className="flex items-center rounded-[14px] bg-[var(--app-accent-soft)]">
+                <Link to={entriesLink(item.filter)} className="block min-w-0 flex-1 px-3.5 py-2.5 hover:underline">
+                  <span className={`block font-semibold ${item.tone === "problem" ? "text-fintech-danger" : ""}`}>{item.title}</span><span className="block text-sm text-fintech-muted">{item.cause}</span>
+                </Link>
+                {item.rise && <button onClick={() => void hideRise(item.rise!)} aria-label={`Got it: ${item.title}`} className={`${textButton} shrink-0 px-3.5 text-sm`}>Got it</button>}
+              </div>
             ))}
+            {riseError && <p role="alert" className="text-sm text-fintech-danger">{riseError}</p>}
           </div>
         </Section>
         {shown.length > 0 && (
@@ -171,7 +180,7 @@ export const Home: React.FC = () => {
             {ranked.length > 6 && <button onClick={() => setShowAll(!showAll)} aria-expanded={showAll} className={`${textButton} block min-h-12 w-full px-4 text-left`}>{showAll ? "Show fewer" : `Show all ${ranked.length}`}</button>}
           </Section>
         )}
-          <Section title="Coming up" className="md:col-start-2 md:row-start-2 xl:col-start-3">
+          <Section title="Coming up" className="md:col-start-2 md:row-start-2 xl:col-start-3" action={<Link to="/reports/subscriptions" className={`${textButton} -my-1.5 flex min-h-11 items-center text-sm`}>All bills</Link>}>
             {due.length === 0 ? <p className={rowClass}>No more regular bills or income this month.</p> : (
               <ul className="divide-y divide-[var(--app-border)]">
                 {listedDue.map((item) => {

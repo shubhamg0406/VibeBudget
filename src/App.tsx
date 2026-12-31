@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from "re
 import { OnboardingWizard } from "./components/onboarding/OnboardingWizard";
 import { Layout } from "./components/Layout";
 import { Home } from "./components/Home";
+import { Bills } from "./components/Bills";
 import { Reports } from "./components/Reports";
 import { Privacy } from "./components/Privacy";
 import { Settings } from "./components/Settings";
@@ -143,6 +144,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/transactions" element={transactionsElement} />
           <Route path="/reports" element={<Reports />} />
+          <Route path="/reports/subscriptions" element={<Bills />} />
           {/* Addresses of earlier versions. */}
           <Route path="/stats/*" element={<Navigate to="/reports" replace />} />
           <Route path="/monthly" element={<Navigate to="/reports" replace />} />

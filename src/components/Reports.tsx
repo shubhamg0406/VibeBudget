@@ -1,18 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Repeat } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMoney } from "../hooks/useMoney";
 import { getTodayStr } from "../utils/dateUtils";
 import {
-  addTotals, baselinesFor, byMonth, compareCategories, cutBarsAt, entriesLink, investedTooMuch, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
+  addTotals, baselinesFor, billTotals, byMonth, compareCategories, cutBarsAt, entriesLink, findBills, investedTooMuch, monthName, monthRange, lastMonths, rangeOf, savingsRate, shortDate, totalsIn, wholeMonths, yearByMonth,
   type CategoryChange, type CompareWith, type Flow, type Ledger, type Period, type Range, type Totals,
 } from "../utils/money";
 import { addMonthsToKey, listMonthsInclusive } from "../utils/recurring";
 import { CategoryIcon, categoryLook } from "./common/CategoryIcon";
 import { Bar, COLORS, Cut, LegendItem, panel, plural, Section, spentTooMuch, SplitBar } from "./money/parts";
 
-const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const monthName = (month: string) => LONG[Number(month.slice(5, 7)) - 1];
 const longMonth = (month: string) => `${monthName(month)} ${month.slice(0, 4)}`;
 const longDate = (date: string) => `${shortDate(date)}, ${date.slice(0, 4)}`;
 const isDate = (value: string | null): value is string => /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(value || "");
@@ -182,6 +180,7 @@ export const Reports: React.FC = () => {
     const list = (flow: Flow) => compareCategories(ledger, range, flow, baselines);
     return { baselines, totals, spent: list("spent"), made: list("made"), invested: list("invested") };
   }, [ledger, id, today]);
+  const bills = useMemo(() => findBills(ledger, today).filter((bill) => !bill.stopped), [ledger, today]); const perMonth = billTotals(bills);
   const { totals, baselines } = data; const rate = savingsRate(totals);
   // A month below zero only because of an investment is no alarm, so it leads with the spending.
   const investedMore = investedTooMuch(totals); const lead = investedMore ? { name: "Spent", value: totals.spent, color: COLORS.spent } : { name: "Left over", value: totals.leftOver, color: COLORS.leftOver };
@@ -245,6 +244,12 @@ export const Reports: React.FC = () => {
         </div>
         <div className="min-w-0"><SplitBar totals={totals} range={range} money={money} isRunning={isRunning} savings={investedMore ? undefined : rate} /></div>
       </section>
+
+      {ledger.entries.length > 0 && <Link to="/reports/subscriptions" className={`${panel} flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-[var(--app-hover)]`}>
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--app-accent-soft)] text-fintech-accent"><Repeat size={18} /></span>
+        <span className="min-w-0 flex-1"><span className="block font-semibold">Subscriptions and bills</span><span className="block text-sm text-fintech-muted">{bills.length > 0 ? `${money(perMonth.monthly, 0)} a month, ${money(perMonth.yearly, 0)} a year` : "What comes back every month or year"}</span></span>
+        <ChevronRight aria-hidden size={18} className="shrink-0 text-fintech-muted" />
+      </Link>}
 
       {tableRows.length > 1 && <Section title="Month by month"><MonthTable rows={tableRows} total={addTotals(tableRows)} range={range} today={today} money={money} onPick={openMonth} /></Section>}
 
